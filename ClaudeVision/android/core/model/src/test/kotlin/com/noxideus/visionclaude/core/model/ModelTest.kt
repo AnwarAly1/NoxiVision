@@ -1,6 +1,7 @@
 package com.noxideus.visionclaude.core.model
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -38,6 +39,7 @@ class ServerSettingsTest {
     }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PermissionCoordinatorTest {
 
     @Test

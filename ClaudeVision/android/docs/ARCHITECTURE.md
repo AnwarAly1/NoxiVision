@@ -65,7 +65,7 @@ ClaudeVision/android/
 ├── core/ui/                  Android + Compose. Theme, status colors, Material Symbols vectors, shared
 │                             components (connection status, banners, rationale dialog, turn-state pill)
 ├── media/camera/             Android (created in Phase 3, CameraX 1.7.0). PhoneCameraSource, FrameThrottle, JpegEncoder,
-│                             CameraPreview composable; BarcodeAnalyzer (ML Kit) in Phase 5
+│                             CameraPreview composable; BarcodeReader (ML Kit, Phase 5)
 ├── media/audio/              Android (created in Phase 4). AndroidSpeechToText + MicFeed (the app's mic for the
 │                             recognizer), AndroidSpeechOutput (ExoPlayer / ElevenLabs / TextToSpeech queue),
 │                             SystemVoice, AndroidAudioRouter (audio focus, call detection)
@@ -220,8 +220,16 @@ interface FrameSource {
   (`STRATEGY_KEEP_ONLY_LATEST`, about 1920×1080) feeds one analyzer. Every
   `frameIntervalMs` it converts the frame to a Bitmap, rotates it by
   `rotationDegrees`, and compresses it to JPEG on the analyzer's single
-  background thread. Between those frames, the same frames go to ML Kit
-  (Phase 5, throttled to about 5 Hz). `Preview` and `ImageAnalysis` are bound
+  background thread. The same analyzer gives a frame to `BarcodeReader` at
+  most every 250 ms (Phase 5): one Bitmap serves both when they fall on the
+  same frame, and the code is read before the JPEG is made, since encoding
+  recycles the Bitmap. `BarcodeReader` wraps ML Kit Barcode Scanning 17.3.0
+  with its **bundled** model (offline, no Play Services download) and waits at
+  most 2 s per frame. Codes go through `CodeDebouncer` (3 s from the last
+  sighting) and out as `CodeReader.codes`; the log shows only a code's type
+  and length, never its value. The bundled model adds the `libbarhopper_v3.so`
+  native library per ABI (about 5 MB on arm64-v8a) and 0.9 MB of models;
+  the debug APK carries all four ABIs. `Preview` and `ImageAnalysis` are bound
   to the source's own `LifecycleOwner`; the UI only attaches or detaches
   `PreviewView.surfaceProvider` (§8). `SessionController` starts it while the
   activity is started and CAMERA is granted, and stops it otherwise (until the

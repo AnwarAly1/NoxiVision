@@ -41,8 +41,8 @@ class SessionViewModelTest {
 
     private fun TestScope.viewModel(settings: AppSettings = CONFIGURED): SessionViewModel {
         val controller = SessionController(
-            transport, FakeSettingsRepository(settings), permissions, requester,
-            FakeNetworkMonitor(), FakeHealthChecker(), frames, FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(),
+            transport, FakeSettingsRepository(settings), FakeModesRepository(), permissions, requester,
+            FakeNetworkMonitor(), FakeHealthChecker(), frames, FakeCodeReader(), FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(),
             FakeClock(), backgroundScope,
         )
         this@SessionViewModelTest.controller = controller

@@ -70,10 +70,10 @@ iOS file abbreviations: `SVM` = ViewModels/SessionViewModel.swift,
 
 | # | iOS behavior | iOS source | Android plan | Phase | Risk |
 | --- | --- | --- | --- | --- | --- |
-| D1 | Detect QR, EAN-13, EAN-8, Code 128, Code 39, UPC-E, PDF417, Aztec, Data Matrix | `CM:45-55` | ML Kit Barcode Scanning (**bundled** model, offline) limited to the same 9 formats, run on the `ImageAnalysis` stream | P5 | L |
-| D2 | Debounce: same value ignored for 3 s; haptic on detection | `CM:42`, `CM:343-372` | Same | P5 | L |
-| D3 | QR Scanner mode: auto-send `"I scanned a <type> code: <value>. What is this?"` | `SVM:153-157` | Same sentence. `<type>` uses readable names ("QR", "EAN-13"…) instead of Apple UTI strings ("org.iso.QRCode") **Δ** | P5 | L |
-| D4 | Other modes: toast (type + value) with **Copy** ("Copied!" 1.5 s) and **Send**; auto-dismiss after 5 s | `SVM:158-186`, `CV:385-435` | Same | P5 | L |
+| D1 | Detect QR, EAN-13, EAN-8, Code 128, Code 39, UPC-E, PDF417, Aztec, Data Matrix | `CM:45-55` | ML Kit Barcode Scanning 17.3.0, **bundled** model (offline), reading the same 9 formats plus UPC-A, which iOS reports as EAN-13 **Δ**. It runs on the `ImageAnalysis` frames at most every 250 ms, on the phone camera only (`BarcodeReader`, `PhoneCameraSource`) | P5 | L |
+| D2 | Debounce: same value ignored for 3 s; haptic on detection | `CM:42`, `CM:196-219` | 3 s counted from the **last** sighting, so a code held in view is reported once rather than every 3 s **Δ**. A haptic tick on every code read | P5 | L |
+| D3 | QR Scanner mode: auto-send `"I scanned a <type> code: <value>. What is this?"` | `SVM:153-157` | Same sentence, with the QR Scanner mode prefix (B2). `<type>` uses readable names ("QR", "EAN-13", "Code 128"…) instead of Apple UTI strings ("org.iso.QRCode") **Δ**. When the code cannot be sent at that moment (not connected, or a reply is awaited), the banner of D4 shows instead of iOS's silent drop **Δ** | P5 | L |
+| D4 | Other modes: toast (type + value) with **Copy** ("Copied!" 1.5 s) and **Send**; auto-dismiss after 5 s | `SVM:158-186`, `CV:385-435` | Same banner above the message field: type in green capitals, value on up to 2 lines, Copy and Send. After Copy the copy button shows a check and the banner closes 1.5 s later (iOS sets "Copied!" but never shows it). Send is disabled while not connected or awaiting a reply. Closes after 5 s; a newer code replaces it with its own 5 s; a tap closes it | P5 | L |
 
 ## E. Speech-to-text
 
@@ -142,14 +142,14 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | # | iOS behavior | iOS source | Android plan | Phase | Risk |
 | --- | --- | --- | --- | --- | --- |
 | I1 | 9 built-in modes with exact names, icons, colors, prompts, 4 quick actions each: General `#E87B35`, Mechanic `#3B82F6`, HVAC `#EF4444`, Plumber `#06B6D4`, Electrician `#EAB308`, QR Scanner `#22C55E`, Inventory `#A855F7`, Safety `#DC2626`, Documents `#6366F1` | `VM:30-122` | `BuiltInModes.kt`: prompts and quick actions **copied verbatim**, plus a unit test that checks the strings against the Swift source | P5 | L |
-| I2 | Mode pills (horizontal scroll, active one filled with its color, auto-scroll to the active pill) | `CV:194-245` | `LazyRow` + `animateScrollToItem` | P5 | L |
-| I3 | Quick-action chips appear for 4 s after a mode change; tapping one sends it as a message | `CV:249-292` | Same timing (fade in 0.2 s, out 0.5 s) | P5 | L |
-| I4 | Active mode is persisted; an unknown saved id falls back to General | `MM:91-98` | DataStore, same fallback | P5 | L |
-| I5 | Hide or show built-in modes (toggle per mode in Settings); hidden ones disappear from the pills | `MM:20-27`, `SV:213-232` | Same | P5 | L |
-| I6 | Create a custom mode: name, icon (52-icon grid), color (12 presets), system prompt, comma-separated quick actions, live preview; Save disabled when name or prompt is blank; id `custom_<8 hex>` | `SV:587-770`, `MM:31-43` | Same form and id format. Icons are stored as the **same SF Symbol names** and mapped to Material Symbols drawables | P5 | L |
-| I7 | Delete a custom mode (swipe); deleting the active mode switches to General | `MM:45-52`, `SV:260-265` | Swipe-to-dismiss + undo snackbar | P5 | L |
-| I8 | — (no edit on iOS) | — | **Edit** a custom mode (completes the CRUD the brief asks for) **Δ** | P5 | L |
-| I9 | Settings shows "Active: <name>" + the first 60 chars of the prompt | `SV:191-211` | Same | P5 | L |
+| I2 | Mode pills (horizontal scroll, active one filled with its color, auto-scroll to the active pill) | `CV:194-245` | `LazyRow` under the top bar, edge to edge; the active pill (filled at 85 %, 1.5 dp border, colored shadow) is scrolled to the middle, also on start. A pill tap applies the mode at once and saves it | P5 | L |
+| I3 | Quick-action chips appear for 4 s after a mode change; tapping one sends it as a message | `CV:249-292` | Same timing (fade in 0.2 s, out 0.5 s) and look. Shown after a **pill tap**, including on the active pill, which shows them again; a mode changed in Settings does not show them. A chip sends its text with the mode prefix and leaves the message being typed as it was (iOS replaces it) **Δ** | P5 | L |
+| I4 | Active mode is persisted; an unknown saved id falls back to General | `MM:91-98` | DataStore file `modes.json` (active id, hidden built-in ids, custom modes), same fallback; built-in modes are never stored, so prompt updates reach everyone; an unreadable file starts over from the defaults | P5 | L |
+| I5 | Hide or show built-in modes (toggle per mode in Settings); hidden ones disappear from the pills | `MM:20-27`, `SV:213-232` | Same switches. The active mode's pill stays even when that mode is hidden, so the pills always show which mode is on **Δ** | P5 | L |
+| I6 | Create a custom mode: name, icon (52-icon grid), color (12 presets), system prompt, comma-separated quick actions, live preview; Save disabled when name or prompt is blank; id `custom_<8 hex>` | `SV:587-770`, `MM:31-43` | Same form, texts and id format (`ModeEditorScreen`). Icons are stored as the **same SF Symbol names** and drawn with the closest Material Symbol (`ModeIcons`, 61 drawables). TalkBack names for icons and colors. The typed form survives the app being killed | P5 | L |
+| I7 | Delete a custom mode (swipe); deleting the active mode switches to General | `MM:45-52`, `SV:260-265` | Swipe left, with an **Undo** snackbar that puts the mode back in its place (active again if it was); a TalkBack Delete action does the same **Δ** | P5 | L |
+| I8 | — (no edit on iOS) | — | Tap a custom mode in Settings to **edit** it in the same form (same id and place); the form also has Delete, with a confirmation **Δ** | P5 | L |
+| I9 | Settings shows "Active: <name>" + the first 60 chars of the prompt | `SV:191-211` | "Active: <name>" and the prompt on one line, cut with an ellipsis | P5 | L |
 
 ## J. Settings
 
@@ -162,7 +162,7 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | J5 | Pause threshold, TTS provider | `SV:454-487` | Same (pause 0.5–3.0 s in steps of 0.5; reply voice "System voice" / "ElevenLabs"), plus the speech-language picker (E9) | P4 | L |
 | J6 | ElevenLabs key (secure) + voice picker (shown only when a key is set) | `SV:491-542` | Same: masked key with paste and show, Save and Remove; stored encrypted (J9). Not tried against the live API (no key); the request is unit-tested | P4 | L |
 | J7 | Glasses section (device, registration, connect button, instructions, contextual footer) | `SV:356-450` | Same | P6 | L |
-| J8 | Modes section | `SV:189-290` | Same (in `feature:settings`) | P5 | L |
+| J8 | Modes section | `SV:189-290` | Same, after the server settings and before the camera, as on iOS (`ModesSection`, `ModesViewModel`) | P5 | L |
 | J9 | Settings stored in UserDefaults as plain JSON (token and API key **unencrypted**) | `CC:35-50` | Typed DataStore (kotlinx.serialization). Token, ElevenLabs key and gateway key are AES-GCM encrypted with an Android Keystore key; excluded from backup **Δ** | P1 / P4 | L |
 | J10 | — | — | Connection mode **Auto / Channel / Gateway**, plus gateway key (PROTOCOL §2.1, §3) **Δ** | P7 | L |
 
@@ -214,12 +214,18 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | C4 | JPEG quality slider in steps of 5 % | With steps of 10 %, the 85 % default would not be a slider position |
 | C5 | Upright JPEGs | Rotated frames make text reading worse; nothing on the server depends on orientation |
 | C7 | Preview before connecting | Better UX; frames are still only sent when connected |
+| D1 | UPC-A read as UPC-A | ML Kit reports it apart; iOS folds it into EAN-13 |
+| D2 | The 3 s debounce counts from the last sighting | Otherwise, in QR Scanner mode, a code left in view is sent again after every reply |
 | D3 | Readable barcode type names | Apple UTI strings mean nothing on Android |
+| D3 | In QR Scanner mode, a code that cannot be sent now shows the banner | iOS drops it silently |
 | E1, E9, F6 | Speech-language setting (en-US, fr-FR, Arabic) for STT and system TTS | Decided 2026-12-04; mode prompts stay English |
 | E3 | Hold-to-talk in addition to tap-to-toggle | The brief asks for push-to-talk |
 | E4, E6 | One recognizer session per utterance from the app's own mic; a final result at a pause does not send; the pause timer also restarts when speech begins; a mic that hears no words closes after 8 s | Android recognizers end at short pauses (0.4–0.65 s), which iOS's never does; an open mic with nothing said should not run forever |
 | G2 | "oakley" added to the name match | Your glasses are Oakley Meta HSTN |
-| I8 | Custom-mode edit | Completes the CRUD the brief asks for |
+| I3 | Quick actions after a pill tap; the typed draft is kept | Loading the saved mode at startup would otherwise show them on every launch; a chip should not erase what was typed |
+| I5 | The active mode's pill stays when hidden | Otherwise nothing on screen shows the mode in use |
+| I7 | Undo after deleting a custom mode | A swipe is easy to make by mistake and the prompt may be long |
+| I8 | Custom-mode edit, and Delete in the form | Completes the CRUD the brief asks for; a swipe is hard to find on Android |
 | J2 | Test Connection also validates the token | `/health` alone does not check auth |
 | J9 | Encrypted secrets | Your quality rules (iOS stores them in plain UserDefaults) |
 | J10, K1–K5 | Gateway mode reachable, optional key, 120 s timeout, specific errors | On iOS, Gateway mode is dead code |

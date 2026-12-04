@@ -1,6 +1,7 @@
 package com.noxideus.visionclaude.media.camera
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
 import android.util.Size
@@ -15,6 +16,9 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
+import com.noxideus.visionclaude.core.model.CodeDebouncer
+import com.noxideus.visionclaude.core.model.CodeReader
+import com.noxideus.visionclaude.core.model.DetectedCode
 import com.noxideus.visionclaude.core.model.FrameConfig
 import com.noxideus.visionclaude.core.model.FrameError
 import com.noxideus.visionclaude.core.model.FrameSource
@@ -23,8 +27,11 @@ import com.noxideus.visionclaude.core.model.FrameSourceType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ExecutorService
@@ -36,13 +43,14 @@ import javax.inject.Singleton
 /**
  * The phone's back camera (iOS CameraManager, PARITY C1–C8): CameraX `Preview` +
  * `ImageAnalysis` at about 1920×1080. One frame per `frameIntervalMs` becomes an
- * upright JPEG; only the latest is kept. Camera calls run on the main thread;
- * frames are encoded on a single background thread.
+ * upright JPEG; only the latest is kept. Barcodes are read about 4 times a second
+ * (PARITY D1, D2). Camera calls run on the main thread; frames are encoded and
+ * scanned on a single background thread.
  */
 @Singleton
 class PhoneCameraSource @Inject constructor(
     @param:ApplicationContext private val context: Context,
-) : FrameSource, CameraPreviewHost {
+) : FrameSource, CameraPreviewHost, CodeReader {
 
     override val type = FrameSourceType.PHONE
 
@@ -51,6 +59,14 @@ class PhoneCameraSource @Inject constructor(
 
     private val latest = AtomicReference<ByteArray?>(null)
     private val throttle = FrameThrottle()
+
+    private val _codes = MutableSharedFlow<DetectedCode>(extraBufferCapacity = 8)
+    override val codes: Flow<DetectedCode> = _codes.asSharedFlow()
+
+    // Frame thread only.
+    private val scanThrottle = FrameThrottle()
+    private val debouncer = CodeDebouncer()
+    private val barcodes by lazy(LazyThreadSafetyMode.NONE) { BarcodeReader() }
 
     @Volatile
     private var config = FrameConfig()
@@ -86,6 +102,7 @@ class PhoneCameraSource @Inject constructor(
         if (running) return@withContext
         running = true
         throttle.reset()
+        scanThrottle.reset()
         _status.value = FrameSourceStatus.Connecting
         try {
             val owner = owner ?: SessionLifecycleOwner().also { owner = it }
@@ -157,15 +174,34 @@ class PhoneCameraSource @Inject constructor(
 
     private fun analyze(image: ImageProxy) {
         try {
+            if (!running) return
             val current = config
-            if (!running || !throttle.shouldCapture(SystemClock.elapsedRealtime(), current.frameIntervalMs)) return
-            val jpeg = JpegEncoder.encode(image.toBitmap(), image.imageInfo.rotationDegrees, current.jpegQuality)
-            if (running) latest.set(jpeg)
+            val now = SystemClock.elapsedRealtime()
+            val frameDue = throttle.shouldCapture(now, current.frameIntervalMs)
+            val scanDue = scanThrottle.shouldCapture(now, SCAN_INTERVAL_MS)
+            if (!frameDue && !scanDue) return
+            val bitmap = image.toBitmap()
+            val rotation = image.imageInfo.rotationDegrees
+            if (scanDue) scan(bitmap, rotation, now)
+            if (frameDue) {
+                val jpeg = JpegEncoder.encode(bitmap, rotation, current.jpegQuality)
+                if (running) latest.set(jpeg)
+            } else {
+                bitmap.recycle()
+            }
         } catch (e: RuntimeException) {
-            Log.w(TAG, "could not encode a frame", e)
+            Log.w(TAG, "could not process a frame", e)
         } finally {
             image.close()
         }
+    }
+
+    private fun scan(bitmap: Bitmap, rotation: Int, nowMs: Long) {
+        val code = barcodes.read(bitmap, rotation) ?: return
+        if (!running || !debouncer.accept(code.value, nowMs)) return
+        // The value stays out of the log.
+        Log.d(TAG, "read a ${code.type.label} code (${code.value.length} chars)")
+        _codes.tryEmit(code)
     }
 
     private fun Int.toFrameError(): FrameError = when (this) {
@@ -177,6 +213,9 @@ class PhoneCameraSource @Inject constructor(
 
     private companion object {
         const val TAG = "VisionClaude"
+
+        /** About 4 scans a second: a code is read within a moment, without scanning every frame. */
+        const val SCAN_INTERVAL_MS = 250L
 
         /** iOS `.hd1920x1080` (PARITY C1). */
         const val TARGET_WIDTH = 1920

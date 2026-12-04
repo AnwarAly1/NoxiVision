@@ -2,10 +2,14 @@ package com.noxideus.visionclaude.core.network
 
 import com.google.common.truth.Truth.assertThat
 import com.noxideus.visionclaude.core.model.BuiltInModes
+import com.noxideus.visionclaude.core.model.CodeType
 import com.noxideus.visionclaude.core.model.ConnectionFailure
 import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.DetectedCode
 import com.noxideus.visionclaude.core.model.FrameSourceType
+import com.noxideus.visionclaude.core.model.ModeDraft
 import com.noxideus.visionclaude.core.model.ServerEndpoint
+import com.noxideus.visionclaude.core.model.scanMessage
 import com.noxideus.visionclaude.core.model.wireText
 import com.noxideus.visionclaude.core.network.channel.ChannelTransport
 import com.noxideus.visionclaude.core.network.health.HealthProbe
@@ -141,6 +145,34 @@ class ChannelServerIntegrationTest {
         assertThat(meta["source"]!!.jsonPrimitive.content).isEqualTo("iphone")
         assertThat(meta["chat_id"]!!.jsonPrimitive.content).isEqualTo("iphone")
         assertThat(meta).doesNotContainKey("file_path")
+        transport.disconnect()
+    }
+
+    @Test
+    fun `mode prefixes reach Claude unchanged - built-in, custom and a scanned code`() = runBlocking {
+        val server = start()
+        val transport = transport()
+        transport.connect(server.endpoint())
+        transport.await { it == ConnectionState.Connected }
+
+        val custom = ModeDraft(
+            name = "مساعد الطبخ",
+            icon = "fork.knife",
+            systemPrompt = "You are a chef.\nAnswer in Arabic when asked in Arabic. Use \"quotes\" & symbols: <ok>.",
+        ).toMode("custom_1a2b3c4d")
+        val texts = listOf(
+            BuiltInModes.Mechanic.wireText("What part is this?"),
+            custom.wireText("ماذا أطبخ بهذا؟"),
+            BuiltInModes.QrScanner.wireText(DetectedCode(CodeType.QR, "https://example.com/menu?a=1&b=2").scanMessage()),
+        )
+        texts.forEachIndexed { i, text ->
+            assertThat(transport.send(OutgoingMessage("android-1764859200000-${i + 1}", text, FrameSourceType.PHONE)))
+                .isEqualTo(SendResult.SENT)
+            val params = server.awaitNotification("notifications/claude/channel")["params"]!!.jsonObject
+            assertThat(params["content"]!!.jsonPrimitive.content).isEqualTo(text)
+        }
+        assertThat(texts[0]).startsWith("[Mode: Mechanic] You are an expert automotive mechanic assistant. ")
+        assertThat(texts[2]).endsWith("\n\nUser: I scanned a QR code: https://example.com/menu?a=1&b=2. What is this?")
         transport.disconnect()
     }
 

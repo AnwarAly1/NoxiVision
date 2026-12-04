@@ -13,25 +13,44 @@ class VisionModeTest {
     }
 
     @Test
-    fun `General is copied verbatim from the Swift source`() {
+    fun `the 9 built-in modes are copied verbatim from the Swift source, in its order`() {
         val swift = File(SWIFT_MODES).readText()
-        val block = swift.substringAfter("static let general = VisionMode(").substringBefore("\n    )")
-        fun field(name: String) = Regex("""$name: "((?:[^"\\]|\\.)*)"""").find(block)!!.groupValues[1]
-        val actions = Regex("""quickActions: \[(.*)]""").find(block)!!.groupValues[1]
-            .split("\", \"").map { it.trim('"') }
+        val order = Regex("""static let builtInModes: \[VisionMode] = \[(.*?)]""", RegexOption.DOT_MATCHES_ALL)
+            .find(swift)!!.groupValues[1].split(",").map(String::trim)
+        assertThat(order).hasSize(9)
+        assertThat(BuiltInModes.all).hasSize(9)
+        order.zip(BuiltInModes.all).forEach { (swiftName, mode) ->
+            val block = swift.substringAfter("static let $swiftName = VisionMode(").substringBefore("\n    )")
+            fun field(name: String) = Regex("""$name: "((?:[^"\\]|\\.)*)"""").find(block)!!.groupValues[1]
+            val actions = Regex("""quickActions: \[(.*)]""").find(block)!!.groupValues[1]
+                .split("\", \"").map { it.trim('"') }
+            assertThat(mode.id).isEqualTo(field("id"))
+            assertThat(mode.name).isEqualTo(field("name"))
+            assertThat(mode.icon).isEqualTo(field("icon"))
+            assertThat(mode.color).isEqualTo(field("color"))
+            assertThat(mode.systemPrompt).isEqualTo(field("systemPrompt"))
+            assertThat(mode.quickActions).isEqualTo(actions)
+            assertThat(mode.quickActions).hasSize(4)
+            assertThat(mode.isBuiltIn).isTrue()
+        }
+        assertThat(BuiltInModes.QrScanner.id).isEqualTo(BuiltInModes.QR_SCANNER_ID)
+    }
 
-        val general = BuiltInModes.General
-        assertThat(general.id).isEqualTo(field("id"))
-        assertThat(general.name).isEqualTo(field("name"))
-        assertThat(general.icon).isEqualTo(field("icon"))
-        assertThat(general.color).isEqualTo(field("color"))
-        assertThat(general.systemPrompt).isEqualTo(field("systemPrompt"))
-        assertThat(general.quickActions).isEqualTo(actions)
+    @Test
+    fun `the custom-mode icons and colors are the iOS lists`() {
+        val swift = File(SWIFT_SETTINGS).readText()
+        fun list(name: String) = Regex("""private let $name: \[String] = \[(.*?)]""", RegexOption.DOT_MATCHES_ALL)
+            .find(swift)!!.groupValues[1].split(",").map { it.trim().trim('"') }.filter(String::isNotEmpty)
+        assertThat(CustomModeChoices.icons).isEqualTo(list("iconOptions"))
+        assertThat(CustomModeChoices.icons).hasSize(52)
+        assertThat(CustomModeChoices.colors).isEqualTo(list("colorOptions"))
+        assertThat(CustomModeChoices.colors).hasSize(12)
     }
 
     private companion object {
         /** Tests run from the module directory (`android/core/model`). */
         const val SWIFT_MODES = "../../../ios/ClaudeVision/Models/VisionMode.swift"
+        const val SWIFT_SETTINGS = "../../../ios/ClaudeVision/Views/SettingsView.swift"
     }
 }
 

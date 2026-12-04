@@ -45,9 +45,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -76,6 +82,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -93,6 +100,7 @@ import com.noxideus.visionclaude.core.ui.openAppSettings
 import com.noxideus.visionclaude.core.ui.theme.AnthropicOrange
 import com.noxideus.visionclaude.core.ui.theme.StatusColors
 import com.noxideus.visionclaude.media.camera.CameraPreview
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 @Composable
@@ -126,6 +134,11 @@ fun SessionScreen(
                 onMicTap = viewModel::onMicTap,
                 onHoldStart = viewModel::startHoldToTalk,
                 onHoldEnd = viewModel::endHoldToTalk,
+                onSelectMode = viewModel::selectMode,
+                onQuickAction = viewModel::sendQuickAction,
+                onSendCode = viewModel::sendScannedCode,
+                onCodeCopied = viewModel::onCodeCopied,
+                onDismissCode = viewModel::dismissCodeToast,
             ),
         )
     }
@@ -144,6 +157,11 @@ internal class SessionActions(
     val onMicTap: () -> Unit,
     val onHoldStart: () -> Unit,
     val onHoldEnd: () -> Unit,
+    val onSelectMode: (String) -> Unit,
+    val onQuickAction: (String) -> Unit,
+    val onSendCode: () -> Unit,
+    val onCodeCopied: () -> Unit,
+    val onDismissCode: () -> Unit,
 )
 
 @Composable
@@ -151,6 +169,25 @@ internal fun SessionContent(state: SessionUiState, draft: String, actions: Sessi
     val focusManager = LocalFocusManager.current
     val haptics = LocalHapticFeedback.current
     val inputFocus = remember { FocusRequester() }
+
+    // iOS shows the active mode's quick actions for 4 s after a mode change (PARITY I3); here after a pill tap.
+    var quickActionTaps by remember { mutableIntStateOf(0) }
+    var showQuickActions by remember { mutableStateOf(false) }
+    LaunchedEffect(quickActionTaps) {
+        if (quickActionTaps == 0) return@LaunchedEffect
+        showQuickActions = true
+        delay(QUICK_ACTIONS_MS)
+        showQuickActions = false
+    }
+
+    // iOS buzzes on every code the camera reads (CameraManager.swift:218, PARITY D2).
+    var codesFelt by rememberSaveable { mutableIntStateOf(state.codesRead) }
+    LaunchedEffect(state.codesRead) {
+        if (state.codesRead != codesFelt) {
+            codesFelt = state.codesRead
+            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+        }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -181,6 +218,37 @@ internal fun SessionContent(state: SessionUiState, draft: String, actions: Sessi
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             TopBar(state, actions.onOpenSettings)
+
+            ModeSelector(
+                modes = state.modes,
+                active = state.activeMode,
+                onSelect = { mode ->
+                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    actions.onSelectMode(mode.id)
+                    quickActionTaps++
+                },
+                modifier = Modifier
+                    .fullBleed(16.dp)
+                    .padding(top = 6.dp),
+            )
+
+            AnimatedVisibility(
+                visible = showQuickActions && state.activeMode.quickActions.isNotEmpty(),
+                enter = fadeIn(tween(QUICK_ACTIONS_FADE_IN_MS)),
+                exit = fadeOut(tween(QUICK_ACTIONS_FADE_OUT_MS)),
+            ) {
+                QuickActionBar(
+                    mode = state.activeMode,
+                    onAction = { action ->
+                        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                        focusManager.clearFocus()
+                        actions.onQuickAction(action)
+                    },
+                    modifier = Modifier
+                        .fullBleed(16.dp)
+                        .padding(top = 6.dp),
+                )
+            }
 
             AnimatedVisibility(visible = state.thinking != null) {
                 ThinkingHint(state.thinking.orEmpty(), Modifier.padding(top = 8.dp))
@@ -219,6 +287,19 @@ internal fun SessionContent(state: SessionUiState, draft: String, actions: Sessi
                             .fillMaxWidth()
                             .heightIn(max = transcriptMaxHeight)
                             .padding(bottom = 10.dp),
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = state.codeToast != null) {
+                state.codeToast?.let { toast ->
+                    CodeBanner(
+                        toast = toast,
+                        canSend = state.canSendCode,
+                        onCopied = actions.onCodeCopied,
+                        onSend = actions.onSendCode,
+                        onDismiss = actions.onDismissCode,
+                        modifier = Modifier.padding(bottom = 10.dp),
                     )
                 }
             }
@@ -757,6 +838,19 @@ private fun sttErrorText(error: SttError): Int = when (error) {
     SttError.SERVER -> R.string.session_stt_server
     SttError.OTHER -> R.string.session_stt_other
 }
+
+/** Lets a row scroll under the screen's side padding, to the edges, as on iOS. */
+private fun Modifier.fullBleed(sidePadding: Dp): Modifier = layout { measurable, constraints ->
+    val extra = sidePadding.roundToPx() * 2
+    val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = maxWidth))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
+}
+
+/** iOS quick actions: visible 4 s, fading in over 0.2 s and out over 0.5 s. */
+private const val QUICK_ACTIONS_MS = 4_000L
+private const val QUICK_ACTIONS_FADE_IN_MS = 200
+private const val QUICK_ACTIONS_FADE_OUT_MS = 500
 
 /** Share of the screen height the transcript may use, as on iOS (PARITY B7). */
 private const val TRANSCRIPT_MAX_FRACTION = 0.35f

@@ -6,11 +6,15 @@ import com.noxideus.visionclaude.core.model.AudioInterruption
 import com.noxideus.visionclaude.core.model.AudioRouter
 import com.noxideus.visionclaude.core.model.BuiltInModes
 import com.noxideus.visionclaude.core.model.Clock
+import com.noxideus.visionclaude.core.model.CodeReader
 import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.DetectedCode
 import com.noxideus.visionclaude.core.model.FrameConfig
 import com.noxideus.visionclaude.core.model.FrameSource
 import com.noxideus.visionclaude.core.model.FrameSourceStatus
 import com.noxideus.visionclaude.core.model.FrameSourceType
+import com.noxideus.visionclaude.core.model.ModesRepository
+import com.noxideus.visionclaude.core.model.ModesState
 import com.noxideus.visionclaude.core.model.NetworkMonitor
 import com.noxideus.visionclaude.core.model.PermissionChecker
 import com.noxideus.visionclaude.core.model.PermissionRequester
@@ -29,6 +33,7 @@ import com.noxideus.visionclaude.core.model.TranscriptEntry
 import com.noxideus.visionclaude.core.model.TurnState
 import com.noxideus.visionclaude.core.model.VisionMode
 import com.noxideus.visionclaude.core.model.isActive
+import com.noxideus.visionclaude.core.model.scanMessage
 import com.noxideus.visionclaude.core.model.upsertReply
 import com.noxideus.visionclaude.core.model.wireText
 import com.noxideus.visionclaude.core.network.ClaudeTransport
@@ -109,6 +114,9 @@ enum class SendOutcome {
     NOT_CONNECTED,
 }
 
+/** A code the camera read in a mode other than QR Scanner, offered to copy or send (iOS code toast, PARITY D4). */
+data class CodeToast(val code: DetectedCode, val copied: Boolean = false)
+
 /** A permission (camera, microphone) as far as the session knows it (PARITY C7, E8). */
 enum class PermissionAccess {
     GRANTED,
@@ -150,6 +158,12 @@ data class SessionState(
     val partial: String = "",
     /** A reply is being read aloud (PARITY F1–F7). */
     val speaking: Boolean = false,
+    /** Vision modes and the active one, whose prompt goes with every message (PARITY I1–I5). */
+    val modes: ModesState = ModesState(),
+    /** The code banner (PARITY D4). */
+    val codeToast: CodeToast? = null,
+    /** Codes read so far; each new one buzzes (PARITY D2). */
+    val codesRead: Int = 0,
 )
 
 /**
@@ -159,6 +173,7 @@ data class SessionState(
  * Phase 3: phone camera: permission, runs while the app is in the foreground, latest frame sent with each message.
  * Phase 4: voice: tap or hold to talk, silence ends the utterance, replies read aloud, hands-free loop,
  * tap-to-interrupt, and interruptions by calls or other apps (ARCHITECTURE.md §4, §5).
+ * Phase 5: vision modes (the active one prefixes every message) and codes read by the camera.
  *
  * Everything here runs on the main thread ([ApplicationScope] is `Dispatchers.Main.immediate`).
  */
@@ -166,11 +181,13 @@ data class SessionState(
 class SessionController @Inject constructor(
     private val transport: ClaudeTransport,
     private val settings: SettingsRepository,
+    private val modes: ModesRepository,
     private val permissions: PermissionChecker,
     private val permissionRequester: PermissionRequester,
     private val networkMonitor: NetworkMonitor,
     private val healthChecker: HealthChecker,
     private val frameSource: FrameSource,
+    private val codeReader: CodeReader,
     private val speechToText: SpeechToText,
     private val speechOutput: SpeechOutput,
     private val audioRouter: AudioRouter,
@@ -191,8 +208,8 @@ class SessionController @Inject constructor(
 
     private val messageIds = MessageIdFactory(clock)
 
-    /** The mode picker arrives in Phase 5; until then every message uses General. */
-    private val activeMode: VisionMode = BuiltInModes.General
+    /** Its prompt goes in front of every message (PARITY B2, I4). */
+    private val activeMode: VisionMode get() = _state.value.modes.active
 
     /** The glasses arrive in Phase 6; until then frames and text go out as the phone. */
     private val activeSource = FrameSourceType.PHONE
@@ -208,6 +225,7 @@ class SessionController @Inject constructor(
     private var startedUis = 0
     private var cameraAutoAsked = false
     private var cameraRequestJob: Job? = null
+    private var codeToastJob: Job? = null
 
     private var speechSettings = SpeechSettings()
 
@@ -283,6 +301,8 @@ class SessionController @Inject constructor(
         }
         scope.launch { speechOutput.notices.collect { showBanner(it.toBanner()) } }
         scope.launch { audioRouter.interruptions.collect(::onInterruption) }
+        scope.launch { modes.state.collect { modes -> _state.update { it.copy(modes = modes) } } }
+        scope.launch { codeReader.codes.collect(::onCodeRead) }
     }
 
     /** Auto-connect once per process if the server is configured (PARITY A8). Never prompts. */
@@ -400,6 +420,30 @@ class SessionController @Inject constructor(
 
     fun dismissBanner() = _state.update { it.copy(banner = null) }
 
+    /** A mode pill was tapped (PARITY I2). It applies at once; saving it follows. */
+    fun selectMode(id: String) {
+        val current = _state.value.modes
+        if (current.all.none { it.id == id } || current.activeId == id) return
+        _state.update { it.copy(modes = current.copy(activeId = id)) }
+        scope.launch { modes.setActive(id) }
+    }
+
+    /** The banner's Send button: the code goes to Claude with the iOS sentence (PARITY D3, D4). */
+    fun sendScannedCode() {
+        val toast = _state.value.codeToast ?: return
+        hideCodeToast()
+        sendText(toast.code.scanMessage())
+    }
+
+    /** The UI copied the code: the banner says so, then closes after 1.5 s (PARITY D4). */
+    fun onCodeCopied() {
+        val toast = _state.value.codeToast ?: return
+        _state.update { it.copy(codeToast = toast.copy(copied = true)) }
+        closeCodeToastAfter(CODE_COPIED_MS)
+    }
+
+    fun dismissCodeToast() = hideCodeToast()
+
     /**
      * Sends a typed message with the active mode's prefix (PARITY B1–B3). The user
      * bubble appears at once and input stays locked until a reply or an edit, a
@@ -456,6 +500,7 @@ class SessionController @Inject constructor(
         replyTimeoutJob?.cancel()
         stopListening()
         stopSpeaking()
+        hideCodeToast()
         transport.resetConversation()
         _state.update {
             it.copy(transcript = emptyList(), awaitingReply = false, thinking = null, banner = null).normalized()
@@ -534,6 +579,41 @@ class SessionController @Inject constructor(
     }
 
     private fun showBanner(banner: SessionBanner) = _state.update { it.copy(banner = banner) }
+
+    // -----------------------------------------------------------------------------------------
+    // Codes read by the camera (Phase 5)
+    // -----------------------------------------------------------------------------------------
+
+    /**
+     * iOS `handleDetectedCode` (PARITY D3, D4): in QR Scanner mode the code goes to Claude at
+     * once; in other modes a banner offers Copy and Send. When it cannot go now (not connected,
+     * or a reply is awaited, which iOS drops silently), the banner shows instead **Δ**.
+     */
+    private fun onCodeRead(code: DetectedCode) {
+        _state.update { it.copy(codesRead = it.codesRead + 1) }
+        val current = _state.value
+        val canSend = current.connection == ConnectionState.Connected && !current.awaitingReply
+        if (activeMode.id == BuiltInModes.QR_SCANNER_ID && canSend) {
+            hideCodeToast()
+            sendText(code.scanMessage())
+        } else {
+            _state.update { it.copy(codeToast = CodeToast(code)) }
+            closeCodeToastAfter(CODE_TOAST_MS)
+        }
+    }
+
+    private fun closeCodeToastAfter(delayMs: Long) {
+        codeToastJob?.cancel()
+        codeToastJob = scope.launch {
+            delay(delayMs)
+            _state.update { it.copy(codeToast = null) }
+        }
+    }
+
+    private fun hideCodeToast() {
+        codeToastJob?.cancel()
+        _state.update { it.copy(codeToast = null) }
+    }
 
     // -----------------------------------------------------------------------------------------
     // Voice (Phase 4)
@@ -840,5 +920,11 @@ class SessionController @Inject constructor(
 
         /** A mic that hears no words closes quietly after this (Android recognizers end at about 5 s). */
         const val NO_SPEECH_TIMEOUT_MS = 8_000L
+
+        /** iOS closes the code banner after 5 s (PARITY D4). */
+        const val CODE_TOAST_MS = 5_000L
+
+        /** iOS shows "Copied!" for 1.5 s, then closes the banner. */
+        const val CODE_COPIED_MS = 1_500L
     }
 }

@@ -60,4 +60,11 @@
     <string name="session_banner_action_allow">Allow</string>
     <string name="session_banner_action_try_again">Try again</string>
     <string name="session_banner_action_app_settings">Open app settings</string>
+    <!-- Phase 5: modes and codes -->
+    <string name="session_mode_pill">%1$s mode</string>
+    <string name="session_code_copy">Copy code</string>
+    <string name="session_code_copied">Copied</string>
+    <string name="session_code_send">Send code to Claude</string>
+    <string name="session_code_dismiss">Close</string>
+    <string name="session_code_clip_label">%1$s code</string>
 </resources>

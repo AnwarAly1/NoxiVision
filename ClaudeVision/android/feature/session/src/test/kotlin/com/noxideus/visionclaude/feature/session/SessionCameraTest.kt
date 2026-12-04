@@ -27,8 +27,8 @@ class SessionCameraTest {
     private val frames = FakeFrameSource()
 
     private fun TestScope.controller() = SessionController(
-        transport, settings, permissions, requester, FakeNetworkMonitor(), FakeHealthChecker(), frames,
-        FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(), FakeClock(now = 1_000), backgroundScope,
+        transport, settings, FakeModesRepository(), permissions, requester, FakeNetworkMonitor(), FakeHealthChecker(), frames,
+        FakeCodeReader(), FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(), FakeClock(now = 1_000), backgroundScope,
     )
 
     private fun runCameraTest(block: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher(), testBody = block)

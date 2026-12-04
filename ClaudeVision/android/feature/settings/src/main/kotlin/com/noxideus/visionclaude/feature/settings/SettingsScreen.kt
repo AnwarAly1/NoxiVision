@@ -33,6 +33,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -41,6 +43,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,11 +82,16 @@ import kotlin.math.roundToLong
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onOpenModeEditor: (modeId: String?) -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
+    modesViewModel: ModesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
     SettingsContent(
         state = state,
+        snackbarHostState = snackbarHostState,
+        modesSection = { ModesSection(modesViewModel, snackbarHostState, onOpenModeEditor) },
         onBack = onBack,
         onHostChange = viewModel::onHostChange,
         onPortChange = viewModel::onPortChange,
@@ -136,6 +144,9 @@ internal class VoiceActions(
 @Composable
 internal fun SettingsContent(
     state: SettingsUiState,
+    snackbarHostState: SnackbarHostState,
+    /** PARITY I5–I8, after the server settings as on iOS. */
+    modesSection: @Composable () -> Unit,
     onBack: () -> Unit,
     onHostChange: (String) -> Unit,
     onPortChange: (String) -> Unit,
@@ -159,6 +170,7 @@ internal fun SettingsContent(
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(
             modifier = Modifier
@@ -184,6 +196,7 @@ internal fun SettingsContent(
                 }
             }
             TestResultView(state.test)
+            modesSection()
             CameraSection(state, camera)
             VoiceSection(state, voice)
             ElevenLabsSection(state, voice)

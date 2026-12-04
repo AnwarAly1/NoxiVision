@@ -6,11 +6,17 @@ import com.noxideus.visionclaude.core.model.AppSettings
 import com.noxideus.visionclaude.core.model.AudioInterruption
 import com.noxideus.visionclaude.core.model.AudioRouter
 import com.noxideus.visionclaude.core.model.Clock
+import com.noxideus.visionclaude.core.model.CodeReader
+import com.noxideus.visionclaude.core.model.DetectedCode
 import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.FrameConfig
 import com.noxideus.visionclaude.core.model.FrameSource
 import com.noxideus.visionclaude.core.model.FrameSourceStatus
 import com.noxideus.visionclaude.core.model.FrameSourceType
+import com.noxideus.visionclaude.core.model.ModeDraft
+import com.noxideus.visionclaude.core.model.ModesRepository
+import com.noxideus.visionclaude.core.model.ModesState
+import com.noxideus.visionclaude.core.model.VisionMode
 import com.noxideus.visionclaude.core.model.NetworkMonitor
 import com.noxideus.visionclaude.core.model.PermissionChecker
 import com.noxideus.visionclaude.core.model.ServerEndpoint
@@ -221,3 +227,46 @@ class FakeHealthChecker(var result: HealthResult = HealthResult.Ok(ServerKind.Ch
 }
 
 val CONFIGURED = AppSettings(server = ServerSettings(host = "192.168.1.20", port = 18790, token = "tok"))
+
+class FakeModesRepository(initial: ModesState = ModesState()) : ModesRepository {
+    override val state = MutableStateFlow(initial)
+    val activations = mutableListOf<String>()
+
+    override suspend fun setActive(id: String) {
+        activations += id
+        state.value = state.value.copy(activeId = id)
+    }
+
+    override suspend fun setBuiltInShown(id: String, shown: Boolean) {
+        val hidden = state.value.hiddenBuiltInIds
+        state.value = state.value.copy(hiddenBuiltInIds = if (shown) hidden - id else hidden + id)
+    }
+
+    override suspend fun addCustom(draft: ModeDraft): VisionMode {
+        val mode = draft.toMode("custom_%08x".format(state.value.custom.size + 1))
+        state.value = state.value.copy(custom = state.value.custom + mode)
+        return mode
+    }
+
+    override suspend fun updateCustom(id: String, draft: ModeDraft) {
+        state.value = state.value.copy(custom = state.value.custom.map { if (it.id == id) draft.toMode(id) else it })
+    }
+
+    override suspend fun deleteCustom(id: String) {
+        val current = state.value
+        state.value = current.copy(
+            custom = current.custom.filterNot { it.id == id },
+            activeId = if (current.activeId == id) "general" else current.activeId,
+        )
+    }
+
+    override suspend fun restoreCustom(mode: VisionMode, index: Int, active: Boolean) {
+        val current = state.value
+        val custom = current.custom.toMutableList().apply { add(index.coerceIn(0, size), mode) }
+        state.value = current.copy(custom = custom, activeId = if (active) mode.id else current.activeId)
+    }
+}
+
+class FakeCodeReader : CodeReader {
+    override val codes = MutableSharedFlow<DetectedCode>(extraBufferCapacity = 8)
+}

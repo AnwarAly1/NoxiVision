@@ -5,11 +5,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.noxideus.visionclaude.core.model.BuiltInModes
 import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.FrameError
 import com.noxideus.visionclaude.core.model.FrameSourceStatus
 import com.noxideus.visionclaude.core.model.TranscriptEntry
 import com.noxideus.visionclaude.core.model.TurnState
+import com.noxideus.visionclaude.core.model.VisionMode
 import com.noxideus.visionclaude.media.camera.CameraPreviewHost
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -74,6 +76,15 @@ data class SessionUiState(
     val liveTranscript: String? = null,
     /** False when the phone has no speech recognizer: the mic button shows the mic as off. */
     val micAvailable: Boolean = true,
+    /** The mode pills, in order (PARITY I2, I5). */
+    val modes: List<VisionMode> = emptyList(),
+    val activeMode: VisionMode = BuiltInModes.General,
+    /** A code the camera read, offered to send or copy (PARITY D4). */
+    val codeToast: CodeToast? = null,
+    /** The banner's Send works: connected and not waiting for a reply. */
+    val canSendCode: Boolean = false,
+    /** Goes up with every code read; the screen buzzes on each (iOS haptic). */
+    val codesRead: Int = 0,
 )
 
 @HiltViewModel
@@ -124,6 +135,19 @@ class SessionViewModel @Inject constructor(
 
     fun endHoldToTalk() = controller.endHoldToTalk()
 
+    fun selectMode(id: String) = controller.selectMode(id)
+
+    /** PARITY I3: a quick action is sent as typed text; the draft is left as it was. */
+    fun sendQuickAction(text: String) {
+        controller.sendText(text)
+    }
+
+    fun sendScannedCode() = controller.sendScannedCode()
+
+    fun onCodeCopied() = controller.onCodeCopied()
+
+    fun dismissCodeToast() = controller.dismissCodeToast()
+
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
 
@@ -165,6 +189,11 @@ class SessionViewModel @Inject constructor(
                 // iOS shows the banner once there are words (PARITY E5).
                 liveTranscript = state.partial.takeIf { state.listening && it.isNotBlank() },
                 micAvailable = state.speechAvailable,
+                modes = state.modes.visible,
+                activeMode = state.modes.active,
+                codeToast = state.codeToast,
+                canSendCode = connection == ConnectionState.Connected && !state.awaitingReply,
+                codesRead = state.codesRead,
             )
         }
     }
