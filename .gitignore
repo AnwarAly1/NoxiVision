@@ -61,3 +61,7 @@ npm-debug.log*
 # Temporary
 tmp/
 *.tmp
+
+# Claude Code: per-machine settings and MCP config (copy .mcp.json.example to .mcp.json)
+.claude/settings.local.json
+/.mcp.json

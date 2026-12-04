@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "visionclaude": {
+      "command": "bun",
+      "args": ["run", "/absolute/path/to/visionclaude/ClaudeVision/channel/server.ts"]
+    }
+  }
+}
