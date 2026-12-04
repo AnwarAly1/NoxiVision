@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.noxideus.visionclaude.core.model.AppPermission
 import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.FrameConfig
+import com.noxideus.visionclaude.core.model.FrameSource
+import com.noxideus.visionclaude.core.model.FrameSourceStatus
 import com.noxideus.visionclaude.core.model.PermissionChecker
 import com.noxideus.visionclaude.core.model.PermissionRequester
 import com.noxideus.visionclaude.core.model.PermissionResult
@@ -45,9 +48,12 @@ data class SettingsUiState(
     val secretsUnreadable: Boolean = false,
     val test: TestState = TestState.Idle,
     val connection: ConnectionState = ConnectionState.Idle,
+    /** Capture settings as shown by the sliders; saved when a drag ends (PARITY J4). */
+    val camera: FrameConfig = FrameConfig(),
+    val cameraStatus: FrameSourceStatus = FrameSourceStatus.Disconnected,
 )
 
-/** Server settings, Test Connection and connect / disconnect (PARITY J1–J3, A7). */
+/** Server settings, Test Connection and connect / disconnect (PARITY J1–J3, A7); camera settings (J4). */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val repository: SettingsRepository,
@@ -55,6 +61,7 @@ class SettingsViewModel @Inject constructor(
     private val tester: ServerTester,
     private val permissions: PermissionChecker,
     private val permissionRequester: PermissionRequester,
+    private val frameSource: FrameSource,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SettingsUiState())
@@ -74,12 +81,32 @@ class SettingsViewModel @Inject constructor(
                     port = current.server.port.toString(),
                     token = current.server.token,
                     secretsUnreadable = current.secretsUnreadable,
+                    camera = current.camera,
                 )
             }
         }
         viewModelScope.launch {
             session.connection.collect { connection -> _state.update { it.copy(connection = connection) } }
         }
+        viewModelScope.launch {
+            frameSource.status.collect { status -> _state.update { it.copy(cameraStatus = status) } }
+        }
+    }
+
+    /** While dragging: snapped to the 0.5 s steps, not saved yet. */
+    fun onFrameIntervalChange(ms: Long) = _state.update {
+        it.copy(camera = it.camera.copy(frameIntervalMs = snap(ms, FrameConfig.FRAME_INTERVAL_STEP_MS)).coerced())
+    }
+
+    /** While dragging: snapped to steps of 5, not saved yet. */
+    fun onJpegQualityChange(quality: Int) = _state.update {
+        it.copy(camera = it.camera.copy(jpegQuality = snap(quality.toLong(), FrameConfig.JPEG_QUALITY_STEP.toLong()).toInt()).coerced())
+    }
+
+    /** Drag ended: saves, and a running camera picks the values up at once. */
+    fun saveCamera() {
+        val camera = _state.value.camera
+        viewModelScope.launch { repository.updateCamera(camera) }
     }
 
     fun onHostChange(value: String) = edit { it.copy(host = value, hostError = null) }
@@ -147,6 +174,8 @@ class SettingsViewModel @Inject constructor(
             next.copy(dirty = isDirty(next))
         }
     }
+
+    private fun snap(value: Long, step: Long): Long = Math.round(value.toDouble() / step) * step
 
     private fun isDirty(state: SettingsUiState): Boolean {
         val parsed = HostInput.parse(state.host)

@@ -11,6 +11,7 @@ import com.noxideus.visionclaude.core.network.FailureClassifier
 import com.noxideus.visionclaude.core.network.OutgoingMessage
 import com.noxideus.visionclaude.core.network.SendResult
 import com.noxideus.visionclaude.core.network.ServerEvent
+import com.noxideus.visionclaude.core.network.await
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -22,11 +23,16 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import java.io.IOException
+import java.util.Base64
 
 /**
  * Channel-mode WebSocket to `server.ts` (PROTOCOL.md §1). Parity with iOS
@@ -101,14 +107,64 @@ class ChannelTransport(
     }
 
     override suspend fun send(message: OutgoingMessage): SendResult {
-        val frame = ChannelCodec.encode(OutgoingFrame(message.id, message.text, message.source))
+        val base: HttpUrl
+        val token: String
+        synchronized(lock) {
+            val ep = endpoint
+            val url = baseUrl
+            if (socket == null || ep == null || url == null || _connection.value != ConnectionState.Connected) {
+                return SendResult.NOT_CONNECTED
+            }
+            base = url
+            token = ep.token
+        }
+
+        // PROTOCOL.md §1.3: strictly more than 100 000 bytes goes over HTTP; any failure falls back to the WebSocket.
+        val jpeg = message.jpeg
+        if (jpeg != null && jpeg.size > UPLOAD_THRESHOLD_BYTES) {
+            if (upload(base, token, message, jpeg)) return SendResult.SENT
+        }
+
+        val frame = ChannelCodec.encode(
+            OutgoingFrame(message.id, message.text, message.source, jpeg?.let { Base64.getEncoder().encodeToString(it) }),
+        )
         synchronized(lock) {
             val ws = socket
             if (ws == null || _connection.value != ConnectionState.Connected) return SendResult.NOT_CONNECTED
             // false: the socket is closing or its outgoing buffer is full; its failure callback follows.
             if (!ws.send(frame)) return SendResult.NOT_CONNECTED
-            log("sent ${message.id} (${message.text.length} chars)")
+            log("sent ${message.id} over the WebSocket (${message.text.length} chars, image ${jpeg?.size ?: 0} B)")
             return SendResult.SENT
+        }
+    }
+
+    /** `POST /upload` (PROTOCOL.md §1.4). True only on `204 No Content`. */
+    private suspend fun upload(base: HttpUrl, token: String, message: OutgoingMessage, jpeg: ByteArray): Boolean {
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("id", message.id)
+            .addFormDataPart("text", message.text)
+            .addFormDataPart("source", message.source.wire)
+            .addFormDataPart("image", UPLOAD_FILENAME, jpeg.toRequestBody(JPEG))
+            .build()
+        val request = Request.Builder()
+            .url(EndpointUrls.upload(base))
+            .header("Authorization", "Bearer $token")
+            .post(body)
+            .build()
+        return try {
+            client.newCall(request).await().use { response ->
+                (response.code == HTTP_NO_CONTENT).also { ok ->
+                    if (ok) {
+                        log("uploaded ${message.id} (${jpeg.size} B)")
+                    } else {
+                        log("upload of ${message.id} got HTTP ${response.code}; using the WebSocket")
+                    }
+                }
+            }
+        } catch (e: IOException) {
+            log("upload of ${message.id} failed (${e.javaClass.simpleName}); using the WebSocket")
+            false
         }
     }
 
@@ -251,5 +307,13 @@ class ChannelTransport(
         private const val NORMAL_CLOSURE = 1000
         private const val HTTP_UNAUTHORIZED = 401
         private const val EVENT_BUFFER = 256
+        private const val HTTP_NO_CONTENT = 204
+
+        /** PROTOCOL.md §1.3 (iOS SessionViewModel.swift:356): larger JPEGs use `POST /upload`. */
+        const val UPLOAD_THRESHOLD_BYTES = 100_000
+
+        /** The server takes the saved file's extension from this name (PROTOCOL.md §1.4). */
+        private const val UPLOAD_FILENAME = "frame.jpg"
+        private val JPEG = "image/jpeg".toMediaType()
     }
 }

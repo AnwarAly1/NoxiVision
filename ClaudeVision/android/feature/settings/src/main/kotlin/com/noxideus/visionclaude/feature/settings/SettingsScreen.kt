@@ -1,7 +1,9 @@
 package com.noxideus.visionclaude.feature.settings
 
 import android.content.ClipboardManager
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -23,6 +26,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -30,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -40,13 +46,19 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.noxideus.visionclaude.core.model.FrameConfig
 import com.noxideus.visionclaude.core.model.isActive
 import com.noxideus.visionclaude.core.network.ConnectionTestResult
 import com.noxideus.visionclaude.core.ui.component.ConnectionStatus
+import com.noxideus.visionclaude.core.ui.component.frameStatusLabel
+import com.noxideus.visionclaude.core.ui.component.statusColor
 import com.noxideus.visionclaude.core.ui.component.unreachableText
 import com.noxideus.visionclaude.core.ui.icon.VcIcons
 import com.noxideus.visionclaude.core.ui.openAppSettings
+import com.noxideus.visionclaude.core.ui.theme.AnthropicOrange
 import com.noxideus.visionclaude.core.ui.theme.StatusColors
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 @Composable
 fun SettingsScreen(
@@ -65,8 +77,19 @@ fun SettingsScreen(
         onTest = viewModel::testConnection,
         onConnect = viewModel::connect,
         onDisconnect = viewModel::disconnect,
+        camera = CameraActions(
+            onFrameIntervalChange = viewModel::onFrameIntervalChange,
+            onJpegQualityChange = viewModel::onJpegQualityChange,
+            onChangeFinished = viewModel::saveCamera,
+        ),
     )
 }
+
+internal class CameraActions(
+    val onFrameIntervalChange: (Long) -> Unit,
+    val onJpegQualityChange: (Int) -> Unit,
+    val onChangeFinished: () -> Unit,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,6 +104,7 @@ internal fun SettingsContent(
     onTest: () -> Unit,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
+    camera: CameraActions,
 ) {
     Scaffold(
         topBar = {
@@ -118,6 +142,7 @@ internal fun SettingsContent(
                 }
             }
             TestResultView(state.test)
+            CameraSection(state, camera)
         }
     }
 }
@@ -226,6 +251,100 @@ private fun ServerSection(
         )
     }
 }
+
+/** PARITY J4: status, frame interval 0.5–5.0 s (step 0.5), JPEG quality 10–100 % (step 5). */
+@Composable
+private fun CameraSection(state: SettingsUiState, actions: CameraActions) {
+    val camera = state.camera
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.settings_section_camera))
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(VcIcons.PhotoCamera), contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text(
+                        stringResource(R.string.settings_camera_phone),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier
+                            .padding(start = 12.dp)
+                            .weight(1f),
+                    )
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(state.cameraStatus.statusColor()),
+                    )
+                    Text(
+                        frameStatusLabel(state.cameraStatus),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+                SliderSetting(
+                    label = stringResource(R.string.settings_camera_interval),
+                    value = stringResource(R.string.settings_camera_interval_value, camera.frameIntervalMs / 1000.0),
+                    position = camera.frameIntervalMs.toFloat(),
+                    range = FrameConfig.FRAME_INTERVAL_RANGE_MS.let { it.first.toFloat()..it.last.toFloat() },
+                    steps = stepsBetween(FrameConfig.FRAME_INTERVAL_RANGE_MS.first, FrameConfig.FRAME_INTERVAL_RANGE_MS.last, FrameConfig.FRAME_INTERVAL_STEP_MS),
+                    onChange = { actions.onFrameIntervalChange(it.roundToLong()) },
+                    onChangeFinished = actions.onChangeFinished,
+                )
+                SliderSetting(
+                    label = stringResource(R.string.settings_camera_quality),
+                    value = stringResource(R.string.settings_camera_quality_value, camera.jpegQuality),
+                    position = camera.jpegQuality.toFloat(),
+                    range = FrameConfig.JPEG_QUALITY_RANGE.let { it.first.toFloat()..it.last.toFloat() },
+                    steps = stepsBetween(
+                        FrameConfig.JPEG_QUALITY_RANGE.first.toLong(),
+                        FrameConfig.JPEG_QUALITY_RANGE.last.toLong(),
+                        FrameConfig.JPEG_QUALITY_STEP.toLong(),
+                    ),
+                    onChange = { actions.onJpegQualityChange(it.roundToInt()) },
+                    onChangeFinished = actions.onChangeFinished,
+                )
+            }
+        }
+        Text(
+            stringResource(R.string.settings_camera_help),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SliderSetting(
+    label: String,
+    value: String,
+    position: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onChange: (Float) -> Unit,
+    onChangeFinished: () -> Unit,
+) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Slider(
+            value = position,
+            onValueChange = onChange,
+            valueRange = range,
+            steps = steps,
+            onValueChangeFinished = onChangeFinished,
+            colors = SliderDefaults.colors(thumbColor = AnthropicOrange, activeTrackColor = AnthropicOrange),
+        )
+    }
+}
+
+/** Material slider `steps`: the positions strictly between the two ends. */
+private fun stepsBetween(first: Long, last: Long, step: Long): Int = ((last - first) / step - 1).toInt()
 
 @Composable
 private fun errorText(error: FieldError, invalidRes: Int): String = when (error) {

@@ -21,6 +21,14 @@
     <string name="session_role_you">You</string>
     <string name="session_role_claude">Claude</string>
     <string name="session_not_sent">Not sent</string>
+    <string name="session_with_image">Sent with a camera frame</string>
+
+    <string name="session_camera_status">Camera: %1$s</string>
+    <string name="session_camera_off_title">Claude can\'t see</string>
+    <string name="session_camera_off_body">Allow the camera so Claude sees what your phone sees. Messages work without it.</string>
+    <string name="session_camera_off_body_settings">Camera access is off for VisionClaude. Turn it on in app settings so Claude sees what your phone sees.</string>
+    <string name="session_camera_allow">Allow camera</string>
+    <string name="session_camera_unavailable">Claude can\'t see: %1$s.</string>
 
     <string name="session_banner_setup">Set the computer address and channel token in Settings.</string>
     <string name="session_banner_lan_needed">VisionClaude needs local network access to reach your computer.</string>

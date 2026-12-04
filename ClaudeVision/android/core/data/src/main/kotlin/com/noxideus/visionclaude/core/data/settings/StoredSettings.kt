@@ -17,6 +17,7 @@ import java.io.OutputStream
 data class StoredSettings(
     val version: Int = CURRENT_VERSION,
     val server: StoredServer = StoredServer(),
+    val camera: StoredCamera = StoredCamera(),
 ) {
     companion object {
         const val CURRENT_VERSION = 1
@@ -29,6 +30,13 @@ data class StoredServer(
     val port: Int = 18790,
     /** Encrypted channel token, or null when none is set. */
     val tokenCipher: String? = null,
+)
+
+/** Phase 3. Missing in older files, which then load the defaults. */
+@Serializable
+data class StoredCamera(
+    val frameIntervalMs: Long = 1_000,
+    val jpegQuality: Int = 85,
 )
 
 object StoredSettingsSerializer : Serializer<StoredSettings> {

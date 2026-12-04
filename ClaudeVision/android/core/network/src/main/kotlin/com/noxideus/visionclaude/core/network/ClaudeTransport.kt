@@ -18,9 +18,23 @@ sealed interface ServerEvent {
 
 /**
  * A user message for Claude (PROTOCOL.md §1.3). [text] is the full wire text,
- * mode prefix included. Phase 3 adds the camera JPEG.
+ * mode prefix included; [jpeg] is the latest frame of the active source, if any.
  */
-data class OutgoingMessage(val id: String, val text: String, val source: FrameSourceType)
+class OutgoingMessage(
+    val id: String,
+    val text: String,
+    val source: FrameSourceType,
+    val jpeg: ByteArray? = null,
+) {
+    override fun equals(other: Any?): Boolean = other is OutgoingMessage &&
+        id == other.id && text == other.text && source == other.source &&
+        (jpeg?.contentEquals(other.jpeg ?: return false) ?: (other.jpeg == null))
+
+    override fun hashCode(): Int = listOf(id, text, source, jpeg?.contentHashCode()).hashCode()
+
+    override fun toString(): String =
+        "OutgoingMessage(id=$id, text=${text.length} chars, source=${source.wire}, jpeg=${jpeg?.size ?: 0} B)"
+}
 
 enum class SendResult {
     SENT,
@@ -53,7 +67,11 @@ interface ClaudeTransport {
     /** While waiting to reconnect, try now (for example, when the network comes back). */
     fun retryNow()
 
-    /** Sends [message] over the current connection, only once it is confirmed (`connected`). */
+    /**
+     * Sends [message] over the current connection, only once it is confirmed
+     * (`connected`). Channel mode: a JPEG over 100 000 bytes goes to `POST /upload`,
+     * falling back to the WebSocket if the upload fails (PROTOCOL.md §1.3).
+     */
     suspend fun send(message: OutgoingMessage): SendResult
 
     /**

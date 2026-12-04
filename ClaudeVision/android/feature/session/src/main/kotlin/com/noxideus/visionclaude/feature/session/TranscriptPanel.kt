@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -26,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.noxideus.visionclaude.core.model.Role
 import com.noxideus.visionclaude.core.model.TranscriptEntry
+import com.noxideus.visionclaude.core.ui.icon.VcIcons
 import com.noxideus.visionclaude.core.ui.theme.StatusColors
 
 /**
@@ -75,12 +79,23 @@ private fun MessageBubble(entry: TranscriptEntry) {
             horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                text = stringResource(if (isUser) R.string.session_role_you else R.string.session_role_claude).uppercase(),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isUser) StatusColors.Blue else StatusColors.Amber,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Not on iOS: shows that Claude got a camera frame with this message.
+                if (entry.withImage) {
+                    Icon(
+                        painter = painterResource(VcIcons.PhotoCamera),
+                        contentDescription = stringResource(R.string.session_with_image),
+                        tint = StatusColors.Blue,
+                        modifier = Modifier.size(11.dp),
+                    )
+                }
+                Text(
+                    text = stringResource(if (isUser) R.string.session_role_you else R.string.session_role_claude).uppercase(),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isUser) StatusColors.Blue else StatusColors.Amber,
+                )
+            }
             SelectionContainer {
                 Text(
                     text = entry.text,

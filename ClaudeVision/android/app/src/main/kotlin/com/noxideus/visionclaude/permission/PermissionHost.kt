@@ -30,6 +30,7 @@ import javax.inject.Inject
 fun AppPermission.manifestPermission(): String? = when (this) {
     AppPermission.LOCAL_NETWORK ->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) Manifest.permission.ACCESS_LOCAL_NETWORK else null
+    AppPermission.CAMERA -> Manifest.permission.CAMERA
 }
 
 @HiltViewModel
@@ -72,16 +73,18 @@ fun PermissionHost(viewModel: PermissionViewModel = hiltViewModel()) {
     }
     if (systemPromptShown) return
 
-    when (permission) {
-        AppPermission.LOCAL_NETWORK -> PermissionRationaleDialog(
-            icon = VcIcons.Lan,
-            title = stringResource(R.string.permission_local_network_title),
-            body = stringResource(R.string.permission_local_network_body),
-            onContinue = {
-                systemPromptShown = true
-                launcher.launch(name)
-            },
-            onNotNow = { viewModel.onResult(permission, PermissionResult.DENIED) },
-        )
+    val (icon, title, body) = when (permission) {
+        AppPermission.LOCAL_NETWORK -> Triple(VcIcons.Lan, R.string.permission_local_network_title, R.string.permission_local_network_body)
+        AppPermission.CAMERA -> Triple(VcIcons.PhotoCamera, R.string.permission_camera_title, R.string.permission_camera_body)
     }
+    PermissionRationaleDialog(
+        icon = icon,
+        title = stringResource(title),
+        body = stringResource(body),
+        onContinue = {
+            systemPromptShown = true
+            launcher.launch(name)
+        },
+        onNotNow = { viewModel.onResult(permission, PermissionResult.DENIED) },
+    )
 }

@@ -4,6 +4,11 @@ import com.google.common.truth.Truth.assertThat
 import com.noxideus.visionclaude.core.model.AppPermission
 import com.noxideus.visionclaude.core.model.AppSettings
 import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.FrameConfig
+import com.noxideus.visionclaude.core.model.FrameError
+import com.noxideus.visionclaude.core.model.FrameSource
+import com.noxideus.visionclaude.core.model.FrameSourceStatus
+import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.PermissionChecker
 import com.noxideus.visionclaude.core.model.PermissionCoordinator
 import com.noxideus.visionclaude.core.model.PermissionResult
@@ -39,6 +44,19 @@ class SettingsViewModelTest {
             saves += server
             state.value = state.value.copy(server = server)
         }
+        val cameraSaves = mutableListOf<FrameConfig>()
+        override suspend fun updateCamera(camera: FrameConfig) {
+            cameraSaves += camera
+            state.value = state.value.copy(camera = camera.coerced())
+        }
+    }
+
+    private class FakeFrameSource : FrameSource {
+        override val type = FrameSourceType.PHONE
+        override val status = MutableStateFlow<FrameSourceStatus>(FrameSourceStatus.Disconnected)
+        override suspend fun start(config: FrameConfig) = Unit
+        override suspend fun stop() = Unit
+        override fun latestJpeg(): ByteArray? = null
     }
 
     private class FakeSession : SessionConnection {
@@ -66,6 +84,7 @@ class SettingsViewModelTest {
     private var granted = true
     private val permissions = PermissionChecker { granted }
     private val requester = PermissionCoordinator()
+    private val frameSource = FakeFrameSource()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -74,7 +93,7 @@ class SettingsViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(settings: FakeSettings = FakeSettings(SAVED)) =
-        SettingsViewModel(settings, session, tester, permissions, requester)
+        SettingsViewModel(settings, session, tester, permissions, requester, frameSource)
 
     @Test
     fun `loads the saved settings into the form`() = runTest(dispatcher) {
@@ -219,6 +238,38 @@ class SettingsViewModelTest {
 
         vm.onTokenChange("x")
         assertThat(vm.state.value.test).isEqualTo(TestState.Idle)
+    }
+
+    @Test
+    fun `camera settings load, and the camera status follows the source`() = runTest(dispatcher) {
+        val vm = viewModel(FakeSettings(SAVED.copy(camera = FrameConfig(frameIntervalMs = 2_500, jpegQuality = 60))))
+        assertThat(vm.state.value.camera).isEqualTo(FrameConfig(2_500, 60))
+        assertThat(vm.state.value.cameraStatus).isEqualTo(FrameSourceStatus.Disconnected)
+
+        frameSource.status.value = FrameSourceStatus.Connected
+        assertThat(vm.state.value.cameraStatus).isEqualTo(FrameSourceStatus.Connected)
+        frameSource.status.value = FrameSourceStatus.Error(FrameError.IN_USE)
+        assertThat(vm.state.value.cameraStatus).isEqualTo(FrameSourceStatus.Error(FrameError.IN_USE))
+    }
+
+    @Test
+    fun `camera sliders snap to their steps and save when the drag ends`() = runTest(dispatcher) {
+        val settings = FakeSettings(SAVED)
+        val vm = viewModel(settings)
+
+        vm.onFrameIntervalChange(1_740)
+        vm.onJpegQualityChange(72)
+        assertThat(vm.state.value.camera).isEqualTo(FrameConfig(1_500, 70))
+        assertThat(settings.cameraSaves).isEmpty()
+
+        vm.saveCamera()
+        assertThat(settings.cameraSaves).containsExactly(FrameConfig(1_500, 70))
+        assertThat(settings.state.value.camera).isEqualTo(FrameConfig(1_500, 70))
+
+        // Out of range values are clamped.
+        vm.onFrameIntervalChange(9_000)
+        vm.onJpegQualityChange(3)
+        assertThat(vm.state.value.camera).isEqualTo(FrameConfig(5_000, 10))
     }
 
     @Test

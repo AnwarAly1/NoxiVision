@@ -1,10 +1,14 @@
 package com.noxideus.visionclaude.feature.session
 
 import com.google.common.truth.Truth.assertThat
+import com.noxideus.visionclaude.core.model.AppPermission
 import com.noxideus.visionclaude.core.model.AppSettings
 import com.noxideus.visionclaude.core.model.ConnectionFailure
 import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.FrameError
+import com.noxideus.visionclaude.core.model.FrameSourceStatus
 import com.noxideus.visionclaude.core.model.PermissionCoordinator
+import com.noxideus.visionclaude.core.model.PermissionResult
 import com.noxideus.visionclaude.core.network.ServerEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,6 +27,11 @@ class SessionViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
     private val transport = FakeTransport()
+    private val permissions = FakePermissionChecker()
+    private val requester = PermissionCoordinator()
+    private val frames = FakeFrameSource()
+
+    private lateinit var controller: SessionController
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -32,10 +41,11 @@ class SessionViewModelTest {
 
     private fun TestScope.viewModel(settings: AppSettings = CONFIGURED): SessionViewModel {
         val controller = SessionController(
-            transport, FakeSettingsRepository(settings), FakePermissionChecker(), PermissionCoordinator(),
-            FakeNetworkMonitor(), FakeHealthChecker(), FakeClock(), backgroundScope,
+            transport, FakeSettingsRepository(settings), permissions, requester,
+            FakeNetworkMonitor(), FakeHealthChecker(), frames, FakeClock(), backgroundScope,
         )
-        return SessionViewModel(controller).also { vm ->
+        this@SessionViewModelTest.controller = controller
+        return SessionViewModel(controller, FakePreviewHost()).also { vm ->
             backgroundScope.launch { vm.uiState.collect {} }
         }
     }
@@ -116,6 +126,34 @@ class SessionViewModelTest {
 
         vm.reset()
         assertThat(vm.uiState.value.transcript).isEmpty()
+    }
+
+    @Test
+    fun `the camera notice shows only when connected and Claude cannot see`() = runTest(dispatcher) {
+        permissions.cameraGranted = false
+        val vm = viewModel()
+        controller.onUiStarted()
+        assertThat(vm.uiState.value.showCameraPreview).isFalse()
+        assertThat(vm.uiState.value.cameraNotice).isNull()
+
+        transport.connection.value = ConnectionState.Connected
+        assertThat(vm.uiState.value.cameraNotice).isEqualTo(CameraNotice.AccessNeeded(permanently = false))
+
+        requester.onResult(AppPermission.CAMERA, PermissionResult.DENIED_PERMANENTLY)
+        assertThat(vm.uiState.value.cameraNotice).isEqualTo(CameraNotice.AccessNeeded(permanently = true))
+
+        permissions.cameraGranted = true
+        controller.onUiStopped()
+        controller.onUiStarted()
+        assertThat(vm.uiState.value.showCameraPreview).isTrue()
+        assertThat(vm.uiState.value.cameraNotice).isNull()
+
+        frames.status.value = FrameSourceStatus.Error(FrameError.IN_USE)
+        assertThat(vm.uiState.value.cameraNotice).isEqualTo(CameraNotice.Unavailable(FrameError.IN_USE))
+        assertThat(vm.uiState.value.frameStatus).isEqualTo(FrameSourceStatus.Error(FrameError.IN_USE))
+
+        transport.connection.value = ConnectionState.Idle
+        assertThat(vm.uiState.value.cameraNotice).isNull()
     }
 
     @Test

@@ -4,4 +4,7 @@
 
     <string name="permission_local_network_title">Allow local network access</string>
     <string name="permission_local_network_body">VisionClaude connects to the channel server running on your computer over your Wi-Fi. Android needs your permission before an app can reach devices on your local network. Without it, the connection times out.</string>
+
+    <string name="permission_camera_title">Allow the camera</string>
+    <string name="permission_camera_body">VisionClaude sends a picture from your back camera with each message, so Claude can see what you see. Pictures go only to the channel server on your computer. Without the camera, Claude gets your messages only.</string>
 </resources>

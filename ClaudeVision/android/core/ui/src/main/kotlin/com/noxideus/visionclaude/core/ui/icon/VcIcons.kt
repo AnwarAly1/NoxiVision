@@ -17,6 +17,8 @@ object VcIcons {
     val Link = R.drawable.vc_ic_link
     val LinkOff = R.drawable.vc_ic_link_off
     val Mic = R.drawable.vc_ic_mic
+    val NoPhotography = R.drawable.vc_ic_no_photography
+    val PhotoCamera = R.drawable.vc_ic_photo_camera
     val Power = R.drawable.vc_ic_power_settings_new
     val Psychology = R.drawable.vc_ic_psychology
     val RestartAlt = R.drawable.vc_ic_restart_alt

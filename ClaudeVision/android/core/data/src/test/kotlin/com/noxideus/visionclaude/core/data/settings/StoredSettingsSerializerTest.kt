@@ -28,6 +28,16 @@ class StoredSettingsSerializerTest {
         assertThat(defaults.server.port).isEqualTo(18790)
         assertThat(defaults.server.host).isEmpty()
         assertThat(defaults.server.tokenCipher).isNull()
+        assertThat(defaults.camera.frameIntervalMs).isEqualTo(1_000)
+        assertThat(defaults.camera.jpegQuality).isEqualTo(85)
+    }
+
+    @Test
+    fun `a Phase 1 file without camera settings loads the camera defaults`() = runTest {
+        val json = """{"version":1,"server":{"host":"mac.local","port":18790,"tokenCipher":"x"}}"""
+        val value = StoredSettingsSerializer.readFrom(ByteArrayInputStream(json.toByteArray()))
+        assertThat(value.camera).isEqualTo(StoredCamera())
+        assertThat(value.server.host).isEqualTo("mac.local")
     }
 
     @Test

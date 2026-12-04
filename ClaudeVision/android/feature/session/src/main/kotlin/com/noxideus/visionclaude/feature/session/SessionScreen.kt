@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -69,13 +70,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.ui.component.ConnectionStatus
 import com.noxideus.visionclaude.core.ui.component.ErrorBanner
 import com.noxideus.visionclaude.core.ui.component.TurnStatePill
+import com.noxideus.visionclaude.core.ui.component.frameErrorText
+import com.noxideus.visionclaude.core.ui.component.frameStatusLabel
+import com.noxideus.visionclaude.core.ui.component.statusColor
 import com.noxideus.visionclaude.core.ui.icon.VcIcons
 import com.noxideus.visionclaude.core.ui.openAppSettings
 import com.noxideus.visionclaude.core.ui.theme.AnthropicOrange
 import com.noxideus.visionclaude.core.ui.theme.StatusColors
+import com.noxideus.visionclaude.media.camera.CameraPreview
 
 @Composable
 fun SessionScreen(
@@ -83,20 +89,31 @@ fun SessionScreen(
     viewModel: SessionViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    SessionContent(
-        state = state,
-        draft = viewModel.draft,
-        actions = SessionActions(
-            onOpenSettings = onOpenSettings,
-            onConnect = viewModel::connect,
-            onRetryNow = viewModel::retryNow,
-            onDismissBanner = viewModel::dismissBanner,
-            onDraftChange = viewModel::onDraftChange,
-            onSend = viewModel::send,
-            onCancelReply = viewModel::cancelAwaitingReply,
-            onReset = viewModel::reset,
-        ),
-    )
+    // PARITY C2: edge-to-edge camera under the UI; black without camera access, as on iOS.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+    ) {
+        if (state.showCameraPreview) {
+            CameraPreview(host = viewModel.previewHost, modifier = Modifier.fillMaxSize())
+        }
+        SessionContent(
+            state = state,
+            draft = viewModel.draft,
+            actions = SessionActions(
+                onOpenSettings = onOpenSettings,
+                onConnect = viewModel::connect,
+                onRetryNow = viewModel::retryNow,
+                onDismissBanner = viewModel::dismissBanner,
+                onDraftChange = viewModel::onDraftChange,
+                onSend = viewModel::send,
+                onCancelReply = viewModel::cancelAwaitingReply,
+                onReset = viewModel::reset,
+                onRequestCamera = viewModel::requestCameraAccess,
+            ),
+        )
+    }
 }
 
 internal class SessionActions(
@@ -108,6 +125,7 @@ internal class SessionActions(
     val onSend: () -> Unit,
     val onCancelReply: () -> Unit,
     val onReset: () -> Unit,
+    val onRequestCamera: () -> Unit,
 )
 
 @Composable
@@ -124,6 +142,21 @@ internal fun SessionContent(state: SessionUiState, draft: String, actions: Sessi
             .pointerInput(Unit) { detectTapGestures(onTap = { focusManager.clearFocus() }) },
     ) {
         val transcriptMaxHeight = maxHeight * TRANSCRIPT_MAX_FRACTION
+        // iOS: a soft bottom gradient under the transcript and controls, a top one behind the status bar.
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(maxHeight * BOTTOM_GRADIENT_FRACTION)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f), Color.Black.copy(alpha = 0.85f)))),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(TOP_GRADIENT_HEIGHT)
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent))),
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -224,6 +257,13 @@ private fun TopBar(state: SessionUiState, onOpenSettings: () -> Unit) {
                     contentDescription = stringResource(R.string.session_mode_channel),
                     modifier = Modifier.size(14.dp),
                 )
+                // iOS: the frame source icon, colored by its status (PARITY C8).
+                Icon(
+                    painter = painterResource(VcIcons.PhotoCamera),
+                    contentDescription = stringResource(R.string.session_camera_status, frameStatusLabel(state.frameStatus)),
+                    tint = state.frameStatus.statusColor(),
+                    modifier = Modifier.size(14.dp),
+                )
             }
         }
         TurnStatePill(state.turn)
@@ -261,40 +301,95 @@ private fun ThinkingHint(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun CenterContent(state: SessionUiState, actions: SessionActions) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    // Connected with a working camera: nothing covers the preview.
+    val connected = state.connection == ConnectionState.Connected
+    if (connected && state.cameraNotice == null) return
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = Color.Black.copy(alpha = 0.55f),
     ) {
-        if (state.mainButton == MainButton.SETUP) {
+        Column(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            when {
+                state.mainButton == MainButton.SETUP -> WelcomeContent(actions)
+                connected -> state.cameraNotice?.let { CameraNoticeContent(it, actions) }
+                else -> ConnectionContent(state, actions)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WelcomeContent(actions: SessionActions) {
+    Text(
+        text = stringResource(R.string.session_welcome_title),
+        style = MaterialTheme.typography.headlineSmall,
+        textAlign = TextAlign.Center,
+    )
+    Text(
+        text = stringResource(R.string.session_welcome_body),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+    Button(onClick = actions.onOpenSettings) { Text(stringResource(R.string.session_action_open_settings)) }
+}
+
+@Composable
+private fun ConnectionContent(state: SessionUiState, actions: SessionActions) {
+    state.host?.let {
+        Text(
+            text = stringResource(R.string.session_server, it),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    ConnectionStatus(state.connection, showDetail = true)
+    if (state.canConnect) {
+        TextButton(onClick = actions.onConnect) { Text(stringResource(R.string.session_action_connect)) }
+    }
+    if (state.canRetryNow) {
+        TextButton(onClick = actions.onRetryNow) { Text(stringResource(R.string.session_action_retry_now)) }
+    }
+}
+
+/** PARITY C7, C8: why Claude cannot see, with the way to fix it when there is one. */
+@Composable
+private fun CameraNoticeContent(notice: CameraNotice, actions: SessionActions) {
+    val context = LocalContext.current
+    Icon(
+        painter = painterResource(VcIcons.NoPhotography),
+        contentDescription = null,
+        tint = Color.White.copy(alpha = 0.7f),
+        modifier = Modifier.size(36.dp),
+    )
+    when (notice) {
+        is CameraNotice.AccessNeeded -> {
             Text(
-                text = stringResource(R.string.session_welcome_title),
-                style = MaterialTheme.typography.headlineSmall,
+                text = stringResource(R.string.session_camera_off_title),
+                style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = stringResource(R.string.session_welcome_body),
+                text = stringResource(if (notice.permanently) R.string.session_camera_off_body_settings else R.string.session_camera_off_body),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            Button(onClick = actions.onOpenSettings) { Text(stringResource(R.string.session_action_open_settings)) }
-        } else {
-            state.host?.let {
-                Text(
-                    text = stringResource(R.string.session_server, it),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            ConnectionStatus(state.connection, showDetail = true)
-            if (state.canConnect) {
-                TextButton(onClick = actions.onConnect) { Text(stringResource(R.string.session_action_connect)) }
-            }
-            if (state.canRetryNow) {
-                TextButton(onClick = actions.onRetryNow) { Text(stringResource(R.string.session_action_retry_now)) }
+            if (notice.permanently) {
+                Button(onClick = { context.openAppSettings() }) { Text(stringResource(R.string.session_banner_action_app_settings)) }
+            } else {
+                Button(onClick = actions.onRequestCamera) { Text(stringResource(R.string.session_camera_allow)) }
             }
         }
+        is CameraNotice.Unavailable -> Text(
+            text = stringResource(R.string.session_camera_unavailable, stringResource(frameErrorText(notice.error))),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -490,6 +585,10 @@ private fun SessionBannerView(banner: SessionBanner, actions: SessionActions, mo
 
 /** Share of the screen height the transcript may use, as on iOS (PARITY B7). */
 private const val TRANSCRIPT_MAX_FRACTION = 0.35f
+
+/** iOS gradients: 55 % of the screen at the bottom, 140 pt at the top. */
+private const val BOTTOM_GRADIENT_FRACTION = 0.55f
+private val TOP_GRADIENT_HEIGHT = 140.dp
 
 /** iOS `Color.gray`. */
 private val IOS_GRAY = Color(0xFF8E8E93)

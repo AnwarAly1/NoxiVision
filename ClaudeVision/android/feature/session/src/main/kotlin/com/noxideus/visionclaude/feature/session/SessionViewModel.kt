@@ -6,8 +6,11 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.FrameError
+import com.noxideus.visionclaude.core.model.FrameSourceStatus
 import com.noxideus.visionclaude.core.model.TranscriptEntry
 import com.noxideus.visionclaude.core.model.TurnState
+import com.noxideus.visionclaude.media.camera.CameraPreviewHost
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +39,14 @@ enum class MainButton {
     CANCEL,
 }
 
+/** Why Claude cannot see right now, shown in the middle of the screen when connected (PARITY C7, C8). */
+sealed interface CameraNotice {
+    /** Camera permission is missing; [permanently] means only app settings can grant it. */
+    data class AccessNeeded(val permanently: Boolean) : CameraNotice
+
+    data class Unavailable(val error: FrameError) : CameraNotice
+}
+
 data class SessionUiState(
     val connection: ConnectionState = ConnectionState.Idle,
     val turn: TurnState = TurnState.DISCONNECTED,
@@ -49,11 +60,17 @@ data class SessionUiState(
     /** Show a Connect action next to the status. */
     val canConnect: Boolean = false,
     val canRetryNow: Boolean = false,
+    /** Show the live camera behind the UI (otherwise black, as on iOS without a camera session). */
+    val showCameraPreview: Boolean = false,
+    val frameStatus: FrameSourceStatus = FrameSourceStatus.Disconnected,
+    val cameraNotice: CameraNotice? = null,
 )
 
 @HiltViewModel
 class SessionViewModel @Inject constructor(
     private val controller: SessionController,
+    /** Where the camera preview is shown; the camera itself is started by [SessionController]. */
+    val previewHost: CameraPreviewHost,
 ) : ViewModel() {
 
     val uiState: StateFlow<SessionUiState> = controller.state
@@ -89,12 +106,15 @@ class SessionViewModel @Inject constructor(
 
     fun dismissBanner() = controller.dismissBanner()
 
+    fun requestCameraAccess() = controller.requestCameraAccess()
+
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
 
         fun toUiState(state: SessionState): SessionUiState {
             val connection = state.connection
             val disconnected = connection == ConnectionState.Idle || connection == ConnectionState.AuthFailed
+            val frameStatus = state.frameStatus
             return SessionUiState(
                 connection = connection,
                 turn = state.turn,
@@ -114,6 +134,16 @@ class SessionViewModel @Inject constructor(
                 },
                 canConnect = state.configured && disconnected,
                 canRetryNow = connection is ConnectionState.Reconnecting,
+                showCameraPreview = state.cameraAccess == CameraAccess.GRANTED,
+                frameStatus = frameStatus,
+                // While not connected the middle of the screen shows the connection instead.
+                cameraNotice = when {
+                    connection != ConnectionState.Connected -> null
+                    state.cameraAccess != CameraAccess.GRANTED ->
+                        CameraNotice.AccessNeeded(permanently = state.cameraAccess == CameraAccess.DENIED_PERMANENTLY)
+                    frameStatus is FrameSourceStatus.Error -> CameraNotice.Unavailable(frameStatus.error)
+                    else -> null
+                },
             )
         }
     }

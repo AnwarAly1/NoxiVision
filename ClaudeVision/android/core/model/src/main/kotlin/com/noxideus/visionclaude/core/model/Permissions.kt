@@ -11,6 +11,9 @@ import kotlinx.coroutines.sync.withLock
 enum class AppPermission {
     /** `ACCESS_LOCAL_NETWORK`, required on Android 17+ for any TCP to the LAN. */
     LOCAL_NETWORK,
+
+    /** `CAMERA`, for the phone camera preview and frames (PARITY C7). */
+    CAMERA,
 }
 
 enum class PermissionResult { GRANTED, DENIED, DENIED_PERMANENTLY }

@@ -8,6 +8,14 @@
     <string name="settings_disconnect">Disconnect</string>
 
     <string name="settings_section_server">Channel server</string>
+
+    <string name="settings_section_camera">Camera</string>
+    <string name="settings_camera_phone">Phone camera</string>
+    <string name="settings_camera_interval">Frame interval</string>
+    <string name="settings_camera_interval_value">%1$.1f s</string>
+    <string name="settings_camera_quality">JPEG quality</string>
+    <string name="settings_camera_quality_value">%1$d %%</string>
+    <string name="settings_camera_help">The camera keeps one picture per interval, and the latest goes to Claude with each message. A shorter interval or a higher quality uses more battery and data.</string>
     <string name="settings_host">Computer address</string>
     <string name="settings_host_placeholder">192.168.x.x</string>
     <string name="settings_port">Port</string>

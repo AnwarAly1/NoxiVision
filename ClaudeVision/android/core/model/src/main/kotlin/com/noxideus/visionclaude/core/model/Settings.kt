@@ -29,6 +29,7 @@ data class ServerEndpoint(val host: String, val port: Int, val token: String) {
 
 data class AppSettings(
     val server: ServerSettings = ServerSettings(),
+    val camera: FrameConfig = FrameConfig(),
     /**
      * A stored secret could not be decrypted (for example, the Keystore key was
      * reset). The affected secret reads as empty and must be entered again.
@@ -40,4 +41,5 @@ interface SettingsRepository {
     val settings: Flow<AppSettings>
     suspend fun current(): AppSettings
     suspend fun updateServer(server: ServerSettings)
+    suspend fun updateCamera(camera: FrameConfig)
 }

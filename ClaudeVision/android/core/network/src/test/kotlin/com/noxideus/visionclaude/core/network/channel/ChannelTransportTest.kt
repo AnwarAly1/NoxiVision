@@ -30,6 +30,7 @@ import okhttp3.WebSocketListener
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.util.Base64
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -323,6 +324,90 @@ class ChannelTransportTest {
 
         transport.disconnect()
         assertThat(transport.send(message)).isEqualTo(SendResult.NOT_CONNECTED)
+    }
+
+    /** Server side that confirms the connection and records the client's text frames. */
+    private fun recordingUpgrade(received: LinkedBlockingQueue<String>) = MockResponse.Builder().webSocketUpgrade(
+        object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.send(STATUS_CONNECTED)
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                received.put(text)
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
+            }
+        },
+    ).build()
+
+    private suspend fun connectedTransport(received: LinkedBlockingQueue<String>, vararg then: MockResponse): ChannelTransport {
+        server.enqueue(recordingUpgrade(received))
+        then.forEach(server::enqueue)
+        val transport = transport()
+        transport.connect(endpoint())
+        transport.await { it == ConnectionState.Connected }
+        server.takeRequest(1, TimeUnit.SECONDS) // the upgrade
+        return transport
+    }
+
+    private fun jpegOf(size: Int) = ByteArray(size) { (it % 251).toByte() }
+
+    @Test
+    fun `a JPEG over 100 000 bytes is uploaded as multipart, not sent on the socket`() = runBlocking {
+        val received = LinkedBlockingQueue<String>()
+        val transport = connectedTransport(received, MockResponse.Builder().code(204).build())
+        val jpeg = jpegOf(100_001)
+
+        val result = transport.send(OutgoingMessage("android-1-1", "[Mode: General] P\n\nUser: hi", FrameSourceType.PHONE, jpeg))
+
+        assertThat(result).isEqualTo(SendResult.SENT)
+        val upload = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertThat(upload.method).isEqualTo("POST")
+        assertThat(upload.url.encodedPath).isEqualTo("/upload")
+        assertThat(upload.headers["Authorization"]).isEqualTo("Bearer $TOKEN")
+        assertThat(upload.headers["Content-Type"]).startsWith("multipart/form-data; boundary=")
+        val body = upload.body!!.toByteArray()
+        val text = String(body, Charsets.ISO_8859_1)
+        assertThat(text).contains("Content-Disposition: form-data; name=\"id\"\r\n\r\nandroid-1-1\r\n")
+        assertThat(text).contains("name=\"source\"\r\n\r\niphone\r\n")
+        assertThat(text).contains("[Mode: General] P\n\nUser: hi")
+        assertThat(text).contains("Content-Disposition: form-data; name=\"image\"; filename=\"frame.jpg\"\r\nContent-Type: image/jpeg")
+        assertThat(String(jpeg, Charsets.ISO_8859_1) in text).isTrue()
+        assertThat(received.poll(300, TimeUnit.MILLISECONDS)).isNull()
+        transport.disconnect()
+    }
+
+    @Test
+    fun `exactly 100 000 bytes still goes over the socket as base64`() = runBlocking {
+        val received = LinkedBlockingQueue<String>()
+        val transport = connectedTransport(received)
+        val jpeg = jpegOf(100_000)
+
+        assertThat(transport.send(OutgoingMessage("android-1-2", "hi", FrameSourceType.PHONE, jpeg))).isEqualTo(SendResult.SENT)
+
+        val frame = received.poll(2, TimeUnit.SECONDS)!!
+        val expected = Base64.getEncoder().encodeToString(jpeg)
+        assertThat(frame).isEqualTo("""{"id":"android-1-2","text":"hi","source":"iphone","image":"$expected"}""")
+        assertThat(server.takeRequest(300, TimeUnit.MILLISECONDS)).isNull()
+        transport.disconnect()
+    }
+
+    @Test
+    fun `a failed upload falls back to the socket with the image`() = runBlocking {
+        val received = LinkedBlockingQueue<String>()
+        val transport = connectedTransport(received, MockResponse.Builder().code(500).build())
+        val jpeg = jpegOf(150_000)
+
+        assertThat(transport.send(OutgoingMessage("android-1-3", "hi", FrameSourceType.GLASSES, jpeg))).isEqualTo(SendResult.SENT)
+
+        assertThat(server.takeRequest(2, TimeUnit.SECONDS)!!.url.encodedPath).isEqualTo("/upload")
+        val frame = received.poll(2, TimeUnit.SECONDS)!!
+        assertThat(frame).startsWith("""{"id":"android-1-3","text":"hi","source":"rayban","image":"""")
+        assertThat(frame).contains(Base64.getEncoder().encodeToString(jpeg))
+        transport.disconnect()
     }
 
     private companion object {

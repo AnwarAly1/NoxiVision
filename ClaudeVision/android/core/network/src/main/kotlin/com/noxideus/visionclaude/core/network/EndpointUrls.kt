@@ -23,6 +23,8 @@ object EndpointUrls {
 
     fun health(base: HttpUrl): HttpUrl = base.newBuilder().addPathSegment("health").build()
 
+    fun upload(base: HttpUrl): HttpUrl = base.newBuilder().addPathSegment("upload").build()
+
     /** Resolves a server path such as `/files/tts-1.mp3` (PROTOCOL.md §1.2 rule 3). */
     fun resolve(base: HttpUrl, path: String): String? = base.resolve(path)?.toString()
 }

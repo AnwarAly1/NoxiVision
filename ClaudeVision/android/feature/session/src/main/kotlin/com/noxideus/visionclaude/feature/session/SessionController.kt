@@ -5,6 +5,9 @@ import com.noxideus.visionclaude.core.model.ApplicationScope
 import com.noxideus.visionclaude.core.model.BuiltInModes
 import com.noxideus.visionclaude.core.model.Clock
 import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.FrameConfig
+import com.noxideus.visionclaude.core.model.FrameSource
+import com.noxideus.visionclaude.core.model.FrameSourceStatus
 import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.NetworkMonitor
 import com.noxideus.visionclaude.core.model.PermissionChecker
@@ -33,7 +36,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -75,6 +82,19 @@ enum class SendOutcome {
     NOT_CONNECTED,
 }
 
+/** Camera permission as far as the session knows it (PARITY C7). */
+enum class CameraAccess {
+    GRANTED,
+
+    /** Not granted and not asked in this process yet. */
+    NOT_REQUESTED,
+
+    DENIED,
+
+    /** The system will not ask again; only app settings can grant it. */
+    DENIED_PERMANENTLY,
+}
+
 data class SessionState(
     val configured: Boolean = false,
     val connection: ConnectionState = ConnectionState.Idle,
@@ -89,12 +109,18 @@ data class SessionState(
     val awaitingReply: Boolean = false,
     /** Latest `thinking` text from the server, until the next reply (PARITY B5). */
     val thinking: String? = null,
+    val cameraAccess: CameraAccess = CameraAccess.NOT_REQUESTED,
+    /** Status of the active frame source (PARITY C8). */
+    val frameStatus: FrameSourceStatus = FrameSourceStatus.Disconnected,
 )
 
 /**
  * Owns the session for the whole process (ARCHITECTURE.md §5).
  * Phase 1: connection lifecycle, permission gate, status and banners.
  * Phase 2: text messages, transcript, replies and edits, awaiting-reply lock, reset.
+ * Phase 3: phone camera: permission, runs while the app is in the foreground, latest frame sent with each message.
+ *
+ * Everything here runs on the main thread ([ApplicationScope] is `Dispatchers.Main.immediate`).
  */
 @Singleton
 class SessionController @Inject constructor(
@@ -104,11 +130,16 @@ class SessionController @Inject constructor(
     private val permissionRequester: PermissionRequester,
     private val networkMonitor: NetworkMonitor,
     private val healthChecker: HealthChecker,
+    private val frameSource: FrameSource,
     private val clock: Clock,
     @param:ApplicationScope private val scope: CoroutineScope,
 ) : SessionConnection {
 
-    private val _state = MutableStateFlow(SessionState())
+    private val _state = MutableStateFlow(
+        SessionState(
+            cameraAccess = if (permissions.isGranted(AppPermission.CAMERA)) CameraAccess.GRANTED else CameraAccess.NOT_REQUESTED,
+        ),
+    )
     val state: StateFlow<SessionState> = _state.asStateFlow()
 
     override val connection: StateFlow<ConnectionState> get() = transport.connection
@@ -118,12 +149,17 @@ class SessionController @Inject constructor(
     /** The mode picker arrives in Phase 5; until then every message uses General. */
     private val activeMode: VisionMode = BuiltInModes.General
 
-    /** The camera arrives in Phase 3 and the glasses in Phase 6; text goes out as the phone. */
+    /** The glasses arrive in Phase 6; until then frames and text go out as the phone. */
     private val activeSource = FrameSourceType.PHONE
 
     private var started = false
     private var connectJob: Job? = null
     private var replyTimeoutJob: Job? = null
+
+    /** The app's UI is in the foreground (activity started). The camera runs only then until Phase 7. */
+    private val uiVisible = MutableStateFlow(false)
+    private var cameraAutoAsked = false
+    private var cameraRequestJob: Job? = null
 
     init {
         scope.launch {
@@ -131,6 +167,8 @@ class SessionController @Inject constructor(
                 // Replies broadcast while disconnected are lost, so stop waiting for one.
                 if (connection != ConnectionState.Connected) replyTimeoutJob?.cancel()
                 _state.update { it.withConnection(connection).normalized() }
+                // iOS starts the camera after the first connection (PARITY C7), so that is when it is asked for.
+                if (connection == ConnectionState.Connected) maybeAskForCamera()
             }
         }
         scope.launch {
@@ -144,6 +182,21 @@ class SessionController @Inject constructor(
         // Network came back or changed: skip the remaining backoff (PARITY A4).
         scope.launch {
             networkMonitor.isOnline.filter { it }.collect { transport.retryNow() }
+        }
+        scope.launch {
+            frameSource.status.collect { status -> _state.update { it.copy(frameStatus = status) } }
+        }
+        // The camera runs while the UI is visible and access is granted; new capture settings apply live.
+        scope.launch {
+            combine(
+                uiVisible,
+                _state.map { it.cameraAccess == CameraAccess.GRANTED }.distinctUntilChanged(),
+                settings.settings.map { it.camera }.distinctUntilChanged(),
+            ) { visible, granted, camera -> camera.takeIf { visible && granted } }
+                .distinctUntilChanged()
+                .collectLatest { camera: FrameConfig? ->
+                    if (camera != null) frameSource.start(camera) else frameSource.stop()
+                }
         }
     }
 
@@ -172,6 +225,32 @@ class SessionController @Inject constructor(
 
     fun retryNow() = transport.retryNow()
 
+    /** The app came to the foreground: the camera may run (and access may have been granted in system settings). */
+    fun onUiStarted() {
+        refreshCameraAccess()
+        uiVisible.value = true
+        if (transport.connection.value == ConnectionState.Connected) maybeAskForCamera()
+    }
+
+    /** The app went to the background: the camera stops and its last frame is dropped. */
+    fun onUiStopped() {
+        uiVisible.value = false
+    }
+
+    /** Asks for the camera (rationale, then the system prompt). From the camera notice, or once after connecting. */
+    fun requestCameraAccess() {
+        cameraAutoAsked = true
+        if (cameraRequestJob?.isActive == true) return
+        cameraRequestJob = scope.launch {
+            val access = when (permissionRequester.request(AppPermission.CAMERA)) {
+                PermissionResult.GRANTED -> CameraAccess.GRANTED
+                PermissionResult.DENIED -> CameraAccess.DENIED
+                PermissionResult.DENIED_PERMANENTLY -> CameraAccess.DENIED_PERMANENTLY
+            }
+            _state.update { it.copy(cameraAccess = access) }
+        }
+    }
+
     fun dismissBanner() = _state.update { it.copy(banner = null) }
 
     /**
@@ -190,14 +269,16 @@ class SessionController @Inject constructor(
         }
 
         val id = messageIds.next()
-        val entry = TranscriptEntry(id, Role.USER, text, clock.nowMs())
+        // The latest frame goes with every message (PARITY C6), but only from a running camera, never a stale one.
+        val jpeg = if (current.frameStatus == FrameSourceStatus.Connected) frameSource.latestJpeg() else null
+        val entry = TranscriptEntry(id, Role.USER, text, clock.nowMs(), withImage = jpeg != null)
         _state.update {
             it.copy(transcript = it.transcript + entry, awaitingReply = true, banner = null).normalized()
         }
         startReplyTimeout()
 
         scope.launch {
-            val result = transport.send(OutgoingMessage(id, activeMode.wireText(text), activeSource))
+            val result = transport.send(OutgoingMessage(id, activeMode.wireText(text), activeSource, jpeg))
             if (result != SendResult.SENT) {
                 replyTimeoutJob?.cancel()
                 _state.update { s ->
@@ -300,6 +381,27 @@ class SessionController @Inject constructor(
     }
 
     private fun showBanner(banner: SessionBanner) = _state.update { it.copy(banner = banner) }
+
+    /** Asks once per process, while the UI is visible, if the camera is not granted yet. */
+    private fun maybeAskForCamera() {
+        if (!uiVisible.value || cameraAutoAsked) return
+        refreshCameraAccess()
+        if (_state.value.cameraAccess == CameraAccess.GRANTED) return
+        requestCameraAccess()
+    }
+
+    private fun refreshCameraAccess() {
+        val granted = permissions.isGranted(AppPermission.CAMERA)
+        _state.update { s ->
+            s.copy(
+                cameraAccess = when {
+                    granted -> CameraAccess.GRANTED
+                    s.cameraAccess == CameraAccess.GRANTED -> CameraAccess.NOT_REQUESTED
+                    else -> s.cameraAccess
+                },
+            )
+        }
+    }
 
     private fun SessionState.withConnection(connection: ConnectionState): SessionState = copy(
         connection = connection,

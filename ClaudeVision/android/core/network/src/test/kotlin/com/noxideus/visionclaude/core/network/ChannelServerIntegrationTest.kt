@@ -145,6 +145,30 @@ class ChannelServerIntegrationTest {
     }
 
     @Test
+    fun `frames reach Claude as inbox files - large ones by upload, small ones on the socket`() = runBlocking {
+        val server = start()
+        val transport = transport()
+        transport.connect(server.endpoint())
+        transport.await { it == ConnectionState.Connected }
+
+        for ((id, size) in listOf("android-1-1" to 250_000, "android-1-2" to 40_000)) {
+            val jpeg = ByteArray(size) { (it * 7 % 256).toByte() }
+            val text = BuiltInModes.General.wireText("What is this?")
+            assertThat(transport.send(OutgoingMessage(id, text, FrameSourceType.PHONE, jpeg))).isEqualTo(SendResult.SENT)
+
+            val params = server.awaitNotification("notifications/claude/channel")["params"]!!.jsonObject
+            val meta = params["meta"]!!.jsonObject
+            assertThat(meta["message_id"]!!.jsonPrimitive.content).isEqualTo(id)
+            assertThat(params["content"]!!.jsonPrimitive.content).isEqualTo(text)
+            val saved = File(meta["file_path"]!!.jsonPrimitive.content)
+            assertThat(saved.name).matches("""\d+-iphone\.jpg""")
+            assertThat(saved.parentFile).isEqualTo(File(home, ".claude/channels/visionclaude/inbox"))
+            assertThat(saved.readBytes().contentEquals(jpeg)).isTrue()
+        }
+        transport.disconnect()
+    }
+
+    @Test
     fun `server stop means reconnecting, server restart means connected again`() = runBlocking {
         val first = start()
         val transport = transport()

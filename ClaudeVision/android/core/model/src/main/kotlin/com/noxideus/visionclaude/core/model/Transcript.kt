@@ -19,6 +19,8 @@ data class TranscriptEntry(
     val timestampMs: Long,
     /** A user message the transport could not send. */
     val notSent: Boolean = false,
+    /** A user message sent with a camera frame. */
+    val withImage: Boolean = false,
 )
 
 data class ReplyUpsert(val entries: List<TranscriptEntry>, val isEdit: Boolean)

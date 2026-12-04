@@ -3,6 +3,7 @@ package com.noxideus.visionclaude.core.data.settings
 import androidx.datastore.core.DataStore
 import com.noxideus.visionclaude.core.data.SecretCipher
 import com.noxideus.visionclaude.core.model.AppSettings
+import com.noxideus.visionclaude.core.model.FrameConfig
 import com.noxideus.visionclaude.core.model.ServerSettings
 import com.noxideus.visionclaude.core.model.SettingsRepository
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +34,13 @@ class DataStoreSettingsRepository(
         }
     }
 
+    override suspend fun updateCamera(camera: FrameConfig) {
+        val valid = camera.coerced()
+        dataStore.updateData { stored ->
+            stored.copy(camera = StoredCamera(frameIntervalMs = valid.frameIntervalMs, jpegQuality = valid.jpegQuality))
+        }
+    }
+
     private fun toModel(stored: StoredSettings): AppSettings {
         val blob = stored.server.tokenCipher
         val token = blob?.let(cipher::decrypt)
@@ -42,6 +50,7 @@ class DataStoreSettingsRepository(
                 port = stored.server.port,
                 token = token.orEmpty(),
             ),
+            camera = FrameConfig(stored.camera.frameIntervalMs, stored.camera.jpegQuality).coerced(),
             secretsUnreadable = blob != null && token == null,
         )
     }

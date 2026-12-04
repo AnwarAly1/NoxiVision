@@ -1,9 +1,14 @@
 package com.noxideus.visionclaude.feature.session
 
+import androidx.camera.core.Preview
 import com.noxideus.visionclaude.core.model.AppPermission
 import com.noxideus.visionclaude.core.model.AppSettings
 import com.noxideus.visionclaude.core.model.Clock
 import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.FrameConfig
+import com.noxideus.visionclaude.core.model.FrameSource
+import com.noxideus.visionclaude.core.model.FrameSourceStatus
+import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.NetworkMonitor
 import com.noxideus.visionclaude.core.model.PermissionChecker
 import com.noxideus.visionclaude.core.model.ServerEndpoint
@@ -16,6 +21,7 @@ import com.noxideus.visionclaude.core.network.ServerEvent
 import com.noxideus.visionclaude.core.network.health.HealthChecker
 import com.noxideus.visionclaude.core.network.health.HealthResult
 import com.noxideus.visionclaude.core.network.health.ServerKind
+import com.noxideus.visionclaude.media.camera.CameraPreviewHost
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,10 +72,41 @@ class FakeSettingsRepository(initial: AppSettings = AppSettings()) : SettingsRep
     override suspend fun updateServer(server: ServerSettings) {
         state.value = state.value.copy(server = server)
     }
+    override suspend fun updateCamera(camera: FrameConfig) {
+        state.value = state.value.copy(camera = camera.coerced())
+    }
 }
 
-class FakePermissionChecker(var granted: Boolean = true) : PermissionChecker {
-    override fun isGranted(permission: AppPermission) = granted
+/** [granted] is the local network permission; [cameraGranted] the camera. */
+class FakePermissionChecker(var granted: Boolean = true, var cameraGranted: Boolean = true) : PermissionChecker {
+    override fun isGranted(permission: AppPermission) = when (permission) {
+        AppPermission.LOCAL_NETWORK -> granted
+        AppPermission.CAMERA -> cameraGranted
+    }
+}
+
+class FakeFrameSource : FrameSource {
+    override val type = FrameSourceType.PHONE
+    override val status = MutableStateFlow<FrameSourceStatus>(FrameSourceStatus.Disconnected)
+    val starts = mutableListOf<FrameConfig>()
+    var running = false
+    var jpeg: ByteArray? = null
+
+    override suspend fun start(config: FrameConfig) {
+        starts += config
+        running = true
+    }
+
+    override suspend fun stop() {
+        running = false
+    }
+
+    override fun latestJpeg() = jpeg
+}
+
+class FakePreviewHost : CameraPreviewHost {
+    override fun attachPreview(surfaceProvider: Preview.SurfaceProvider) = Unit
+    override fun detachPreview(surfaceProvider: Preview.SurfaceProvider) = Unit
 }
 
 class FakeNetworkMonitor : NetworkMonitor {

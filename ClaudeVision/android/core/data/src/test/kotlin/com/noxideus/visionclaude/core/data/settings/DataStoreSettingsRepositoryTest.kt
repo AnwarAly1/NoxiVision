@@ -5,6 +5,7 @@ import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import com.google.common.truth.Truth.assertThat
 import com.noxideus.visionclaude.core.data.SecretCipher
 import com.noxideus.visionclaude.core.model.AppSettings
+import com.noxideus.visionclaude.core.model.FrameConfig
 import com.noxideus.visionclaude.core.model.ServerSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,19 @@ class DataStoreSettingsRepositoryTest {
     fun `fresh install has defaults`() = runBlocking {
         val repo = repository(File(folder.root, "settings.json"), FakeCipher())
         assertThat(repo.current()).isEqualTo(AppSettings())
+    }
+
+    @Test
+    fun `camera settings are saved, clamped to the offered ranges, and keep the server`() = runBlocking {
+        val repo = repository(File(folder.root, "settings.json"), FakeCipher())
+        repo.updateServer(ServerSettings("192.168.1.20", 18790, "tok"))
+
+        repo.updateCamera(FrameConfig(frameIntervalMs = 2_500, jpegQuality = 60))
+        assertThat(repo.current().camera).isEqualTo(FrameConfig(2_500, 60))
+
+        repo.updateCamera(FrameConfig(frameIntervalMs = 100, jpegQuality = 101))
+        assertThat(repo.current().camera).isEqualTo(FrameConfig(500, 100))
+        assertThat(repo.current().server.token).isEqualTo("tok")
     }
 
     @Test

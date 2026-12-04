@@ -1,0 +1,20 @@
+package com.noxideus.visionclaude.media.camera.di
+
+import com.noxideus.visionclaude.core.model.FrameSource
+import com.noxideus.visionclaude.media.camera.CameraPreviewHost
+import com.noxideus.visionclaude.media.camera.PhoneCameraSource
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+
+/** Phase 6 turns the single [FrameSource] into one per source type (phone, glasses). */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class CameraModule {
+    @Binds
+    abstract fun frameSource(impl: PhoneCameraSource): FrameSource
+
+    @Binds
+    abstract fun previewHost(impl: PhoneCameraSource): CameraPreviewHost
+}

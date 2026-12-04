@@ -64,8 +64,8 @@ ClaudeVision/android/
 │                             ModesRepository
 ├── core/ui/                  Android + Compose. Theme, status colors, Material Symbols vectors, shared
 │                             components (connection status, banners, rationale dialog, turn-state pill)
-├── media/camera/             Android (created in Phase 3). PhoneCameraSource (CameraX), JpegEncoder, BarcodeAnalyzer (ML Kit),
-│                             CameraPreview composable
+├── media/camera/             Android (created in Phase 3, CameraX 1.7.0). PhoneCameraSource, FrameThrottle, JpegEncoder,
+│                             CameraPreview composable; BarcodeAnalyzer (ML Kit) in Phase 5
 ├── media/audio/              Android (created in Phase 4). AndroidSpeechToText, SpeechOutputImpl (ExoPlayer / ElevenLabs /
 │                             TextToSpeech queue), AudioRouterImpl, audio focus
 ├── wearables/                Android. GlassesSource (DAT), HEVC frame decoder, registration + permission
@@ -218,10 +218,13 @@ interface FrameSource {
 - **`PhoneCameraSource`** (`media:camera`): `ImageAnalysis`
   (`STRATEGY_KEEP_ONLY_LATEST`, about 1920×1080) feeds one analyzer. Every
   `frameIntervalMs` it converts the frame to a Bitmap, rotates it by
-  `rotationDegrees`, and compresses it to JPEG. Between those frames, the same
-  frames go to ML Kit (throttled to about 5 Hz). `Preview` and `ImageAnalysis`
-  are bound to the source's own `LifecycleOwner`; the UI only attaches or
-  detaches `PreviewView.surfaceProvider` (§8).
+  `rotationDegrees`, and compresses it to JPEG on the analyzer's single
+  background thread. Between those frames, the same frames go to ML Kit
+  (Phase 5, throttled to about 5 Hz). `Preview` and `ImageAnalysis` are bound
+  to the source's own `LifecycleOwner`; the UI only attaches or detaches
+  `PreviewView.surfaceProvider` (§8). `SessionController` starts it while the
+  activity is started and CAMERA is granted, and stops it otherwise (until the
+  Phase 7 foreground service); `stop()` drops the last frame.
 - **`GlassesSource`** (`wearables`): see §7.3.
 
 ### 6.2 Transport (mirror of iOS `ClaudeBridge`)
@@ -400,7 +403,7 @@ placeholders, as in Meta's sample. The iOS Info.plist App ID and token are
 | Permission | Asked when | If denied |
 | --- | --- | --- |
 | `ACCESS_LOCAL_NETWORK` (Android 17+, needed because targetSdk = 37; same `NEARBY_DEVICES` group as Bluetooth) | First **Connect** | Explain that TCP to the computer would time out. Link to settings |
-| `CAMERA` | Session screen shown with the phone source | Black preview with a "Grant camera" CTA. Text and voice still work without frames |
+| `CAMERA` | First connection while the app is in the foreground (iOS starts the camera then), once per process; or the "Allow camera" button | Black background with a "Claude can't see" notice and an Allow camera / Open app settings button. Text and voice still work without frames |
 | `RECORD_AUDIO` | First mic tap | Mic disabled with a CTA. Text input works |
 | `BLUETOOTH_CONNECT` (API 31+) | Switching to glasses, or Connect Glasses | Glasses unavailable |
 | `POST_NOTIFICATIONS` (API 33+) | Starting the session service | Service still runs; notification is hidden |

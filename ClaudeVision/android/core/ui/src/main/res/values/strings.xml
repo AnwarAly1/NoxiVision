@@ -25,6 +25,17 @@
     <string name="vc_turn_thinking">Thinking</string>
     <string name="vc_turn_speaking">Speaking</string>
 
+    <!-- Frame source status (PARITY C8, iOS FrameSourceStatus.label) -->
+    <string name="vc_frame_disconnected">Disconnected</string>
+    <string name="vc_frame_connecting">Connecting…</string>
+    <string name="vc_frame_connected">Connected</string>
+    <string name="vc_frame_error">Error: %1$s</string>
+    <string name="vc_frame_error_no_camera">no back camera found</string>
+    <string name="vc_frame_error_in_use">another app is using the camera</string>
+    <string name="vc_frame_error_disabled">the camera is disabled on this device</string>
+    <string name="vc_frame_error_dnd">Do Not Disturb is blocking the camera</string>
+    <string name="vc_frame_error_other">the camera could not start</string>
+
     <string name="vc_action_dismiss">Dismiss</string>
     <string name="vc_action_continue">Continue</string>
     <string name="vc_action_not_now">Not now</string>

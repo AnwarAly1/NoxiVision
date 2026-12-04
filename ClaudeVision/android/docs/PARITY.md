@@ -46,7 +46,7 @@ iOS file abbreviations: `SVM` = ViewModels/SessionViewModel.swift,
 | B4 | `reply` appended as an assistant bubble | `SVM:96-119` | Upsert by `id`: new id → append; known id → **edit in place, no re-speak** **Δ**. Any reply ends the wait, an edit included (as on iOS; on the S26, asked for a correction, Claude only called `edit_message`). User and Claude ids are kept apart: an edit aimed at a user message id becomes a new Claude bubble | P2 | L |
 | B5 | `thinking` frame: callback declared, nothing listens to it | `CB:129-131` | Shown as a transient "thinking…" line under the state pill (the server never sends it today) **Δ** | P2 | L |
 | B6 | `isProcessing` blocks new messages until *any* reply arrives (no timeout, can stay stuck forever) | `SVM:330-331`, `SVM:101` | Same guard (typed and, from P4, spoken messages), plus **Cancel** (tap the busy round button), a 120 s soft timeout that unlocks input with a notice, and the wait also ends when the connection drops (replies broadcast meanwhile are lost). Late replies are still shown **Δ** | P2 | L |
-| B7 | Transcript: user bubbles on the right (blue, "YOU"), Claude on the left ("CLAUDE"), auto-scroll to the newest, max 35 % of screen height, hidden when empty | `TV`, `CV:74-82` | `LazyColumn` with the same styling and `animateScrollToItem` on change | P2 | L |
+| B7 | Transcript: user bubbles on the right (blue, "YOU"), Claude on the left ("CLAUDE"), auto-scroll to the newest, max 35 % of screen height, hidden when empty | `TV`, `CV:74-82` | `LazyColumn` with the same styling and `animateScrollToItem` on change; a small camera icon on user bubbles sent with a frame **Δ** | P2–P3 | L |
 | B8 | Tool-call badges (first 2 names + "+N") on Gateway replies | `TV:55-71` | Same | P7 | L |
 | B9 | Reset: clears transcript, gateway `conversation_id`, error | `SVM:404-408` | Same, and it also ends a wait. Note: Channel-mode context lives in the Claude Code session and is not reset (same as iOS) | P2 | L |
 | B10 | Error banner (red, 2 lines, dismiss ×) | `CV:439-465` | Same | P1 | L |
@@ -58,13 +58,13 @@ iOS file abbreviations: `SVM` = ViewModels/SessionViewModel.swift,
 | --- | --- | --- | --- | --- | --- |
 | C1 | Back wide camera, 1920×1080 preset, 30 fps, continuous AF/AE | `CM:68-99` | CameraX `Preview` + `ImageAnalysis`, `ResolutionSelector` targeting 1920×1080, back camera; CameraX handles AF/AE by default | P3 | L |
 | C2 | Edge-to-edge preview, aspect-fill | `CV:653-684` | `PreviewView` (`FILL_CENTER`) in `AndroidView`, under the overlay UI | P3 | L |
-| C3 | JPEG every `frameInterval` (default 1.0 s, slider 0.5–5.0, step 0.5); only the latest is kept | `CM:318-337`, `SV:320-331` | Analyzer throttled to `frameInterval`; encodes on `Dispatchers.Default`; keeps the latest in an atomic slot | P3 | L |
-| C4 | JPEG quality default 0.85 (slider 0.1–1.0, step 0.1) | `CC:7`, `SV:333-344` | Same: `Bitmap.compress(JPEG, 85)` | P3 | L |
+| C3 | JPEG every `frameInterval` (default 1.0 s, slider 0.5–5.0, step 0.5); only the latest is kept | `CM:318-337`, `SV:320-331` | Analyzer throttled to `frameInterval`; encodes on the analyzer's single background thread; keeps the latest in an atomic slot | P3 | L |
+| C4 | JPEG quality default 0.85 (slider 0.1–1.0, step 0.1) | `CC:7`, `SV:333-344` | Same default: `Bitmap.compress(JPEG, 85)`. The slider runs 10–100 % in steps of 5, so the 85 default is a slider position **Δ** | P3 | L |
 | C5 | Frames in sensor orientation (connection orientation is never set) | `CM:318-337` | JPEG is rotated **upright** using `ImageInfo.rotationDegrees` **Δ** | P3 | L |
 | C6 | Send the latest frame with every message; >100 000 bytes → `POST /upload`, otherwise base64 over WS; upload failure falls back to WS | `SVM:342-367`, `CB:172-207` | Identical rule and fallback (unit-tested) | P3 | L |
-| C7 | Camera starts after `status: connected` | `SVM:121-130` | Preview starts when the session screen is visible and CAMERA is granted; frames are only *sent* when connected **Δ** | P3 | L |
+| C7 | Camera starts after `status: connected` | `SVM:121-130` | CAMERA is asked for after the first connection, as iOS starts the camera then. Once granted, the camera runs whenever the app is in the foreground (Settings included), so the preview shows before connecting; a frame is only sent with a message, and only while the camera status is Connected **Δ** | P3 | L |
 | C8 | Frame-source status (Disconnected / Connecting / Connected / Error) | `FS:30-48` | Same sealed `FrameSourceStatus` | P3 | L |
-| C9 | Keep the screen awake while the app is open | `CV:139-144` | `FLAG_KEEP_SCREEN_ON` on the session screen | P3 | L |
+| C9 | Keep the screen awake while the app is open | `CV:139-144` | `FLAG_KEEP_SCREEN_ON` on the activity window, so Settings is covered too, as under the iOS settings sheet | P3 | L |
 
 ## D. QR / barcode detection (phone camera only, as on iOS)
 
@@ -158,7 +158,7 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | J1 | Host (default `MR-DULA-SOLUTIONS.local`), port (18790), channel token (secure field) | `CC:4-11`, `SV:111-146` | Host (empty by default, hint "192.168.x.x"), port 18790, token (masked, paste button) | P1 | L |
 | J2 | Test Connection → "OK (ok)" / "Failed" | `SV:566-582` | `/health` + WS auth probe → "OK · channel · TTS on", "Token rejected", "Unreachable (reason)" **Δ** | P1 | L |
 | J3 | Connection status card | `SV:78-107` | Same | P1 | L |
-| J4 | Camera source picker + status, frame interval, JPEG quality | `SV:294-352` | Same controls and ranges | P3 | L |
+| J4 | Camera source picker + status, frame interval, JPEG quality | `SV:294-352` | Status, frame interval (same range and step), JPEG quality (step 5, see C4); saved when a drag ends and applied to the running camera. The source picker arrives with the glasses in P6 | P3 | L |
 | J5 | Pause threshold, TTS provider | `SV:454-487` | Same, plus the speech-language picker (E9) | P4 | L |
 | J6 | ElevenLabs key (secure) + voice picker (shown only when a key is set) | `SV:491-542` | Same | P4 | L |
 | J7 | Glasses section (device, registration, connect button, instructions, contextual footer) | `SV:356-450` | Same | P6 | L |
@@ -210,6 +210,8 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | B5 | `thinking` is displayed | Ready for when the server starts sending it |
 | B6 | Cancel + 120 s soft timeout on the awaiting-reply lock | iOS can lock up forever if Claude never calls `reply` |
 | B11 | TTS queue | Several replies in a row are spoken in order, not cut off |
+| B7 | Camera icon on user bubbles sent with a frame | Shows whether Claude got a picture with that message |
+| C4 | JPEG quality slider in steps of 5 % | With steps of 10 %, the 85 % default would not be a slider position |
 | C5 | Upright JPEGs | Rotated frames make text reading worse; nothing on the server depends on orientation |
 | C7 | Preview before connecting | Better UX; frames are still only sent when connected |
 | D3 | Readable barcode type names | Apple UTI strings mean nothing on Android |
