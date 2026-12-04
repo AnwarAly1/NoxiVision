@@ -43,11 +43,13 @@ fun TurnState.label(): String = stringResource(
     },
 )
 
-/** Icons for listening / thinking / speaking arrive with those states (Phases 2 and 4). */
+/** iOS `stateIcon` (wifi.slash, checkmark, waveform, brain, speaker.wave.2.fill) as Material Symbols. */
 private fun TurnState.icon(): Int = when (this) {
-    TurnState.DISCONNECTED -> VcIcons.LinkOff
-    TurnState.LISTENING -> VcIcons.Mic
-    else -> VcIcons.CheckCircle
+    TurnState.DISCONNECTED -> VcIcons.WifiOff
+    TurnState.READY -> VcIcons.Check
+    TurnState.LISTENING -> VcIcons.GraphicEq
+    TurnState.THINKING -> VcIcons.Psychology
+    TurnState.SPEAKING -> VcIcons.VolumeUp
 }
 
 @Composable

@@ -18,7 +18,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
-/** Phase 1 rows of the state table in ARCHITECTURE.md §5. */
+/** Phase 1 rows of the state table in ARCHITECTURE.md §5. Phase 2 tests: [SessionMessagingTest]. */
 class SessionControllerTest {
 
     private val transport = FakeTransport()
@@ -26,9 +26,10 @@ class SessionControllerTest {
     private val requester = PermissionCoordinator()
     private val network = FakeNetworkMonitor()
     private val health = FakeHealthChecker()
+    private val clock = FakeClock()
 
     private fun TestScope.controller(settings: AppSettings = CONFIGURED, scope: CoroutineScope = backgroundScope) =
-        SessionController(transport, FakeSettingsRepository(settings), permissions, requester, network, health, scope)
+        SessionController(transport, FakeSettingsRepository(settings), permissions, requester, network, health, clock, scope)
 
     private fun runControllerTest(block: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher(), testBody = block)
 

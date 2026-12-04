@@ -8,6 +8,8 @@ import com.noxideus.visionclaude.core.network.Backoff
 import com.noxideus.visionclaude.core.network.ClaudeTransport
 import com.noxideus.visionclaude.core.network.EndpointUrls
 import com.noxideus.visionclaude.core.network.FailureClassifier
+import com.noxideus.visionclaude.core.network.OutgoingMessage
+import com.noxideus.visionclaude.core.network.SendResult
 import com.noxideus.visionclaude.core.network.ServerEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -97,6 +99,21 @@ class ChannelTransport(
             }
         }
     }
+
+    override suspend fun send(message: OutgoingMessage): SendResult {
+        val frame = ChannelCodec.encode(OutgoingFrame(message.id, message.text, message.source))
+        synchronized(lock) {
+            val ws = socket
+            if (ws == null || _connection.value != ConnectionState.Connected) return SendResult.NOT_CONNECTED
+            // false: the socket is closing or its outgoing buffer is full; its failure callback follows.
+            if (!ws.send(frame)) return SendResult.NOT_CONNECTED
+            log("sent ${message.id} (${message.text.length} chars)")
+            return SendResult.SENT
+        }
+    }
+
+    /** Channel mode keeps no conversation state on the client. */
+    override fun resetConversation() = Unit
 
     private fun openLocked() {
         val ep = endpoint ?: return

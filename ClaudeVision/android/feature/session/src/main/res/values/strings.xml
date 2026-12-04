@@ -11,12 +11,24 @@
     <string name="session_action_connect">Connect</string>
     <string name="session_action_disconnect">Disconnect</string>
     <string name="session_action_retry_now">Retry now</string>
+    <string name="session_action_send">Send</string>
+    <string name="session_action_reset">Reset</string>
+    <string name="session_main_connecting">Connecting</string>
+    <string name="session_main_type">Type a message</string>
+    <string name="session_main_cancel">Stop waiting for the reply</string>
+
+    <string name="session_input_placeholder">Message…</string>
+    <string name="session_role_you">You</string>
+    <string name="session_role_claude">Claude</string>
+    <string name="session_not_sent">Not sent</string>
 
     <string name="session_banner_setup">Set the computer address and channel token in Settings.</string>
     <string name="session_banner_lan_needed">VisionClaude needs local network access to reach your computer.</string>
     <string name="session_banner_lan_denied">Local network access was denied, so VisionClaude can\'t reach your computer.</string>
     <string name="session_banner_token">Token rejected. Copy the channel token from the dashboard on your computer.</string>
     <string name="session_banner_gateway">This address is a Gateway server. This version connects to the channel server only.</string>
+    <string name="session_banner_not_sent">Not connected. The message was not sent.</string>
+    <string name="session_banner_reply_timeout">No reply after 2 minutes. You can send another message; a late reply still shows up.</string>
     <string name="session_banner_action_allow">Allow</string>
     <string name="session_banner_action_try_again">Try again</string>
     <string name="session_banner_action_app_settings">Open app settings</string>

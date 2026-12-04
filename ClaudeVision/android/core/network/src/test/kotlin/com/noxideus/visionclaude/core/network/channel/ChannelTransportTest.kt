@@ -3,9 +3,12 @@ package com.noxideus.visionclaude.core.network.channel
 import com.google.common.truth.Truth.assertThat
 import com.noxideus.visionclaude.core.model.ConnectionFailure
 import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.ServerEndpoint
 import com.noxideus.visionclaude.core.model.UnreachableReason
 import com.noxideus.visionclaude.core.network.Backoff
+import com.noxideus.visionclaude.core.network.OutgoingMessage
+import com.noxideus.visionclaude.core.network.SendResult
 import com.noxideus.visionclaude.core.network.ServerEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +30,7 @@ import okhttp3.WebSocketListener
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -271,6 +275,54 @@ class ChannelTransportTest {
         delay(200)
         assertThat(open.get()).isEqualTo(1)
         transport.disconnect()
+    }
+
+    @Test
+    fun `send writes the client frame once connected`() = runBlocking {
+        val received = LinkedBlockingQueue<String>()
+        server.enqueue(
+            MockResponse.Builder().webSocketUpgrade(
+                object : WebSocketListener() {
+                    override fun onOpen(webSocket: WebSocket, response: Response) {
+                        webSocket.send(STATUS_CONNECTED)
+                    }
+
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        received.put(text)
+                    }
+
+                    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                        webSocket.close(1000, null)
+                    }
+                },
+            ).build(),
+        )
+        val transport = transport()
+        transport.connect(endpoint())
+        transport.await { it == ConnectionState.Connected }
+
+        val result = transport.send(OutgoingMessage("android-1-1", "[Mode: General] P\n\nUser: hi", FrameSourceType.PHONE))
+
+        assertThat(result).isEqualTo(SendResult.SENT)
+        assertThat(received.poll(2, TimeUnit.SECONDS))
+            .isEqualTo("""{"id":"android-1-1","text":"[Mode: General] P\n\nUser: hi","source":"iphone"}""")
+        transport.disconnect()
+    }
+
+    @Test
+    fun `send before the status frame or after disconnect sends nothing`() = runBlocking {
+        val serverSocket = AtomicReference<WebSocket>()
+        server.enqueue(upgrade { serverSocket.set(it) })
+        val transport = transport()
+        val message = OutgoingMessage("android-1-1", "hi", FrameSourceType.PHONE)
+
+        assertThat(transport.send(message)).isEqualTo(SendResult.NOT_CONNECTED)
+        transport.connect(endpoint())
+        withTimeout(5_000) { while (serverSocket.get() == null) delay(10) }
+        assertThat(transport.send(message)).isEqualTo(SendResult.NOT_CONNECTED)
+
+        transport.disconnect()
+        assertThat(transport.send(message)).isEqualTo(SendResult.NOT_CONNECTED)
     }
 
     private companion object {

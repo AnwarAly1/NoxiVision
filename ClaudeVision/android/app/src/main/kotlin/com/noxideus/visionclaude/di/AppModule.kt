@@ -2,6 +2,7 @@ package com.noxideus.visionclaude.di
 
 import android.util.Log
 import com.noxideus.visionclaude.core.model.ApplicationScope
+import com.noxideus.visionclaude.core.model.Clock
 import com.noxideus.visionclaude.core.model.NetworkMonitor
 import com.noxideus.visionclaude.core.model.PermissionChecker
 import com.noxideus.visionclaude.core.model.PermissionCoordinator
@@ -63,6 +64,9 @@ object AppModule {
     @Singleton
     fun serverTester(client: OkHttpClient, healthChecker: HealthChecker): ServerTester =
         ConnectionTester(client, healthChecker)
+
+    @Provides
+    fun clock(): Clock = Clock(System::currentTimeMillis)
 
     @Provides
     @Singleton

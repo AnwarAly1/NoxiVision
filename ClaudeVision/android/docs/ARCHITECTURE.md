@@ -230,10 +230,11 @@ interface FrameSource {
 interface ClaudeTransport {
     val connection: StateFlow<ConnectionState>   // Idle, Connecting, Connected, Reconnecting(attempt, delayMs, cause), AuthFailed
     val events: Flow<ServerEvent>                // Reply(id, text, audioUrl?), Thinking(text)
-    suspend fun connect(endpoint: Endpoint)      // idempotent
-    suspend fun disconnect()
-    suspend fun send(message: OutgoingMessage): SendResult
-    fun resetConversation()                      // Gateway: drop conversation_id
+    fun connect(endpoint: ServerEndpoint)        // idempotent
+    fun disconnect()
+    fun retryNow()                               // skip the remaining backoff
+    suspend fun send(message: OutgoingMessage): SendResult   // SENT | NOT_CONNECTED
+    fun resetConversation()                      // Gateway: drop conversation_id; Channel: nothing
 }
 ```
 

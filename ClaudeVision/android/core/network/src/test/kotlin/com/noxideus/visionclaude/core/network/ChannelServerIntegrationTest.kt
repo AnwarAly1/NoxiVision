@@ -1,9 +1,12 @@
 package com.noxideus.visionclaude.core.network
 
 import com.google.common.truth.Truth.assertThat
+import com.noxideus.visionclaude.core.model.BuiltInModes
 import com.noxideus.visionclaude.core.model.ConnectionFailure
 import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.ServerEndpoint
+import com.noxideus.visionclaude.core.model.wireText
 import com.noxideus.visionclaude.core.network.channel.ChannelTransport
 import com.noxideus.visionclaude.core.network.health.HealthProbe
 import com.noxideus.visionclaude.core.network.health.HealthResult
@@ -38,7 +41,8 @@ import kotlin.concurrent.thread
 
 /**
  * Runs the transport against the real channel server (`ClaudeVision/channel/server.ts`),
- * playing Claude's side over MCP stdio (`reply`, `edit_message` tools).
+ * playing Claude's side over MCP stdio: it reads the channel notifications and
+ * calls the `reply` and `edit_message` tools.
  *
  * Opt-in, needs Bun:
  *   ./gradlew :core:network:test -PchannelServer=/abs/path/ClaudeVision/channel/server.ts
@@ -120,6 +124,27 @@ class ChannelServerIntegrationTest {
     }
 
     @Test
+    fun `a message sent from the phone reaches Claude as a channel notification`() = runBlocking {
+        val server = start()
+        val transport = transport()
+        transport.connect(server.endpoint())
+        transport.await { it == ConnectionState.Connected }
+
+        val text = BuiltInModes.General.wireText("What is this?")
+        val result = transport.send(OutgoingMessage("android-1764859200000-1", text, FrameSourceType.PHONE))
+        assertThat(result).isEqualTo(SendResult.SENT)
+
+        val params = server.awaitNotification("notifications/claude/channel")["params"]!!.jsonObject
+        val meta = params["meta"]!!.jsonObject
+        assertThat(params["content"]!!.jsonPrimitive.content).isEqualTo(text)
+        assertThat(meta["message_id"]!!.jsonPrimitive.content).isEqualTo("android-1764859200000-1")
+        assertThat(meta["source"]!!.jsonPrimitive.content).isEqualTo("iphone")
+        assertThat(meta["chat_id"]!!.jsonPrimitive.content).isEqualTo("iphone")
+        assertThat(meta).doesNotContainKey("file_path")
+        transport.disconnect()
+    }
+
+    @Test
     fun `server stop means reconnecting, server restart means connected again`() = runBlocking {
         val first = start()
         val transport = transport()
@@ -156,7 +181,8 @@ class ChannelServerIntegrationTest {
     private inner class RealServer(private val script: File, val port: Int, private val home: File) {
         val token = "it-token-0123456789abcdef"
         private lateinit var process: Process
-        private val lines = LinkedBlockingQueue<String>()
+        private val responses = LinkedBlockingQueue<JsonObject>()
+        private val notifications = LinkedBlockingQueue<JsonObject>()
         private var nextId = 1
 
         fun endpoint(token: String = this.token) = ServerEndpoint("127.0.0.1", port, token)
@@ -176,7 +202,10 @@ class ChannelServerIntegrationTest {
             }
             process = builder.start()
             thread(isDaemon = true) {
-                process.inputStream.bufferedReader().forEachLine { lines.put(it) }
+                process.inputStream.bufferedReader().forEachLine { line ->
+                    val obj = runCatching { Json.parseToJsonElement(line).jsonObject }.getOrNull() ?: return@forEachLine
+                    if (obj.containsKey("id")) responses.put(obj) else if (obj.containsKey("method")) notifications.put(obj)
+                }
             }
             rpc("initialize", """{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"android-it","version":"1"}}""")
             send("""{"jsonrpc":"2.0","method":"notifications/initialized"}""")
@@ -200,14 +229,23 @@ class ChannelServerIntegrationTest {
             send("""{"jsonrpc":"2.0","id":$id,"method":"$method","params":$paramsJson}""")
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
             while (System.nanoTime() < deadline) {
-                val line = lines.poll(200, TimeUnit.MILLISECONDS) ?: continue
-                val obj = runCatching { Json.parseToJsonElement(line).jsonObject }.getOrNull() ?: continue
+                val obj = responses.poll(200, TimeUnit.MILLISECONDS) ?: continue
                 if (obj["id"]?.jsonPrimitive?.int == id) {
                     obj["error"]?.let { error("MCP $method failed: $it") }
                     return obj["result"]!!.jsonObject
                 }
             }
             error("no MCP response to $method; see ${File(home, "server-$port.log")}")
+        }
+
+        /** The next MCP notification from the server with this [method]. */
+        fun awaitNotification(method: String): JsonObject {
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (System.nanoTime() < deadline) {
+                val obj = notifications.poll(200, TimeUnit.MILLISECONDS) ?: continue
+                if (obj["method"]?.jsonPrimitive?.content == method) return obj
+            }
+            error("no $method notification; see ${File(home, "server-$port.log")}")
         }
 
         private fun send(json: String) {

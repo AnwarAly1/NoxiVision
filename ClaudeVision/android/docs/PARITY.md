@@ -42,13 +42,13 @@ iOS file abbreviations: `SVM` = ViewModels/SessionViewModel.swift,
 | --- | --- | --- | --- | --- | --- |
 | B1 | Text input (1–4 lines, send button when non-empty, submit on enter) | `CV:469-494` | Compose `TextField`, `maxLines = 4`, IME send action | P2 | L |
 | B2 | Mode prefix: `"[Mode: <name>] <prompt>\n\nUser: <text>"` | `SVM:340` | Identical string (unit-tested) | P2 | L |
-| B3 | Text-only send over WS `{id, text, source}` | `CB:142-169` | Same; `id = android-<ms>-<n>` **Δ** | P2 | L |
-| B4 | `reply` appended as an assistant bubble | `SVM:96-119` | Upsert by `id`: new id → append; known id → **edit in place, no re-speak** **Δ** | P2 | L |
+| B3 | Text-only send over WS `{id, text, source}` | `CB:142-169` | Same; `id = android-<ms>-<n>` **Δ**. Sent only once `connected`; otherwise a "not sent" banner and the draft is kept | P2 | L |
+| B4 | `reply` appended as an assistant bubble | `SVM:96-119` | Upsert by `id`: new id → append; known id → **edit in place, no re-speak** **Δ**. An edit does not end the wait for a new reply. User and Claude ids are kept apart: an edit aimed at a user message id becomes a new Claude bubble | P2 | L |
 | B5 | `thinking` frame: callback declared, nothing listens to it | `CB:129-131` | Shown as a transient "thinking…" line under the state pill (the server never sends it today) **Δ** | P2 | L |
-| B6 | `isProcessing` blocks new messages until *any* reply arrives (no timeout, can stay stuck forever) | `SVM:330-331`, `SVM:101` | Same guard for voice turns, plus **Cancel** (tap the busy mic) and a 120 s soft timeout that unlocks input. Late replies are still shown **Δ** | P2 | L |
+| B6 | `isProcessing` blocks new messages until *any* reply arrives (no timeout, can stay stuck forever) | `SVM:330-331`, `SVM:101` | Same guard (typed and, from P4, spoken messages), plus **Cancel** (tap the busy round button), a 120 s soft timeout that unlocks input with a notice, and the wait also ends when the connection drops (replies broadcast meanwhile are lost). Late replies are still shown **Δ** | P2 | L |
 | B7 | Transcript: user bubbles on the right (blue, "YOU"), Claude on the left ("CLAUDE"), auto-scroll to the newest, max 35 % of screen height, hidden when empty | `TV`, `CV:74-82` | `LazyColumn` with the same styling and `animateScrollToItem` on change | P2 | L |
 | B8 | Tool-call badges (first 2 names + "+N") on Gateway replies | `TV:55-71` | Same | P7 | L |
-| B9 | Reset: clears transcript, gateway `conversation_id`, error | `SVM:404-408` | Same. Note: Channel-mode context lives in the Claude Code session and is not reset (same as iOS) | P2 | L |
+| B9 | Reset: clears transcript, gateway `conversation_id`, error | `SVM:404-408` | Same, and it also ends a wait. Note: Channel-mode context lives in the Claude Code session and is not reset (same as iOS) | P2 | L |
 | B10 | Error banner (red, 2 lines, dismiss ×) | `CV:439-465` | Same | P1 | L |
 | B11 | Multiple replies in a row: each plays immediately and can cut off the previous one | `SM:85-120` | Ordered TTS queue; replies speak one after another **Δ** | P4 | L |
 
@@ -183,7 +183,7 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | L1 | Dark theme only, accent `#E87B35` | `App:18`, `CV:6-8` | Material 3 dark color scheme with the same accent; edge-to-edge | P1 | L |
 | L2 | Session state pill: Disconnected / Ready / Listening / Thinking / Speaking with icons and colors | `SVM:5-11`, `CV:326-345`, `CV:588-607` | Same five states, colors and labels | P1–P4 | L |
 | L3 | Mic button: color, icon and spinner per state, pulse ring while listening | `CV:515-558`, `CV:609-635` | Same | P4 | L |
-| L4 | Bottom bar: Reset, Mic, Source toggle (frosted) | `CV:498-584` | Same (translucent surface) | P2–P6 | L |
+| L4 | Bottom bar: Reset, Mic, Source toggle (frosted) | `CV:498-584` | Same (translucent surface). Until voice arrives in P4, the round button opens the keyboard when ready; when disconnected it connects (or retries now) | P2–P6 | L |
 | L5 | Haptics on taps and detections | throughout `CV` / `SV` | `HapticFeedback` / `View.performHapticFeedback` | P2 | L |
 | L6 | Portrait only | Info.plist | Portrait lock (with the Android 16+ large-screen caveat; the S26 Ultra is not affected) | P1 | L |
 | L7 | Background modes: audio, bluetooth, external-accessory | Info.plist | **Foreground service** (`camera \| microphone \| connectedDevice \| mediaPlayback`) with an ongoing notification + Stop action; the session survives screen-off | P7 | M |

@@ -1,9 +1,12 @@
 package com.noxideus.visionclaude.core.network
 
+import com.noxideus.visionclaude.core.model.Clock
 import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.ServerEndpoint
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import java.util.concurrent.atomic.AtomicLong
 
 /** Events the server pushes to the client (PROTOCOL.md §1.2). */
 sealed interface ServerEvent {
@@ -13,7 +16,30 @@ sealed interface ServerEvent {
     data class Thinking(val text: String) : ServerEvent
 }
 
-/** The connection to Claude (iOS ClaudeBridge). Phase 1: connection management and events. */
+/**
+ * A user message for Claude (PROTOCOL.md §1.3). [text] is the full wire text,
+ * mode prefix included. Phase 3 adds the camera JPEG.
+ */
+data class OutgoingMessage(val id: String, val text: String, val source: FrameSourceType)
+
+enum class SendResult {
+    SENT,
+
+    /** No open, confirmed connection; nothing was sent. */
+    NOT_CONNECTED,
+}
+
+/**
+ * Client message ids `android-<epochMillis>-<counter>` (PROTOCOL.md §1.3). The
+ * server treats them as opaque and passes them to Claude as `message_id`.
+ */
+class MessageIdFactory(private val clock: Clock) {
+    private val counter = AtomicLong()
+
+    fun next(): String = "android-${clock.nowMs()}-${counter.incrementAndGet()}"
+}
+
+/** The connection to Claude (iOS ClaudeBridge). */
 interface ClaudeTransport {
     val connection: StateFlow<ConnectionState>
     val events: Flow<ServerEvent>
@@ -26,4 +52,14 @@ interface ClaudeTransport {
 
     /** While waiting to reconnect, try now (for example, when the network comes back). */
     fun retryNow()
+
+    /** Sends [message] over the current connection, only once it is confirmed (`connected`). */
+    suspend fun send(message: OutgoingMessage): SendResult
+
+    /**
+     * Forgets the server-side conversation (PARITY B9). Gateway mode drops its
+     * `conversation_id` (Phase 7). In Channel mode the context lives in the Claude
+     * Code session, so there is nothing to reset.
+     */
+    fun resetConversation()
 }

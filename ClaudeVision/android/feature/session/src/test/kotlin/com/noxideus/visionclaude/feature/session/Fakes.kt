@@ -2,6 +2,7 @@ package com.noxideus.visionclaude.feature.session
 
 import com.noxideus.visionclaude.core.model.AppPermission
 import com.noxideus.visionclaude.core.model.AppSettings
+import com.noxideus.visionclaude.core.model.Clock
 import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.NetworkMonitor
 import com.noxideus.visionclaude.core.model.PermissionChecker
@@ -9,6 +10,8 @@ import com.noxideus.visionclaude.core.model.ServerEndpoint
 import com.noxideus.visionclaude.core.model.ServerSettings
 import com.noxideus.visionclaude.core.model.SettingsRepository
 import com.noxideus.visionclaude.core.network.ClaudeTransport
+import com.noxideus.visionclaude.core.network.OutgoingMessage
+import com.noxideus.visionclaude.core.network.SendResult
 import com.noxideus.visionclaude.core.network.ServerEvent
 import com.noxideus.visionclaude.core.network.health.HealthChecker
 import com.noxideus.visionclaude.core.network.health.HealthResult
@@ -24,6 +27,9 @@ class FakeTransport : ClaudeTransport {
     val connects = mutableListOf<ServerEndpoint>()
     var disconnects = 0
     var retries = 0
+    val sent = mutableListOf<OutgoingMessage>()
+    var sendResult = SendResult.SENT
+    var conversationResets = 0
 
     override fun connect(endpoint: ServerEndpoint) {
         connects += endpoint
@@ -38,6 +44,19 @@ class FakeTransport : ClaudeTransport {
     override fun retryNow() {
         retries++
     }
+
+    override suspend fun send(message: OutgoingMessage): SendResult {
+        sent += message
+        return sendResult
+    }
+
+    override fun resetConversation() {
+        conversationResets++
+    }
+}
+
+class FakeClock(var now: Long = 1_764_859_200_000L) : Clock {
+    override fun nowMs() = now
 }
 
 class FakeSettingsRepository(initial: AppSettings = AppSettings()) : SettingsRepository {
