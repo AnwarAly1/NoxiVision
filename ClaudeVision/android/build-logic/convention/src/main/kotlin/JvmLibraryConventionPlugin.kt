@@ -26,5 +26,12 @@ class JvmLibraryConventionPlugin : Plugin<Project> {
             add("testImplementation", libs.lib("turbine"))
             add("testImplementation", libs.lib("kotlinx-coroutines-test"))
         }
+        // Same entry point as the Android modules: `./gradlew testDebugUnitTest` runs every unit test.
+        tasks.register("testDebugUnitTest") {
+            group = "verification"
+            description = "Runs this JVM module's unit tests (alias of `test`)."
+            dependsOn("test")
+        }
+        Unit
     }
 }
