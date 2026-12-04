@@ -1,0 +1,221 @@
+# iOS → Android feature parity
+
+Every user-visible behavior of the iOS app (`ClaudeVision/ios/ClaudeVision/`,
+commit `a6e9cc3`) mapped to its Android equivalent. Protocol details live in
+[PROTOCOL.md](PROTOCOL.md) and design in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+**Phase** is the build phase that delivers the row (P1–P7, see ARCHITECTURE.md §11).
+**Risk:** L = known API, low uncertainty · M = needs on-device verification ·
+H = may not be achievable as specified (mitigation given).
+Rows marked **Δ** deliberately differ from iOS. Each Δ is explained in §N.
+
+iOS file abbreviations: `SVM` = ViewModels/SessionViewModel.swift,
+`CB` = Services/ClaudeBridge.swift, `SM` = Services/SpeechManager.swift,
+`CM` = Services/CameraManager.swift, `RB` = Services/RayBanManager.swift,
+`AS` = Services/AudioSessionManager.swift, `FS` = Services/FrameSource.swift,
+`CV` = Views/ContentView.swift, `SV` = Views/SettingsView.swift,
+`TV` = Views/TranscriptView.swift, `VM` = Models/VisionMode.swift,
+`MM` = Models/ModeManager.swift, `CC` = Models/ClaudeConfig.swift,
+`CHM` = Models/ChatModels.swift, `App` = ClaudeVisionApp.swift.
+
+---
+
+## A. Connection & transport (Channel mode)
+
+| # | iOS behavior | iOS source | Android plan | Phase | Risk |
+| --- | --- | --- | --- | --- | --- |
+| A1 | WebSocket to `ws://host:port/ws` with `Authorization: Bearer` + `?token=` | `CC:17`, `CB:44-61` | OkHttp `WebSocket`, `Authorization` header only **Δ** | P1 | L |
+| A2 | "Connected" only after `{type:status,status:connected}` | `CB:107-115` | Same: `ConnectionState.Connected` on that frame. `onOpen` = `Handshaking` | P1 | L |
+| A3 | Ping every 30 s | `CB:253-262` | `OkHttpClient.pingInterval(30 s)`. A missed pong fails the socket, which triggers reconnect | P1 | L |
+| A4 | Reconnect: linear `min(n·2, 10)` s, "max 5" attempts (counter is reset in `connectWebSocket`, so retries never stop); a 401 is retried forever | `CB:240-251`, `CB:46` | Exponential backoff 1→2→4→8→16→30 s cap, ±20 % jitter, unlimited while the session is active; reset on `connected`; immediate retry when the network returns (`ConnectivityManager` callback); **stop on 401** **Δ** | P1 | L |
+| A5 | Health check on connect (log only) | `SVM:190-206` | `/health` on connect. Also drives Auto mode detection (PROTOCOL §3) | P1 | L |
+| A6 | Connection status dot (green/red) + mode icon (bolt = channel, globe = gateway) | `CV:305-361` | Same in the top bar, plus a text status: Connecting / Reconnecting in N s / Token rejected / Unreachable | P1 | L |
+| A7 | Connect from Settings toolbar or from the mic button when disconnected | `SV:62-71`, `CV:520-524` | Same. Connect is idempotent and closes any existing socket first (iOS opens a second `URLSession`) **Δ** | P1 | L |
+| A8 | Auto-connect on launch after the speech permission prompt | `CV:145-152` | Auto-connect on launch if host and token are set. Permissions are requested at the moment of use, not at launch **Δ** | P1 | L |
+| A9 | Wrong token: no specific handling (generic disconnect + retry loop) | `CB:89-95` | 401 → `AuthFailed`, banner "Token rejected — copy it from the dashboard", no retry | P1 | L |
+| A10 | Server unreachable: silent retries | `CB:240-251` | `Unreachable` state with the reason (timeout / refused / DNS) and backoff countdown | P1 | L |
+| A11 | — (iOS needs no LAN permission) | — | **Android 17 + targetSdk 37: `ACCESS_LOCAL_NETWORK` runtime permission** requested on first Connect, with a rationale. Without it, TCP to LAN addresses times out | P1 | M |
+
+## B. Messaging & transcript
+
+| # | iOS behavior | iOS source | Android plan | Phase | Risk |
+| --- | --- | --- | --- | --- | --- |
+| B1 | Text input (1–4 lines, send button when non-empty, submit on enter) | `CV:469-494` | Compose `TextField`, `maxLines = 4`, IME send action | P2 | L |
+| B2 | Mode prefix: `"[Mode: <name>] <prompt>\n\nUser: <text>"` | `SVM:340` | Identical string (unit-tested) | P2 | L |
+| B3 | Text-only send over WS `{id, text, source}` | `CB:142-169` | Same; `id = android-<ms>-<n>` **Δ** | P2 | L |
+| B4 | `reply` appended as an assistant bubble | `SVM:96-119` | Upsert by `id`: new id → append; known id → **edit in place, no re-speak** **Δ** | P2 | L |
+| B5 | `thinking` frame: callback declared, nothing listens to it | `CB:129-131` | Shown as a transient "thinking…" line under the state pill (the server never sends it today) **Δ** | P2 | L |
+| B6 | `isProcessing` blocks new messages until *any* reply arrives (no timeout, can stay stuck forever) | `SVM:330-331`, `SVM:101` | Same guard for voice turns, plus **Cancel** (tap the busy mic) and a 120 s soft timeout that unlocks input. Late replies are still shown **Δ** | P2 | L |
+| B7 | Transcript: user bubbles on the right (blue, "YOU"), Claude on the left ("CLAUDE"), auto-scroll to the newest, max 35 % of screen height, hidden when empty | `TV`, `CV:74-82` | `LazyColumn` with the same styling and `animateScrollToItem` on change | P2 | L |
+| B8 | Tool-call badges (first 2 names + "+N") on Gateway replies | `TV:55-71` | Same | P7 | L |
+| B9 | Reset: clears transcript, gateway `conversation_id`, error | `SVM:404-408` | Same. Note: Channel-mode context lives in the Claude Code session and is not reset (same as iOS) | P2 | L |
+| B10 | Error banner (red, 2 lines, dismiss ×) | `CV:439-465` | Same | P1 | L |
+| B11 | Multiple replies in a row: each plays immediately and can cut off the previous one | `SM:85-120` | Ordered TTS queue; replies speak one after another **Δ** | P4 | L |
+
+## C. Phone camera & frames
+
+| # | iOS behavior | iOS source | Android plan | Phase | Risk |
+| --- | --- | --- | --- | --- | --- |
+| C1 | Back wide camera, 1920×1080 preset, 30 fps, continuous AF/AE | `CM:68-99` | CameraX `Preview` + `ImageAnalysis`, `ResolutionSelector` targeting 1920×1080, back camera; CameraX handles AF/AE by default | P3 | L |
+| C2 | Edge-to-edge preview, aspect-fill | `CV:653-684` | `PreviewView` (`FILL_CENTER`) in `AndroidView`, under the overlay UI | P3 | L |
+| C3 | JPEG every `frameInterval` (default 1.0 s, slider 0.5–5.0, step 0.5); only the latest is kept | `CM:318-337`, `SV:320-331` | Analyzer throttled to `frameInterval`; encodes on `Dispatchers.Default`; keeps the latest in an atomic slot | P3 | L |
+| C4 | JPEG quality default 0.85 (slider 0.1–1.0, step 0.1) | `CC:7`, `SV:333-344` | Same: `Bitmap.compress(JPEG, 85)` | P3 | L |
+| C5 | Frames in sensor orientation (connection orientation is never set) | `CM:318-337` | JPEG is rotated **upright** using `ImageInfo.rotationDegrees` **Δ** | P3 | L |
+| C6 | Send the latest frame with every message; >100 000 bytes → `POST /upload`, otherwise base64 over WS; upload failure falls back to WS | `SVM:342-367`, `CB:172-207` | Identical rule and fallback (unit-tested) | P3 | L |
+| C7 | Camera starts after `status: connected` | `SVM:121-130` | Preview starts when the session screen is visible and CAMERA is granted; frames are only *sent* when connected **Δ** | P3 | L |
+| C8 | Frame-source status (Disconnected / Connecting / Connected / Error) | `FS:30-48` | Same sealed `FrameSourceStatus` | P3 | L |
+| C9 | Keep the screen awake while the app is open | `CV:139-144` | `FLAG_KEEP_SCREEN_ON` on the session screen | P3 | L |
+
+## D. QR / barcode detection (phone camera only, as on iOS)
+
+| # | iOS behavior | iOS source | Android plan | Phase | Risk |
+| --- | --- | --- | --- | --- | --- |
+| D1 | Detect QR, EAN-13, EAN-8, Code 128, Code 39, UPC-E, PDF417, Aztec, Data Matrix | `CM:45-55` | ML Kit Barcode Scanning (**bundled** model, offline) limited to the same 9 formats, run on the `ImageAnalysis` stream | P5 | L |
+| D2 | Debounce: same value ignored for 3 s; haptic on detection | `CM:42`, `CM:343-372` | Same | P5 | L |
+| D3 | QR Scanner mode: auto-send `"I scanned a <type> code: <value>. What is this?"` | `SVM:153-157` | Same sentence. `<type>` uses readable names ("QR", "EAN-13"…) instead of Apple UTI strings ("org.iso.QRCode") **Δ** | P5 | L |
+| D4 | Other modes: toast (type + value) with **Copy** ("Copied!" 1.5 s) and **Send**; auto-dismiss after 5 s | `SVM:158-186`, `CV:385-435` | Same | P5 | L |
+
+## E. Speech-to-text
+
+| # | iOS behavior | iOS source | Android plan | Phase | Risk |
+| --- | --- | --- | --- | --- | --- |
+| E1 | Apple Speech, en-US, partial results, punctuation | `SM:132`, `SM:203-209` | `SpeechRecognizer` with `EXTRA_PARTIAL_RESULTS`; `EXTRA_LANGUAGE` from the speech-language setting (E9) **Δ** | P4 | L |
+| E2 | On-device recognition when supported | `SM:207-209` | `createOnDeviceSpeechRecognizer()` when `isOnDeviceRecognitionAvailable()` (API 31+); otherwise the default recognizer with `EXTRA_PREFER_OFFLINE` | P4 | **M**: on the S26 Ultra this depends on which recognition service is installed and its language packs |
+| E3 | Tap mic to toggle listening (not hold-to-talk) | `CV:516-524`, `SVM:278-285` | Tap to toggle (parity), **plus** long-press = hold-to-talk (push-to-talk, as the brief asks) | P4 | L |
+| E4 | Auto-send after a silence of `pauseThreshold` (default 1.5 s, slider 0.5–3.0) since the last partial; also send on a final result | `SM:259-278`, `SV:454-467` | Own silence timer on partials (the recognizer's own endpointing extras are unreliable), plus the final result | P4 | L |
+| E5 | Live transcription banner with a waveform icon | `CV:365-381` | Same | P4 | L |
+| E6 | Hands-free loop: after TTS finishes, automatically listen again | `SVM:103-117`, `SVM:391-402` | Same | P4 | L |
+| E7 | STT unavailable / error → stop listening, show "Mic: …" error | `SVM:291-297` | Map `SpeechRecognizer` error codes to messages; if no recognizer exists, mic is disabled with an explanation and text input still works | P4 | L |
+| E8 | Speech permission requested at launch | `CV:145-152` | `RECORD_AUDIO` requested on the first mic tap, with a rationale sheet **Δ** | P4 | L |
+| E9 | — (iOS is fixed to en-US) | `SM:132` | **Speech-language setting:** en-US (default), fr-FR, and Arabic. On API 33+, `checkRecognitionSupport()` decides which Arabic locales are offered, each marked on-device or online; a missing on-device pack can be downloaded. The S26 Ultra's actual list is recorded here during Phase 4. Mode prompts and the `[Mode: …]` wrapper stay in English **Δ** | P4 | **M**: on-device Arabic coverage is unknown until tested on the S26 |
+
+## F. Text-to-speech & playback
+
+| # | iOS behavior | iOS source | Android plan | Phase | Risk |
+| --- | --- | --- | --- | --- | --- |
+| F1 | Channel reply with `audio_url` → download the server MP3 and play it | `SM:299-324` | Media3 ExoPlayer streams `http://host:port/files/…` | P4 | L |
+| F2 | No `audio_url` → ElevenLabs direct if an app key is set, otherwise system TTS | `SVM:112-117`, `SM:282-290` | Same decision | P4 | L |
+| F3 | ElevenLabs **Flash v2.5** (`eleven_flash_v2_5`), `/stream` endpoint, voice settings, 15 s timeout | `SM:46-80` | Identical request (PROTOCOL §4) via OkHttp; MP3 played with ExoPlayer | P4 | L |
+| F4 | 10 voices: Rachel `21m00Tcm4TlvDq8ikWAM` (default), Drew `29vD33N1CtxCmqQRPOHJ`, Clyde `2EiwWnXFnvU5JabPnv8n`, Paul `5Q0t7uMcjvnagumLfvZi`, Domi `AZnzlk1XvdvUeBnXmlld`, Dave `CYw3kZ02Hs0563khs1Fj`, Fin `D38z5RcWu1voky8WS1ja`, Sarah `EXAVITQu4vr4xnSDxMaL`, Antoni `ErXwobaYiN019PkySvjV`, Elli `MF3mGyEYCl7XYWbV9V6O` (each with description and gender) | `SM:17-28` | Same list, same order, same default | P4 | **M**: these are older ElevenLabs premade voices; check that each id still works |
+| F5 | ElevenLabs error → fall back to system TTS | `SM:341-345` | Same | P4 | L |
+| F6 | System TTS: en-US, enhanced voice if available | `SM:349-361` | `TextToSpeech` in the speech-language locale (E9), using the highest-quality installed voice for it. If the engine lacks that locale, it falls back to en-US with a notice **Δ** | P4 | L |
+| F7 | Tap mic while speaking → stop audio, listen again after 0.3 s | `CV:518-519`, `SVM:267-274` | Same (**tap-to-interrupt**) | P4 | L |
+| F8 | TTS provider label: "Apple (Basic)" / "ElevenLabs" | `SV:469-479` | "System voice" / "ElevenLabs" | P4 | L |
+| F9 | Channel-mode server audio uses the **server's** voice, not the app's | server `:45` | Same (the server decides). The Settings footer explains this | P4 | L |
+
+## G. Audio routing & interruptions
+
+| # | iOS behavior | iOS source | Android plan | Phase | Risk |
+| --- | --- | --- | --- | --- | --- |
+| G1 | play-and-record / voiceChat with Bluetooth HFP + A2DP, default to speaker | `AS:12-28` | `AudioRouter`: listening = `MODE_IN_COMMUNICATION` + `setCommunicationDevice(TYPE_BLUETOOTH_SCO)` (API 31+; `startBluetoothSco` on API 29–30); speaking = `clearCommunicationDevice()` + `MODE_NORMAL`, so TTS plays over A2DP (iOS switches to `.playback` for TTS the same way, `SM:94-96`) | P4 / P6 | **H** (see G5) |
+| G2 | Mic priority: HFP → A2DP → BLE, then name contains "ray-ban" / "meta" | `AS:53-79` | `TYPE_BLUETOOTH_SCO` → `TYPE_BLE_HEADSET`, then name contains "ray-ban" / "meta" / **"oakley"** **Δ** | P6 | M |
+| G3 | Route change: new device → re-route; device lost → phone mic | `AS:105-122` | `AudioDeviceCallback` (+ `addOnCommunicationDeviceChangedListener` on API 31+) | P6 | L |
+| G4 | Interruption (call, Siri) → stop listening and speaking, state idle | `AS:124-145`, `SVM:313-319` | Audio-focus loss (`AUDIOFOCUS_LOSS*`) and `TelephonyCallback` → same | P4 | L |
+| G5 | — | — | **Risk:** `SpeechRecognizer` records in another app's process, so it may not follow our communication-device route. Mitigation 1: API 33+ `RecognizerIntent.EXTRA_AUDIO_SOURCE`, which feeds our own `AudioRecord` (preferred device = glasses SCO mic) to the recognizer. Mitigation 2: stay in HFP for the whole session. Spike at the start of P6 | P6 | **H** |
+| G6 | On switch to glasses: reconfigure audio, retry mic routing at 0.5 / 1.5 / 3.0 s, auto-listen after 2 s | `SVM:224-245` | Same retry schedule. **Order matters (Meta doc):** settle HFP *before* the DAT stream starts | P6 | M |
+
+## H. Meta glasses (DAT)
+
+DAT names below are taken from Meta's DAT **1.1.0** Android docs and plugin (see
+ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
+
+| # | iOS behavior | iOS source | Android plan | Phase | Risk |
+| --- | --- | --- | --- | --- | --- |
+| H1 | `Wearables.configure()` at app start | `App:6-13` | `Wearables.initialize(context)` once in `Application.onCreate` | P6 | L |
+| H2 | Registration state stream (registered / registering / unregistered) | `RB:49-84` | Collect `Wearables.registrationState` (`REGISTERED`, `REGISTERING`, `AVAILABLE`, `UNAVAILABLE`, `UNREGISTERING`) and `Wearables.registrationErrorStream` | P6 | L |
+| H3 | "Connect Glasses via Meta AI" → `startRegistration()` opens Meta AI | `RB:86-100`, `SV:403-419` | `Wearables.startRegistration(activity)` | P6 | **H**: Meta developer verification, see ARCHITECTURE.md §10 |
+| H4 | Return URL `claudevision://…?metaWearablesAction=…` handled | `App:19-36`, Info.plist | Intent filter with scheme `visionclaude`; `Wearables.handleIntent(intent, …)` in `onCreate` / `onNewIntent` | P6 | M |
+| H5 | Glasses camera permission check, then request via Meta AI | `RB:210-242` | `Wearables.checkPermissionStatus(Permission.CAMERA)`, then `Wearables.RequestPermissionContract()` | P6 | L |
+| H6 | Stream: raw, `.high` (720×1280), 30 fps | `RB:129-133` | `Wearables.createSession(AutoDeviceSelector())` → on `DeviceSessionState.STARTED`, `session.addCamera(StreamConfiguration(videoQuality = VideoQuality.HIGH, frameRate = 30, compressVideo = true))` → `camera.stream.start()`. The HEVC path is used (ARCHITECTURE.md §7.3) | P6 | M |
+| H7 | Preview at full frame rate; JPEG throttled to `frameInterval` at the JPEG-quality setting | `RB:177-198`, `CV:686-748` | MediaCodec HEVC decoder → `ImageReader` (YUV_420_888) → preview bitmap (≤30 fps) and JPEG every `frameInterval` | P6 | M |
+| H8 | Active-device monitor: name "Ray-Ban Meta" / "No Device", "Paired" badge | `RB:138-149`, `SV:356-391` | `Wearables.devices` and `session.deviceInfo`. Shows the real device name (e.g. Oakley Meta HSTN) | P6 | L |
+| H9 | State mapping (streaming → connected; waiting / starting / paused → connecting; stopped → disconnected) | `RB:152-175` | Map `StreamState` (`STARTING`, `STARTED`, `STREAMING`, `PAUSED`, `STOPPING`, `STOPPED`, `CLOSED`) the same way | P6 | L |
+| H10 | Human error messages (not found, disconnected, permission, hinges closed, thermal, timeout…) | `RB:274-286` | Map `StreamError` (`HINGE_CLOSED`, `THERMAL_HOT`, `BATTERY_LOW`, `PEAK_POWER_LIMIT`, `CRITICAL_STREAM_ERROR`, `STREAM_ERROR`…) and `DeviceSessionError` (`NOT_REGISTERED`, `DEVICE_POWERED_OFF`, `INSUFFICIENT_SDK_VERSION`…) to the same wording | P6 | L |
+| H11 | Glasses disconnected mid-stream → error status; user switches source or retries | `RB:200-208` | `DeviceSessionState.STOPPED` or a critical error → status error, `latestJpeg` cleared (so stale frames are never sent), one automatic new-session retry after 3 s, then manual | P6 | M |
+| H12 | Source toggle phone ↔ glasses (bottom bar + Settings segmented picker) | `CV:561-575`, `SV:296-304` | Same, in both places; stops the old source before starting the new one | P6 | L |
+| H13 | Setup instructions sheet (pair, Developer Mode, connect, troubleshooting, links) | `SV:774-906` | Same content, adapted: Play Store link for Meta AI, Android paths, and the Dec 2026 verification note | P6 | L |
+| H14 | Analytics opt-out in Info.plist `MWDAT.Analytics.OptOut = true` | Info.plist | `<meta-data android:name="com.meta.wearable.mwdat.ANALYTICS_OPT_OUT" android:value="true"/>` | P6 | L |
+| H15 | Meta App ID + client token committed in Info.plist (they belong to the original iOS developer's Meta app) | Info.plist | **Not copied.** `mwdat_application_id` / `mwdat_client_token` come from `local.properties` (default `0` = Developer Mode) | P6 | L |
+
+## I. Vision modes
+
+| # | iOS behavior | iOS source | Android plan | Phase | Risk |
+| --- | --- | --- | --- | --- | --- |
+| I1 | 9 built-in modes with exact names, icons, colors, prompts, 4 quick actions each: General `#E87B35`, Mechanic `#3B82F6`, HVAC `#EF4444`, Plumber `#06B6D4`, Electrician `#EAB308`, QR Scanner `#22C55E`, Inventory `#A855F7`, Safety `#DC2626`, Documents `#6366F1` | `VM:30-122` | `BuiltInModes.kt`: prompts and quick actions **copied verbatim**, plus a unit test that checks the strings against the Swift source | P5 | L |
+| I2 | Mode pills (horizontal scroll, active one filled with its color, auto-scroll to the active pill) | `CV:194-245` | `LazyRow` + `animateScrollToItem` | P5 | L |
+| I3 | Quick-action chips appear for 4 s after a mode change; tapping one sends it as a message | `CV:249-292` | Same timing (fade in 0.2 s, out 0.5 s) | P5 | L |
+| I4 | Active mode is persisted; an unknown saved id falls back to General | `MM:91-98` | DataStore, same fallback | P5 | L |
+| I5 | Hide or show built-in modes (toggle per mode in Settings); hidden ones disappear from the pills | `MM:20-27`, `SV:213-232` | Same | P5 | L |
+| I6 | Create a custom mode: name, icon (52-icon grid), color (12 presets), system prompt, comma-separated quick actions, live preview; Save disabled when name or prompt is blank; id `custom_<8 hex>` | `SV:587-770`, `MM:31-43` | Same form and id format. Icons are stored as the **same SF Symbol names** and mapped to Material Symbols drawables | P5 | L |
+| I7 | Delete a custom mode (swipe); deleting the active mode switches to General | `MM:45-52`, `SV:260-265` | Swipe-to-dismiss + undo snackbar | P5 | L |
+| I8 | — (no edit on iOS) | — | **Edit** a custom mode (completes the CRUD the brief asks for) **Δ** | P5 | L |
+| I9 | Settings shows "Active: <name>" + the first 60 chars of the prompt | `SV:191-211` | Same | P5 | L |
+
+## J. Settings
+
+| # | iOS behavior | iOS source | Android plan | Phase | Risk |
+| --- | --- | --- | --- | --- | --- |
+| J1 | Host (default `MR-DULA-SOLUTIONS.local`), port (18790), channel token (secure field) | `CC:4-11`, `SV:111-146` | Host (empty by default, hint "192.168.x.x"), port 18790, token (masked, paste button) | P1 | L |
+| J2 | Test Connection → "OK (ok)" / "Failed" | `SV:566-582` | `/health` + WS auth probe → "OK · channel · TTS on", "Token rejected", "Unreachable (reason)" **Δ** | P1 | L |
+| J3 | Connection status card | `SV:78-107` | Same | P1 | L |
+| J4 | Camera source picker + status, frame interval, JPEG quality | `SV:294-352` | Same controls and ranges | P3 | L |
+| J5 | Pause threshold, TTS provider | `SV:454-487` | Same, plus the speech-language picker (E9) | P4 | L |
+| J6 | ElevenLabs key (secure) + voice picker (shown only when a key is set) | `SV:491-542` | Same | P4 | L |
+| J7 | Glasses section (device, registration, connect button, instructions, contextual footer) | `SV:356-450` | Same | P6 | L |
+| J8 | Modes section | `SV:189-290` | Same (in `feature:settings`) | P5 | L |
+| J9 | Settings stored in UserDefaults as plain JSON (token and API key **unencrypted**) | `CC:35-50` | Typed DataStore (kotlinx.serialization). Token, ElevenLabs key and gateway key are AES-GCM encrypted with an Android Keystore key; excluded from backup **Δ** | P1 / P4 | L |
+| J10 | — | — | Connection mode **Auto / Channel / Gateway**, plus gateway key (PROTOCOL §2.1, §3) **Δ** | P7 | L |
+
+## K. Gateway mode
+
+| # | iOS behavior | iOS source | Android plan | Phase | Risk |
+| --- | --- | --- | --- | --- | --- |
+| K1 | `POST /chat {text, images, conversation_id}` with a 60 s timeout; keeps `conversation_id` | `CB:211-230` | Same, 120 s timeout **Δ** | P7 | L |
+| K2 | Gateway mode is **unreachable** on iOS: `bridge.mode` is only ever set to `.channel` (`SVM:194`), and no UI selects gateway | `SVM:190-206`, `CB:142-147` | Reachable through the connection-mode setting **Δ** | P7 | L |
+| K3 | Reply → transcript + tool badges + local TTS (no server audio) | `SVM:371-388` | Same | P7 | L |
+| K4 | No `X-Gateway-Key` support | `CB:211-230` | Optional key header **Δ** | P7 | L |
+| K5 | 401 / 429 / 500 shown as generic errors | `CB:222-225` | Specific messages; for 429, wait `retryAfter` before allowing the next send | P7 | L |
+
+## L. App shell, UI & lifecycle
+
+| # | iOS behavior | iOS source | Android plan | Phase | Risk |
+| --- | --- | --- | --- | --- | --- |
+| L1 | Dark theme only, accent `#E87B35` | `App:18`, `CV:6-8` | Material 3 dark color scheme with the same accent; edge-to-edge | P1 | L |
+| L2 | Session state pill: Disconnected / Ready / Listening / Thinking / Speaking with icons and colors | `SVM:5-11`, `CV:326-345`, `CV:588-607` | Same five states, colors and labels | P1–P4 | L |
+| L3 | Mic button: color, icon and spinner per state, pulse ring while listening | `CV:515-558`, `CV:609-635` | Same | P4 | L |
+| L4 | Bottom bar: Reset, Mic, Source toggle (frosted) | `CV:498-584` | Same (translucent surface) | P2–P6 | L |
+| L5 | Haptics on taps and detections | throughout `CV` / `SV` | `HapticFeedback` / `View.performHapticFeedback` | P2 | L |
+| L6 | Portrait only | Info.plist | Portrait lock (with the Android 16+ large-screen caveat; the S26 Ultra is not affected) | P1 | L |
+| L7 | Background modes: audio, bluetooth, external-accessory | Info.plist | **Foreground service** (`camera \| microphone \| connectedDevice \| mediaPlayback`) with an ongoing notification + Stop action; the session survives screen-off | P7 | M |
+| L8 | Tap on the background dismisses the keyboard | `CV:132-134` | Same (`LocalFocusManager.clearFocus()`) | P2 | L |
+
+## M. Not ported
+
+| iOS item | Reason |
+| --- | --- |
+| `/send-sms` (dashboard iMessage) | Server and dashboard feature; macOS only; not in the iOS app |
+| App Store link in the instructions | Replaced by the Play Store link |
+| `fb-viewapp` URL scheme query, `UISupportedExternalAccessoryProtocols` | iOS-only. Android package-visibility needs are handled by the DAT AAR manifest; checked in P6 |
+
+## N. Intentional differences from iOS (Δ)
+
+| Δ | Difference | Why |
+| --- | --- | --- |
+| A1 | Token sent only in the `Authorization` header | Keeps the token out of URLs and logs; the server accepts either |
+| A4, A9, A10 | Exponential backoff, stop on 401, immediate retry when the network returns | iOS retries forever at about 2 s, including on a wrong token (its counter reset bug) |
+| A7 | Connect is idempotent | iOS can leave two sockets open |
+| A8, E8 | Permissions requested at the moment of use | Your quality rules |
+| B3 | Message ids `android-<ms>-<n>` | Opaque to the server; makes the source obvious in Claude's channel metadata |
+| B4 | Reply edits update in place and are not spoken again | Decided 2026-12-04 |
+| B5 | `thinking` is displayed | Ready for when the server starts sending it |
+| B6 | Cancel + 120 s soft timeout on the awaiting-reply lock | iOS can lock up forever if Claude never calls `reply` |
+| B11 | TTS queue | Several replies in a row are spoken in order, not cut off |
+| C5 | Upright JPEGs | Rotated frames make text reading worse; nothing on the server depends on orientation |
+| C7 | Preview before connecting | Better UX; frames are still only sent when connected |
+| D3 | Readable barcode type names | Apple UTI strings mean nothing on Android |
+| E1, E9, F6 | Speech-language setting (en-US, fr-FR, Arabic) for STT and system TTS | Decided 2026-12-04; mode prompts stay English |
+| G2 | "oakley" added to the name match | Your glasses are Oakley Meta HSTN |
+| I8 | Custom-mode edit | Completes the CRUD the brief asks for |
+| J2 | Test Connection also validates the token | `/health` alone does not check auth |
+| J9 | Encrypted secrets | Your quality rules (iOS stores them in plain UserDefaults) |
+| J10, K1–K5 | Gateway mode reachable, optional key, 120 s timeout, specific errors | On iOS, Gateway mode is dead code |

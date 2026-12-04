@@ -1,0 +1,486 @@
+# VisionClaude for Android: architecture
+
+Native Android client with feature parity with the iOS app
+([PARITY.md](PARITY.md)), speaking the existing server protocol unchanged
+([PROTOCOL.md](PROTOCOL.md)). Target device: Samsung Galaxy S26 Ultra
+(One UI 9 / Android 17). Target glasses: Oakley Meta HSTN.
+
+---
+
+## 1. Constraints
+
+| Constraint | Value | Source |
+| --- | --- | --- |
+| Language / UI | Kotlin, Jetpack Compose, Material 3, single activity | Brief |
+| Architecture | MVVM + unidirectional data flow (`StateFlow`) | Brief |
+| minSdk | **29** (Android 10). The DAT 1.1.0 AARs declare `minSdkVersion="29"` (checked in the published `mwdat-core` / `mwdat-camera` manifests) | Brief, Maven Central |
+| compileSdk / targetSdk | **37** (Android 17, stable since 2026-06-16; on the S26 Ultra since One UI 9) | developer.android.com |
+| Kotlin | ≥ 2.2 (DAT is compiled with Kotlin 2.2) | Meta DAT docs |
+| JDK | Toolchain 21, bytecode target 17 | AGP requirement; Meta sample uses `JVM_17` |
+| applicationId | **`com.noxideus.visionclaude`**; DAT callback URI scheme **`visionclaude`** | Decision 2026-12-04 |
+| Server changes | none | Brief |
+
+Library **versions** are resolved to the latest stable releases when Phase 1
+starts and pinned in `gradle/libs.versions.toml`. The one version fixed now is
+**DAT `com.meta.wearable:mwdat-*:1.1.0`** (released 2026-11-20, on Maven Central).
+
+## 2. Stack
+
+| Concern | Choice | Notes |
+| --- | --- | --- |
+| DI | Hilt (KSP) | One `@Module` per Gradle module |
+| Async | Coroutines + Flow | `SessionController` is confined to `Dispatchers.Main.immediate`, because `SpeechRecognizer` requires the main thread; JPEG work runs on `Default`, network on `IO` |
+| Persistence | DataStore (typed, kotlinx.serialization JSON serializers) | `settings.json`, `modes.json` |
+| Secrets | Android Keystore AES-256-GCM key; ciphertext stored in DataStore | `androidx.security:security-crypto` is deprecated, so it is not used |
+| Serialization | kotlinx.serialization | Wire DTOs and stored data |
+| Network | OkHttp 5: WebSocket, multipart, JSON | One shared client; per-call timeouts |
+| WS tests | OkHttp MockWebServer (WebSocket upgrade) | JVM unit tests |
+| Phone camera | CameraX: `Preview` + `ImageAnalysis` | Bound to a session-scoped lifecycle owner (§8) |
+| Barcodes | ML Kit Barcode Scanning, **bundled** model | Offline; same 9 formats as iOS |
+| Glasses | Meta Wearables DAT 1.1.0: `mwdat-core`, `mwdat-camera`; `mwdat-mockdevice` in debug only | §7 |
+| STT | `android.speech.SpeechRecognizer`, on-device preferred | §6.3 |
+| TTS | Media3 ExoPlayer (server MP3 and ElevenLabs MP3), Android `TextToSpeech` fallback | §6.4 |
+| Audio routing | `AudioManager.setCommunicationDevice` (API 31+), `startBluetoothSco` (API 29–30) | §6.5 |
+| Navigation | Navigation Compose, type-safe routes | Session · Settings · Mode editor · Glasses setup |
+| Icons | Material Symbols imported as vector drawables, about 61 icons | Avoids `material-icons-extended` |
+| Build | Gradle Kotlin DSL, version catalog, convention plugins in `build-logic/` | |
+| Tests | JUnit 4, kotlinx-coroutines-test, Turbine, Truth; fakes rather than mocks | §12 |
+
+## 3. Module layout
+
+```text
+ClaudeVision/android/
+├── build-logic/convention/   Convention plugins: android-library, android-feature (Compose + Hilt), jvm-library
+├── app/                      Application (@HiltAndroidApp), MainActivity, NavHost, SessionService (foreground
+│                             service), manifest, permission + rationale flows
+├── core/model/               Pure Kotlin. VisionMode + BuiltInModes, settings and transcript types, session
+│                             states, and the FrameSource / SpeechToText / SpeechOutput / AudioRouter interfaces
+├── core/network/             Pure Kotlin/JVM. Wire DTOs, ChannelTransport (WS + /upload), GatewayTransport
+│                             (/chat), HealthProbe, ElevenLabsClient, Backoff
+├── core/data/                Android. DataStore serializers, Keystore SecretCipher, SettingsRepository,
+│                             ModesRepository
+├── media/camera/             Android. PhoneCameraSource (CameraX), JpegEncoder, BarcodeAnalyzer (ML Kit),
+│                             CameraPreview composable
+├── media/audio/              Android. AndroidSpeechToText, SpeechOutputImpl (ExoPlayer / ElevenLabs /
+│                             TextToSpeech queue), AudioRouterImpl, audio focus
+├── wearables/                Android. GlassesSource (DAT), HEVC frame decoder, registration + permission
+│                             bridge, GlassesPreview composable  ← created in Phase 6
+├── feature/session/          SessionController (state machine), SessionViewModel, main screen
+└── feature/settings/         Settings screen, vision-mode management (list, add, edit), glasses setup;
+                              SettingsViewModel
+```
+
+```text
+app ──► feature:session ──► media:camera ─┐
+  │            │──────────► media:audio ──┤
+  │            │──────────► wearables ────┤
+  │            │──────────► core:data ────┼──► core:model
+  │            └──────────► core:network ─┘
+  └───► feature:settings ─► core:data, core:network, wearables, core:model
+```
+
+#### Changes from the proposed layout, and why
+
+- **`feature:modes` is merged into `feature:settings`.** On iOS, mode management
+  lives inside Settings. The mode picker on the main screen belongs to the session
+  screen. A separate module would hold two small screens and create a
+  feature→feature dependency.
+- **`core:model` is added** (pure Kotlin). Media, wearables and features share the
+  `FrameSource` / speech / audio interfaces and domain types without depending on
+  each other. `SessionController` gets implementations through Hilt (a
+  `Map<FrameSourceType, FrameSource>` multibinding), so its logic tests run on
+  the JVM with fakes.
+- **Kept as proposed:** two boundaries matter most.
+  - `wearables`: DAT is stable since 1.0, but it is a fast-moving third-party
+    SDK whose API changed a lot before 1.0 (iOS still uses 0.5 names), and its
+    *experimental* features can change between minor releases. It stays in one
+    module, pinned to 1.1.0.
+  - `core:network` as a JVM module: protocol tests run in milliseconds with no
+    Android runtime.
+  With convention plugins, the remaining modules cost a few lines each.
+
+## 4. Data flow
+
+```text
+ ┌──────────────────────────── Android app (one process; SessionService keeps it alive) ───────────────────────────┐
+ │                                                                                                                 │
+ │  PhoneCameraSource  CameraX 1080p ─► upright JPEG q85 ─┐         ML Kit barcode ─► "I scanned a … code: …"      │
+ │  GlassesSource      DAT HEVC ─► MediaCodec ─► JPEG q85 ┤ latestJpeg()            │                               │
+ │                                                        ▼                         ▼                               │
+ │  SpeechToText ──(final text after 1.5 s pause)──► SessionController ◄──────── UI events (mic, send, mode, …)     │
+ │  SpeechRecognizer ◄──(auto-listen after TTS)───── • text' = "[Mode: <name>] <prompt>\n\nUser: <text>"            │
+ │        ▲                                           • source = "iphone" | "rayban"                                │
+ │        │ mic: phone, or glasses via HFP/SCO        • exposes StateFlow<SessionState> ──► ViewModel ──► Compose     │
+ │  AudioRouter (SCO while listening, A2DP while speaking)          │ OutgoingMessage           ▲ ServerEvent          │
+ │                                                                  ▼                           │ reply / edit /       │
+ │  SpeechOutput (ordered queue) ◄── reply(id, text, audio_url?) ── ClaudeTransport ────────────┘ thinking            │
+ │   1. audio_url → ExoPlayer GET /files/tts-*.mp3                   ├─ Channel: WS text frame  (JPEG ≤ 100 000 B)    │
+ │   2. else app ElevenLabs key → Flash v2.5 MP3                     │           POST /upload  (JPEG > 100 000 B)     │
+ │   3. else Android TextToSpeech                                    └─ Gateway: POST /chat {text, images, conv_id}  │
+ └───────────────────────────────────────────────────────────────────────┬─────────────────────────────────────────┘
+                                 Wi-Fi LAN · ws:// + http:// · Authorization: Bearer <token>
+                                                                         ▼
+  Channel  server.ts (Bun :18790) ── MCP notification (text + file_path) ──► Claude Code session
+           WS broadcast {type:"reply", id, text, audio_url} ◄── reply / edit_message tool (+ server ElevenLabs TTS)
+  Gateway  server/ (Express :18790) ──► Claude API + MCP tools ──► {text, tool_calls, conversation_id}
+```
+
+#### One voice turn (Channel mode)
+
+1. The user taps the mic. `AudioRouter` enters listening mode (glasses SCO if
+   available), and `SpeechToText` starts. Partials appear in the live banner.
+2. 1.5 s with no new partial (or a final result) ends the utterance. STT stops,
+   and the state becomes **Thinking**.
+3. The controller reads `latestJpeg()` from the active source, builds the
+   wire text, and calls `transport.send()`. A JPEG over 100 000 B goes to
+   `/upload`; on failure it falls back to WS.
+4. The server delivers it to Claude Code. Claude calls `reply`. The server
+   generates TTS and broadcasts `{type:"reply", id, text, audio_url}`.
+5. The transcript upserts by `id`. A new id is queued for speech, and the
+   state becomes **Speaking**. `AudioRouter` switches to A2DP, and ExoPlayer plays
+   `/files/…mp3`.
+6. When the queue drains and the session is still connected, the app listens
+   again (hands-free loop). Tapping the mic during step 5 stops playback and
+   listens again after 300 ms.
+
+## 5. State and unidirectional flow
+
+```text
+Compose ──UiEvent──► SessionViewModel ──Intent──► SessionController ──reduce──► StateFlow<SessionState>
+   ▲                       │                                                          │
+   └──── SessionUiState ◄──┴────────────── map ◄──────────────────────────────────────┘
+                     one-off UiEffect (haptic, toast, permission request) via Channel
+```
+
+- **`SessionController`** is a Hilt `@Singleton` that owns the session for the
+  process lifetime. The Activity can be destroyed (screen off, swiped away)
+  while `SessionService` keeps the process and session alive. The ViewModel
+  is a thin adapter.
+- **`SessionState`** combines a connection state, a turn state, the transcript,
+  the active source and its status, the active mode, the live partial
+  transcript, banners, and toasts.
+- The **turn state** mirrors iOS: `Disconnected · Ready · Listening · Thinking ·
+  Speaking`.
+
+| From | Event | To | Effect |
+| --- | --- | --- | --- |
+| Disconnected | Connect | (connecting) | LNP permission check → `/health` (Auto mode) → transport connect |
+| (connecting) | `status: connected` / Gateway health OK | Ready | Start the active frame source |
+| (connecting) | 401 | Disconnected | `AuthFailed` banner, no retry |
+| any connected | socket lost | Disconnected (Reconnecting n, in t s) | Backoff 1→30 s ±20 %; network-regained fast path |
+| Ready | mic tap | Listening | `AudioRouter.enterListening()`, STT start |
+| Listening | utterance end | Thinking | Send (§4 step 3) |
+| Listening | mic tap | Ready | STT stop |
+| Ready | text / quick action / QR (auto mode) | Thinking | Send |
+| Thinking | new reply id | Speaking | Upsert + enqueue |
+| Thinking | Cancel, or 120 s | Ready | "No reply yet". Late replies still shown |
+| any | reply with known id | (unchanged) | Edit text in place, not spoken |
+| Speaking | queue drained | Listening (if connected) | Hands-free loop |
+| Speaking | mic tap | Listening (after 300 ms) | Stop all audio (tap-to-interrupt) |
+| Listening / Speaking | audio focus lost / phone call | Ready | Stop STT and TTS |
+
+## 6. Key components
+
+### 6.1 Frame sources (mirror of iOS `FrameSource`)
+
+```kotlin
+// core:model
+enum class FrameSourceType(val wire: String) { PHONE("iphone"), GLASSES("rayban") }
+
+sealed interface FrameSourceStatus {
+    data object Disconnected : FrameSourceStatus
+    data object Connecting : FrameSourceStatus
+    data object Connected : FrameSourceStatus
+    data class Error(val message: String) : FrameSourceStatus
+}
+
+data class FrameConfig(val frameIntervalMs: Long = 1_000, val jpegQuality: Int = 85)
+
+interface FrameSource {
+    val type: FrameSourceType
+    val status: StateFlow<FrameSourceStatus>
+    suspend fun start(config: FrameConfig)
+    suspend fun stop()
+    /** Latest JPEG; non-destructive, like iOS consumeFrame(). Null if none or stale after an error. */
+    fun latestJpeg(): ByteArray?
+}
+```
+
+- **`PhoneCameraSource`** (`media:camera`): `ImageAnalysis`
+  (`STRATEGY_KEEP_ONLY_LATEST`, about 1920×1080) feeds one analyzer. Every
+  `frameIntervalMs` it converts the frame to a Bitmap, rotates it by
+  `rotationDegrees`, and compresses it to JPEG. Between those frames, the same
+  frames go to ML Kit (throttled to about 5 Hz). `Preview` and `ImageAnalysis`
+  are bound to the source's own `LifecycleOwner`; the UI only attaches or
+  detaches `PreviewView.surfaceProvider` (§8).
+- **`GlassesSource`** (`wearables`): see §7.3.
+
+### 6.2 Transport (mirror of iOS `ClaudeBridge`)
+
+```kotlin
+interface ClaudeTransport {
+    val connection: StateFlow<ConnectionState>   // Idle, Connecting, Connected, Reconnecting(attempt, delayMs, cause), AuthFailed
+    val events: Flow<ServerEvent>                // Reply(id, text, audioUrl?), Thinking(text)
+    suspend fun connect(endpoint: Endpoint)      // idempotent
+    suspend fun disconnect()
+    suspend fun send(message: OutgoingMessage): SendResult
+    fun resetConversation()                      // Gateway: drop conversation_id
+}
+```
+
+- `ChannelTransport`: OkHttp WebSocket (`pingInterval` 30 s,
+  `Authorization` header). It implements the upload-vs-WS rule (100 000 B, falling
+  back to WS) and the backoff. Failures are classified as `AuthFailed` (401),
+  `Unreachable` (connect timeout, refused, DNS) or `Dropped`.
+- `GatewayTransport`: `POST /chat` with a 120 s call timeout, the optional
+  `X-Gateway-Key`, a 15 s `/health` poll for "connected", and 429 handling with
+  `retryAfter`.
+- `Endpoint` carries `baseUrl`, token, mode and gateway key. The client is
+  plain HTTP: a `network_security_config` base-config allows cleartext, because
+  the host is any user-entered LAN IP or hostname. Debug logging redacts
+  `Authorization`, `xi-api-key` and `X-Gateway-Key`.
+
+### 6.3 Speech-to-text
+
+- Prefer `SpeechRecognizer.createOnDeviceSpeechRecognizer()` when
+  `isOnDeviceRecognitionAvailable()` (API 31+). Otherwise use the default
+  recognizer with `EXTRA_PREFER_OFFLINE`. If no recognizer exists, report
+  `SttAvailability.Unavailable`: the mic is disabled with an explanation, and
+  text input still works.
+- **Speech language** (setting, decided 2026-12-04): `en-US` (default),
+  `fr-FR`, and Arabic. It sets `EXTRA_LANGUAGE`.
+  - On API 33+, `SpeechRecognizer.checkRecognitionSupport()` returns a
+    `RecognitionSupport` for a recognizer intent. The picker offers the Arabic
+    locales that recognizer reports, each marked *on-device* (installed or
+    downloadable) or *online only*. `triggerModelDownload()` offers a missing
+    on-device pack. The Arabic locales are not hard-coded; the S26 Ultra's
+    real list is recorded in PARITY.md E9 during Phase 4.
+  - Mode prompts and the `[Mode: …] … User:` wrapper stay in English; only the
+    user's words are in the chosen language.
+- Partial results are on. The app's own silence timer (`pauseThreshold`,
+  0.5–3.0 s) ends the utterance.
+- Interaction: tap to toggle (parity), plus long-press hold-to-talk.
+
+### 6.4 Speech output
+
+An ordered queue of `SpeechItem.RemoteAudio(url)` / `SpeechItem.Text(text)`:
+
+- `RemoteAudio` → ExoPlayer, progressive HTTP via the shared OkHttp client
+  (Media3 OkHttp data source).
+- `Text` → `ElevenLabsClient.synthesize()` (PROTOCOL §4) if an app key is
+  set; the MP3 bytes play in ExoPlayer. On error, or with no key →
+  `TextToSpeech` in the speech-language locale, using the best installed voice
+  for it; it falls back to en-US with a notice if the engine lacks the locale.
+  ElevenLabs Flash v2.5 and the server's audio are multilingual, so they read
+  the reply in whatever language Claude answered.
+- `stopAll()` clears the queue and stops both engines (tap-to-interrupt).
+  `speaking: StateFlow<Boolean>` drives the hands-free loop.
+
+### 6.5 Audio routing
+
+- `enterListening(preferGlasses)`: request audio focus
+  (`AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE`). If a Bluetooth SCO input exists and
+  glasses are preferred: `mode = MODE_IN_COMMUNICATION` +
+  `setCommunicationDevice(sco)` (this is Meta's documented Android HFP recipe).
+  Then wait for the route to settle before STT starts.
+- `enterSpeaking()`: `clearCommunicationDevice()`, `MODE_NORMAL`, so TTS
+  plays over high-quality A2DP. HFP and A2DP are mutually exclusive on the
+  glasses. iOS does the same switch.
+- Device priority: SCO → BLE headset → name match `ray-ban` / `meta` / `oakley`.
+- `AudioDeviceCallback` handles connect and disconnect. Routing retries at
+  0.5 / 1.5 / 3.0 s after switching to glasses (parity).
+- **Open risk (PARITY G5):** the recognizer may record from the phone mic
+  even while SCO is the communication device. The Phase 6 spike tests this first;
+  see §10.
+
+## 7. Meta glasses (DAT)
+
+### 7.1 Verified facts (Meta docs, 2026-12-04)
+
+| Fact | Detail |
+| --- | --- |
+| Distribution | Maven Central, group `com.meta.wearable`, **no GitHub token** (older releases needed GitHub Packages; 1.x does not) |
+| Version | 1.1.0 (2026-11-20). Stable since 1.0 with semantic versioning; features marked *experimental* (e.g. in-stream audio, photo capture) can change in minor releases and cannot be published |
+| Android support | Android 10+ (AAR `minSdkVersion 29`); Kotlin ≥ 2.2 |
+| Supported glasses | Ray-Ban Meta (Gen 1 and 2), Ray-Ban Meta Optics, Meta Ray-Ban Display, **Oakley Meta HSTN**, Oakley Meta Vanguard |
+| Minimums for 1.1.0 | Meta AI app (Android) **V292**, glasses firmware **V130** |
+| Developer Mode | `APPLICATION_ID` / `CLIENT_TOKEN` = `0`, no attestation. Only **one** third-party app can be registered at a time |
+| Verification | **From 2026-12-09, Developer Mode requires a BV- or IDV-verified developer organization and a designated test account** (§10) |
+| AI tooling | Meta's `mwdat-android` Claude Code plugin is **installed** (local scope). From the next session it provides DAT skills, the `search_dat_docs` MCP (`https://mcp.developer.meta.com/wearables`) and a MockDevice MCP |
+
+### 7.2 Integration flow (names verified against the 1.1 docs and plugin skills)
+
+1. `Wearables.initialize(context)` in `Application.onCreate`.
+2. Registration: `Wearables.startRegistration(activity)`. Observe
+   `Wearables.registrationState` and `Wearables.registrationErrorStream`.
+   Meta AI calls back through the `visionclaude` URI scheme; `MainActivity`
+   forwards the intent to `Wearables.handleIntent(...)` in `onCreate` and
+   `onNewIntent`.
+3. Permission: `Wearables.checkPermissionStatus(Permission.CAMERA)`. If not
+   granted, `Wearables.RequestPermissionContract()` through
+   `registerForActivityResult`, serialized with a `Mutex` as in Meta's guide.
+4. Session: `Wearables.createSession(AutoDeviceSelector())`. Collect `state`
+   and `errors` **before** `start()`. On `DeviceSessionState.STARTED`, call
+   `session.addCamera(StreamConfiguration(videoQuality = VideoQuality.HIGH,
+   frameRate = 30, compressVideo = true))`, then `camera.stream.start()`.
+5. Collect `stream.videoStream`, `stream.state` and `stream.errorStream`.
+   `Camera.stop()` invalidates the camera, so a new attempt uses `addCamera`
+   again or a new session.
+6. **HFP before stream:** Meta documents that the HFP route must settle
+   *before* the camera stream starts, or audio routing can fail silently. The
+   source-switch sequence is therefore: route the mic → wait → start the stream.
+
+Any API detail not covered by these docs is looked up through
+`search_dat_docs` before it is coded. Nothing is guessed.
+
+### 7.3 Frame path: HEVC + MediaCodec (decision)
+
+| Option | Pros | Cons |
+| --- | --- | --- |
+| A. `compressVideo = false` (decoded YUV in `VideoFrame.buffer`) | Simplest | Android YUV layout is **undocumented** ("YUV pixel data"); whether frames keep arriving in the background is undocumented (on iOS, raw frames stop in the background) |
+| **B. `compressVideo = true` → `MediaCodec` (HEVC) → `ImageReader` (`YUV_420_888`)** | Only documented APIs; Meta's own sample uses HEVC with a foreground service; on iOS, HEVC keeps flowing in the background | More code (decoder, codec-config frames); actual frame size comes from the decoder output format (Meta notes `width`/`height` report the *requested* size) |
+
+**Recommendation: B.** The preview is rendered from the decoded images (≤ 30 fps
+on a reusable bitmap). The JPEG is encoded every `frameIntervalMs` at the
+JPEG-quality setting. If the decoder misbehaves on the S26 Ultra, fall back to A
+after confirming the YUV layout with `search_dat_docs` and the Mock Device Kit.
+
+### 7.4 Developing without glasses or Developer Mode
+
+- `mwdat-mockdevice` is a `debugImplementation` dependency. MockDeviceKit
+  simulates pairing (`pairGlasses`), registration (`setRegistrationResult`,
+  `MockDeviceKitConfig.isDevMode`), and a camera feed from the phone
+  (`setCameraFeed(CameraFacing)`). The plugin's MockDevice MCP drives it once
+  the debug build calls `startTestServer(port)`.
+- This lets all of Phase 6 be built and unit/instrument-tested even if the real
+  glasses can't be registered.
+
+### 7.5 Credentials
+
+`local.properties` (git-ignored) supplies `mwdat_application_id` and
+`mwdat_client_token`. They default to `0` (Developer Mode). They feed manifest
+placeholders, as in Meta's sample. The iOS Info.plist App ID and token are
+**not** reused: they belong to the original author's Meta app.
+
+## 8. Background execution (screen off)
+
+- **`SessionService`** is a foreground service, started when the user taps
+  Connect (the app is in the foreground, as Android 14+ requires for camera and
+  microphone types). Its ongoing notification shows state and has a Stop
+  action.
+- FGS types are declared as `camera|microphone|connectedDevice|mediaPlayback`.
+  Each `startForeground` call passes only the types whose runtime permission is
+  granted. Meta's sample uses `connectedDevice` for background glasses
+  streaming.
+- **Phone camera:** CameraX is bound to a session-scoped `LifecycleOwner`
+  owned by `PhoneCameraSource`, not the Activity, so `ImageAnalysis` keeps
+  producing JPEGs with the screen off. The preview surface is attached only while
+  visible.
+- **Glasses:** the HEVC path (§7.3) is used because it is the documented
+  background-capable path.
+- If the process dies, the mic and camera service is not restarted
+  automatically (Android forbids starting those FGS types from the
+  background). The notification offers "Resume".
+- One UI battery management can kill long sessions. The app detects
+  battery optimization and links to the system setting with an explanation.
+  It does not request the restricted exemption permission.
+
+## 9. Permissions (requested when first needed, each with a rationale screen)
+
+| Permission | Asked when | If denied |
+| --- | --- | --- |
+| `ACCESS_LOCAL_NETWORK` (Android 17+, needed because targetSdk = 37; same `NEARBY_DEVICES` group as Bluetooth) | First **Connect** | Explain that TCP to the computer would time out. Link to settings |
+| `CAMERA` | Session screen shown with the phone source | Black preview with a "Grant camera" CTA. Text and voice still work without frames |
+| `RECORD_AUDIO` | First mic tap | Mic disabled with a CTA. Text input works |
+| `BLUETOOTH_CONNECT` (API 31+) | Switching to glasses, or Connect Glasses | Glasses unavailable |
+| `POST_NOTIFICATIONS` (API 33+) | Starting the session service | Service still runs; notification is hidden |
+| Normal (manifest only) | `INTERNET`, `MODIFY_AUDIO_SETTINGS`, `FOREGROUND_SERVICE` + `_CAMERA` / `_MICROPHONE` / `_CONNECTED_DEVICE` / `_MEDIA_PLAYBACK`, `BLUETOOTH` (`maxSdkVersion 30`) | n/a |
+| Glasses camera (inside Meta AI) | Starting the glasses stream | Source error: "Grant camera access in the Meta AI app" |
+
+## 10. Glasses blockers and risks
+
+| # | Risk | Status | Mitigation |
+| --- | --- | --- | --- |
+| **R1** | **Developer verification from 2026-12-09.** Developer Mode then needs a verified organization (BV or IDV) plus a designated test account. The IDV accepted-ID table lists 22 countries (AU, AT, BE, CA, DK, FI, FR, DE, IE, IT, JP, MX, NL, NO, SG, KR, ES, SE, CH, AE, UK, US). **Morocco is not listed.** BV documents are "accepted in most countries" and the upload step shows each country's list. No region restriction for the program itself is documented | **Blocking for real glasses**, likely | (a) Enable Developer Mode in Meta AI **before Dec 9**. Whether it stays on afterward is undocumented, but it costs nothing to try. **You are enabling it on 2026-12-04.** (b) BV, if you have a registered business. (c) IDV with a passport or residence permit from a listed country. (d) A BV-verified organization designates your Meta account as one of its ≤10 test accounts. (e) Private release-channel tester: needs neither Developer Mode nor verification, but someone verified must register the app and publish to the channel. (f) Develop Phase 6 against the Mock Device Kit (§7.4) regardless |
+| R2 | Meta AI app (Android ≥ V292) and glasses firmware ≥ V130 required | Pending: you will report the Meta AI app and firmware versions | Update before Phase 6 if below the minimums |
+| R3 | SDK download needs a GitHub token | **Resolved:** 1.x is on Maven Central | — |
+| R4 | SDK upgrades: DAT is stable since 1.0, but a fast-moving third-party SDK; experimental features can change in minor releases | Low | Isolated in `wearables`; pinned at 1.1.0; no experimental APIs used except as the R5 fallback |
+| R5 | `SpeechRecognizer` may not capture from the glasses' SCO mic (PARITY G5) | **High**, unverified | Phase 6 spike. Fallback 1: API 33+ `EXTRA_AUDIO_SOURCE` with our own `AudioRecord` on the SCO input. Fallback 2: DAT in-stream PCM audio (beta; dev/beta release channels only; not beamformed) |
+| R6 | HFP ↔ A2DP switching during a live DAT stream | Medium | Settle HFP before the stream starts (Meta doc). If switching breaks the stream, stay in HFP for the whole session and play TTS over SCO (mono 16 kHz) |
+| R7 | Glasses image quality: frames are compressed per frame to fit Bluetooth bandwidth, so `HIGH` can look worse than `MEDIUM` | Medium | Parity default is HIGH/30. Expose quality and frame rate in Settings after real-world testing |
+
+**Not glasses-related, but they block Phase 1 testing:** see §13.
+
+## 11. Phases
+
+Phases 1–5 have **no dependency on DAT, Meta accounts or glasses**. The
+`wearables` module doesn't exist until Phase 6, and the source toggle is hidden
+until then. Every phase ends with `./gradlew assembleDebug`,
+`./gradlew testDebugUnitTest`, a commit on the `android-port` branch (not
+`main`), and a written summary of what works and what is left.
+
+| Phase | Scope (PARITY rows) | Done when |
+| --- | --- | --- |
+| **1** Scaffold + connect | Gradle and modules, theme, nav, Settings (host, port, token, encrypted, Test Connection), `ChannelTransport` connect / backoff / 401, LNP permission, status UI (A1–A11, B10, J1–J3, J9, L1, L2, L6) | On the S26, against the real channel server: Connected (green); wrong token → "Token rejected" with no retries; server stopped → "Reconnecting in N s", then reconnects |
+| **2** Text chat | Send text with the mode prefix (General only), transcript, reply upsert / edit, thinking, awaiting-reply lock + cancel + timeout, Reset (B1–B9, L4, L5, L8) | A message typed on the phone reaches Claude Code; the reply shows up; `edit_message` updates the same bubble |
+| **3** Phone camera | CameraX preview, upright JPEG q85 at `frameInterval`, upload-vs-WS rule, camera settings (C1–C9, J4) | Claude describes what the phone sees; the server inbox shows `…-iphone.jpg` files |
+| **4** Voice | STT (on-device preferred, pause detection, tap + hold), speech-language setting (en-US / fr-FR / Arabic from `checkRecognitionSupport()`), TTS queue (server MP3, ElevenLabs with 10 voices, system fallback in the chosen locale), tap-to-interrupt, hands-free loop, audio focus (E1–E9, F1–F9, G1 phone path, G4, J5, J6, L3) | A full hands-free voice conversation with the phone mic and speaker in English, French and Arabic; interrupt works; the S26's on-device Arabic locales are recorded in PARITY E9 |
+| **5** Modes + barcodes | 9 built-in modes verbatim, pills, quick actions, hide / show, custom-mode CRUD, QR / barcode toast and auto-send (I1–I9, D1–D4, J8) | Mode prefix verified on the server; custom modes survive app restarts |
+| **6** Glasses | Spike first (R5 SCO mic, HEVC decode); then registration, permission, stream, preview, JPEG, BT routing, source switch, error mapping, setup screen (G2, G3, G5, G6, H1–H15, J7) | With MockDeviceKit: full flow in a debug build. With real glasses (if R1 allows): Claude describes what the glasses see, speaking through the glasses mic |
+| **7** Gateway + background + polish | Gateway transport + mode selector + key, foreground service, screen-off session, battery guidance, error-state polish (A-row polish, B8, J10, K1–K5, L7) | Same conversation against `server/` (Gateway); a session continues for 10 min with the screen off |
+
+## 12. Testing strategy
+
+- **`core:network`** (JVM, MockWebServer):
+  - Serialize and parse every wire type (PROTOCOL §5 vectors, including
+    unknown and malformed frames).
+  - WS: Bearer header present; `connected` → Connected; 401 → AuthFailed with
+    no retry; server close → backoff sequence under virtual time.
+  - Upload multipart: field names, `filename="frame.jpg"`, `image/jpeg`, auth
+    header; 204 means success.
+  - The 100 000 B threshold and the upload→WS fallback.
+  - Gateway: request shape, `conversation_id` carry-over, 400 / 401 / 429 / 500.
+  - Health parsing and mode detection; `audio_url` resolution; ElevenLabs
+    request body.
+- **`core:data`**: serializer round-trips, built-in mode strings checked
+  against the Swift source, and secret encryption behind a fake cipher.
+- **`feature:*`** (JVM, fakes for FrameSource, transport, STT, TTS and router):
+  - The state-machine table in §5, row by row.
+  - Mode-prefix composition; edit vs new reply; hands-free loop; interrupt.
+  - QR auto-send; custom-mode CRUD (deleting the active mode → General);
+    hidden-mode filtering.
+- **Device checklist per phase** (manual on the S26 Ultra): permissions,
+  routing, screen-off, Samsung battery behavior.
+
+## 13. Development environment (before Phase 1)
+
+| Item | Found on this machine | Needed |
+| --- | --- | --- |
+| JDK | 27 only | **JDK 21** (`jdk21-openjdk`). Gradle / AGP / Kotlin support for *running* on 27 is unverified. The build pins its daemon to 21 |
+| Android SDK | `/opt/android-sdk` (root-owned) has **only platform-tools** | User-owned SDK at `~/Android/Sdk`: cmdline-tools, `platforms;android-37`, build-tools, platform-tools. **You accept the SDK licenses** |
+| Bun | not installed (the `visionclaude` MCP server fails with "bun not found") | `bun` (Arch `extra`), to run the channel server for testing |
+| Channel server on Linux | `server.ts:534` spawns macOS `open`; this machine has none | Probably crashes at startup on Linux (PROTOCOL §6 Q5). Fix without touching the server: `~/.local/bin/open` shim → `xdg-open` |
+| `.mcp.json` (repo root) | Pointed at `/Users/mrdulasolutions/…` (the original author's Mac) | **Done:** untracked and git-ignored; `.mcp.json.example` committed; the local copy points at this repo. `ClaudeVision/server/.mcp.json` has the same Mac path but sits in the Gateway server folder, so it is left untouched |
+| Phone | `adb devices` shows nothing; no Android udev rules installed | `android-udev` (Arch `extra`) for USB access, then USB debugging enabled on the S26 Ultra |
+| Firewall | firewalld, ufw, nftables and iptables services all inactive | Nothing to open |
+
+## 14. Decisions (approved 2026-12-04)
+
+1. **Reply edits:** update in place; never re-spoken.
+2. **Module layout:** as in §3.
+3. **Glasses frames:** HEVC + MediaCodec (§7.3 option B). Fall back to option A
+   only if the decoder misbehaves on the S26 Ultra.
+4. **applicationId:** `com.noxideus.visionclaude`; callback scheme
+   `visionclaude`. This is the id to register in the Wearables Developer
+   Center if you ever leave Developer Mode.
+5. **Speech language:** setting with en-US (default), fr-FR and Arabic (locales
+   from what the S26's recognizer supports). System TTS follows it. Mode prompts
+   stay in English. Delivered in Phase 4.
+6. **Environment:** user-owned SDK in `~/Android/Sdk` (set up by Claude;
+   licenses accepted by you). You install JDK 21 and Bun.
+7. **DAT:** described as stable (1.0+), still isolated in `wearables` and
+   pinned to 1.1.0.
+8. **Repo hygiene:** `.claude/settings.local.json` and the root `.mcp.json`
+   are untracked and git-ignored; `.mcp.json.example` is the template.
+9. **Developer Mode:** you enable it before Dec 9 and report the Meta AI app
+   and glasses firmware versions.
