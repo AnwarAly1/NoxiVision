@@ -7,6 +7,7 @@ import com.noxideus.visionclaude.core.model.ConnectionFailure
 import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.FrameError
 import com.noxideus.visionclaude.core.model.FrameSourceStatus
+import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.PermissionCoordinator
 import com.noxideus.visionclaude.core.model.PermissionResult
 import com.noxideus.visionclaude.core.network.ServerEvent
@@ -30,6 +31,7 @@ class SessionViewModelTest {
     private val permissions = FakePermissionChecker()
     private val requester = PermissionCoordinator()
     private val frames = FakeFrameSource()
+    private val glassesFrames = FakeFrameSource(FrameSourceType.GLASSES)
 
     private lateinit var controller: SessionController
 
@@ -42,11 +44,12 @@ class SessionViewModelTest {
     private fun TestScope.viewModel(settings: AppSettings = CONFIGURED): SessionViewModel {
         val controller = SessionController(
             transport, FakeSettingsRepository(settings), FakeModesRepository(), permissions, requester,
-            FakeNetworkMonitor(), FakeHealthChecker(), frames, FakeCodeReader(), FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(),
+            FakeNetworkMonitor(), FakeHealthChecker(), frames, glassesFrames, FakeGlassesManager(), FakeCodeReader(),
+            FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(),
             FakeClock(), backgroundScope,
         )
         this@SessionViewModelTest.controller = controller
-        return SessionViewModel(controller, FakePreviewHost()).also { vm ->
+        return SessionViewModel(controller, FakePreviewHost(), FakeGlassesPreviewHost()).also { vm ->
             backgroundScope.launch { vm.uiState.collect {} }
         }
     }
@@ -154,6 +157,46 @@ class SessionViewModelTest {
         assertThat(vm.uiState.value.frameStatus).isEqualTo(FrameSourceStatus.Error(FrameError.IN_USE))
 
         transport.connection.value = ConnectionState.Idle
+        assertThat(vm.uiState.value.cameraNotice).isNull()
+    }
+
+    @Test
+    fun `the toggle switches to the glasses and back, and their preview replaces the phone's`() = runTest(dispatcher) {
+        val vm = viewModel()
+        controller.onUiStarted()
+        assertThat(vm.uiState.value.source).isEqualTo(FrameSourceType.PHONE)
+        assertThat(vm.uiState.value.showCameraPreview).isTrue()
+        assertThat(vm.uiState.value.showGlassesPreview).isFalse()
+
+        vm.toggleSource()
+        assertThat(vm.uiState.value.source).isEqualTo(FrameSourceType.GLASSES)
+        assertThat(vm.uiState.value.showCameraPreview).isFalse()
+        assertThat(vm.uiState.value.showGlassesPreview).isTrue()
+
+        vm.toggleSource()
+        assertThat(vm.uiState.value.source).isEqualTo(FrameSourceType.PHONE)
+        assertThat(vm.uiState.value.showCameraPreview).isTrue()
+    }
+
+    @Test
+    fun `glasses problems offer Try again, an unregistered app offers Settings`() = runTest(dispatcher) {
+        val vm = viewModel()
+        controller.onUiStarted()
+        transport.connection.value = ConnectionState.Connected
+        vm.toggleSource()
+        assertThat(vm.uiState.value.cameraNotice).isNull()
+
+        glassesFrames.status.value = FrameSourceStatus.Error(FrameError.GLASSES_NOT_FOUND)
+        assertThat(vm.uiState.value.cameraNotice)
+            .isEqualTo(CameraNotice.Unavailable(FrameError.GLASSES_NOT_FOUND, NoticeAction.RETRY))
+
+        glassesFrames.status.value = FrameSourceStatus.Error(FrameError.GLASSES_NOT_REGISTERED)
+        assertThat(vm.uiState.value.cameraNotice)
+            .isEqualTo(CameraNotice.Unavailable(FrameError.GLASSES_NOT_REGISTERED, NoticeAction.OPEN_SETTINGS))
+
+        // The phone camera's permission does not matter while the glasses are the source.
+        permissions.cameraGranted = false
+        glassesFrames.status.value = FrameSourceStatus.Connected
         assertThat(vm.uiState.value.cameraNotice).isNull()
     }
 

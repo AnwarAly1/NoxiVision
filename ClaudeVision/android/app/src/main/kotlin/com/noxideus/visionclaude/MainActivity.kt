@@ -1,5 +1,6 @@
 package com.noxideus.visionclaude
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -15,6 +16,7 @@ import com.noxideus.visionclaude.core.ui.theme.VisionClaudeTheme
 import com.noxideus.visionclaude.feature.session.SessionController
 import com.noxideus.visionclaude.navigation.AppNavHost
 import com.noxideus.visionclaude.permission.PermissionHost
+import com.noxideus.visionclaude.wearables.GlassesActivityBridge
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -25,9 +27,15 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var session: SessionController
 
+    @Inject
+    lateinit var glasses: GlassesActivityBridge
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Meta AI is opened from here and comes back through the `visionclaude` link (PARITY H3–H5).
+        glasses.attach(this)
+        glasses.handleIntent(this, intent)
         // PARITY C9: the screen stays on while the app is open (iOS isIdleTimerDisabled).
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // The camera runs while the app is in the foreground, Settings included, as under the iOS settings sheet.
@@ -46,5 +54,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        glasses.handleIntent(this, intent)
     }
 }

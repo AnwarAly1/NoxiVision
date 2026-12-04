@@ -10,6 +10,12 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Voice input (PARITY E1-E8). Requested at the first mic tap, never at launch. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The glasses' Bluetooth mic: communication mode and device (PARITY G1-G3). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Meta glasses through the Wearables Device Access Toolkit (PARITY H). BLUETOOTH_CONNECT is
+         requested when switching to the glasses or registering them, never at launch. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <!-- The app still works without a camera (text only, or the glasses in Phase 6). -->
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
@@ -40,6 +46,19 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.VisionClaude">
 
+        <!-- Meta Wearables Device Access Toolkit (ARCHITECTURE.md §7.5, PARITY H15): from
+             local.properties, "0" in Developer Mode. Never the iOS app's IDs. -->
+        <meta-data
+            android:name="com.meta.wearable.mwdat.APPLICATION_ID"
+            android:value="${mwdat_application_id}" />
+        <meta-data
+            android:name="com.meta.wearable.mwdat.CLIENT_TOKEN"
+            android:value="${mwdat_client_token}" />
+        <!-- PARITY H14: no DAT analytics, as on iOS. -->
+        <meta-data
+            android:name="com.meta.wearable.mwdat.ANALYTICS_OPT_OUT"
+            android:value="true" />
+
         <!-- singleTask: one instance, whatever starts it (launcher, an `am start`, the Phase 6
              glasses callback link). Two instances made the session see the UI as stopped. -->
         <activity
@@ -51,6 +70,13 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Meta AI returns here after registration and permission requests (PARITY H4). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="visionclaude" />
             </intent-filter>
         </activity>
     </application>

@@ -32,6 +32,8 @@ fun AppPermission.manifestPermission(): String? = when (this) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) Manifest.permission.ACCESS_LOCAL_NETWORK else null
     AppPermission.CAMERA -> Manifest.permission.CAMERA
     AppPermission.MICROPHONE -> Manifest.permission.RECORD_AUDIO
+    AppPermission.BLUETOOTH ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Manifest.permission.BLUETOOTH_CONNECT else null
 }
 
 @HiltViewModel
@@ -78,6 +80,7 @@ fun PermissionHost(viewModel: PermissionViewModel = hiltViewModel()) {
         AppPermission.LOCAL_NETWORK -> Triple(VcIcons.Lan, R.string.permission_local_network_title, R.string.permission_local_network_body)
         AppPermission.CAMERA -> Triple(VcIcons.PhotoCamera, R.string.permission_camera_title, R.string.permission_camera_body)
         AppPermission.MICROPHONE -> Triple(VcIcons.Mic, R.string.permission_microphone_title, R.string.permission_microphone_body)
+        AppPermission.BLUETOOTH -> Triple(VcIcons.Bluetooth, R.string.permission_bluetooth_title, R.string.permission_bluetooth_body)
     }
     PermissionRationaleDialog(
         icon = icon,

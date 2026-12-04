@@ -68,9 +68,12 @@ ClaudeVision/android/
 │                             CameraPreview composable; BarcodeReader (ML Kit, Phase 5)
 ├── media/audio/              Android (created in Phase 4). AndroidSpeechToText + MicFeed (the app's mic for the
 │                             recognizer), AndroidSpeechOutput (ExoPlayer / ElevenLabs / TextToSpeech queue),
-│                             SystemVoice, AndroidAudioRouter (audio focus, call detection)
-├── wearables/                Android. GlassesSource (DAT), HEVC frame decoder, registration + permission
-│                             bridge, GlassesPreview composable  ← created in Phase 6
+│                             SystemVoice, AndroidAudioRouter (audio focus, call detection, glasses mic route),
+│                             MicRoute + GlassesMicPicker (Phase 6)
+├── wearables/                Android (created in Phase 6, DAT 1.1.0). GlassesSdk, GlassesActivityBridge
+│                             (registration callback, Meta AI permission), DatGlassesManager, GlassesSource,
+│                             Hevc + HevcDecoder, Yuv, GlassesFrameProcessor, GlassesPreview composable;
+│                             debug: MockGlassesSimulator (MockDeviceKit) and its HEVC test clip
 ├── feature/session/          SessionController (state machine), SessionViewModel, main screen
 └── feature/settings/         Settings screen, vision-mode management (list, add, edit), glasses setup;
                               SettingsViewModel
@@ -338,13 +341,16 @@ An ordered queue of `SpeechItem.RemoteAudio(url)` / `SpeechItem.Text(text)`:
   `AudioManager.OnModeChangedListener` reporting a ringtone or call mode, which
   needs no phone permission (instead of `TelephonyCallback`). While listening,
   a transient focus loss counts only when the audio mode shows a call, because
-  a recognizer that records the mic itself takes transient focus. Phase 6 must
-  ignore the app's own `MODE_IN_COMMUNICATION`.
-- `enterListening(preferGlasses)` (Phase 6): request audio focus
-  (`AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE`). If a Bluetooth SCO input exists and
-  glasses are preferred: `mode = MODE_IN_COMMUNICATION` +
-  `setCommunicationDevice(sco)` (this is Meta's documented Android HFP recipe).
-  Then wait for the route to settle before STT starts.
+  a recognizer that records the mic itself takes transient focus. The app's own
+  `MODE_IN_COMMUNICATION`, and the second after each of its own mode changes,
+  is not an interruption.
+- `setPreferBluetoothMic(true)` (Phase 6, on switching to the glasses): routes
+  at once. `enterListening()` requests audio focus
+  (`AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE`) and, while the glasses are preferred
+  and a Bluetooth hands-free device exists: `mode = MODE_IN_COMMUNICATION` +
+  `setCommunicationDevice(device)` (Meta's documented Android HFP recipe;
+  API 31+, so API 29–30 keep the phone mic). `MicRoute` hands the matching
+  input device to `MicFeed`, whose `AudioRecord` prefers it.
 - `enterSpeaking()`: `clearCommunicationDevice()`, `MODE_NORMAL`, so TTS
   plays over high-quality A2DP. HFP and A2DP are mutually exclusive on the
   glasses. iOS does the same switch.
@@ -353,8 +359,9 @@ An ordered queue of `SpeechItem.RemoteAudio(url)` / `SpeechItem.Text(text)`:
   0.5 / 1.5 / 3.0 s after switching to glasses (parity).
 - **Open risk (PARITY G5):** a recognizer that records the mic itself may use
   the phone mic even while SCO is the communication device. On API 33+ the app
-  records the mic (§6.3), so Phase 6 sets the `AudioRecord`'s preferred device
-  to the glasses' SCO input instead. The Phase 6 spike tests this first; see §10.
+  records the mic (§6.3), and Phase 6 sets that `AudioRecord`'s preferred
+  device to the glasses' input. Not verified with real glasses yet: the
+  emulator has no hands-free device; see §10.
 
 ## 7. Meta glasses (DAT)
 
@@ -401,22 +408,46 @@ Any API detail not covered by these docs is looked up through
 | Option | Pros | Cons |
 | --- | --- | --- |
 | A. `compressVideo = false` (decoded YUV in `VideoFrame.buffer`) | Simplest | Android YUV layout is **undocumented** ("YUV pixel data"); whether frames keep arriving in the background is undocumented (on iOS, raw frames stop in the background) |
-| **B. `compressVideo = true` → `MediaCodec` (HEVC) → `ImageReader` (`YUV_420_888`)** | Only documented APIs; Meta's own sample uses HEVC with a foreground service; on iOS, HEVC keeps flowing in the background | More code (decoder, codec-config frames); actual frame size comes from the decoder output format (Meta notes `width`/`height` report the *requested* size) |
+| **B. `compressVideo = true` → `MediaCodec` (HEVC) → `YUV_420_888` images** | Only documented APIs; Meta's own sample uses HEVC with a foreground service; on iOS, HEVC keeps flowing in the background | More code (decoder, codec-config frames); actual frame size comes from the decoder output format (Meta notes `width`/`height` report the *requested* size) |
 
-**Recommendation: B.** The preview is rendered from the decoded images (≤ 30 fps
-on a reusable bitmap). The JPEG is encoded every `frameIntervalMs` at the
-JPEG-quality setting. If the decoder misbehaves on the S26 Ultra, fall back to A
-after confirming the YUV layout with `search_dat_docs` and the Mock Device Kit.
+**Decision: B (approved), as built in Phase 6.**
+
+- `Hevc` splits each access unit into NAL units (3- and 4-byte start codes; the
+  doubled start code before a VPS yields no empty unit). `VideoFrame.isCodecConfig`
+  is not relied on, as in Meta's sample. VPS, SPS and PPS are kept and become
+  `csd-0`; decoding starts at a keyframe (IRAP, types 16–21).
+- `HevcDecoder` runs `MediaCodec` in asynchronous **buffer mode** on its own
+  thread, one access unit per input buffer, with `COLOR_FormatYUV420Flexible`
+  output read through `getOutputImage()`. A software decoder is preferred
+  (`c2.android.hevc.decoder` on the emulator), and the Exynos and MediaTek
+  hardware decoders are skipped. A backlog of more than 30 units is dropped
+  and decoding resumes at the next keyframe; after 3 codec errors the stream
+  fails. (An `ImageReader` surface was planned; buffer mode needs no surface
+  and gives the crop rectangle directly.)
+- `Yuv` copies each image (its crop) to NV21. `GlassesFrameProcessor` keeps
+  only the newest frame and, on its own thread, encodes a JPEG every
+  `frameIntervalMs` at the quality setting (`YuvImage`) and, only while the
+  preview is shown, converts to ARGB into three rotating bitmaps (≤ 30 fps).
+- Verified with MockDeviceKit on the API 36 emulator: a 540×960 HEVC clip
+  decodes, previews and reaches the server as `…-rayban.jpg`. Option A
+  remains the fallback if the S26's decoders misbehave.
 
 ### 7.4 Developing without glasses or Developer Mode
 
 - `mwdat-mockdevice` is a `debugImplementation` dependency. MockDeviceKit
   simulates pairing (`pairGlasses`), registration (`setRegistrationResult`,
-  `MockDeviceKitConfig.isDevMode`), and a camera feed from the phone
-  (`setCameraFeed(CameraFacing)`). The plugin's MockDevice MCP drives it once
-  the debug build calls `startTestServer(port)`.
-- This lets all of Phase 6 be built and unit/instrument-tested even if the real
-  glasses can't be registered.
+  `MockDeviceKitConfig.isDevMode`), and a camera feed (`setCameraFeed`). The
+  plugin's MockDevice MCP could drive it if the debug build called
+  `startTestServer(port)`; the app does not do that yet.
+- Debug builds have a **Simulated glasses** switch in Settings
+  (`MockGlassesSimulator`). It enables MockDeviceKit unregistered (so Connect
+  runs the mock registration), pairs a simulated Oakley Meta HSTN, powers it
+  on, unfolds and dons it, and feeds a bundled 540×960 HEVC clip (a test
+  pattern reading "SIMULATED GLASSES"). Release builds bind a stub, and the
+  switch is hidden.
+- With it, the whole Phase 6 flow runs on an emulator: connect, pick the
+  glasses, preview, send a message with the glasses frame, disconnect and
+  recover.
 
 ### 7.5 Credentials
 
@@ -468,7 +499,7 @@ placeholders, as in Meta's sample. The iOS Info.plist App ID and token are
 | R2 | Meta AI app (Android ≥ V292) and glasses firmware ≥ V130 required | Pending: you will report the Meta AI app and firmware versions | Update before Phase 6 if below the minimums |
 | R3 | SDK download needs a GitHub token | **Resolved:** 1.x is on Maven Central | — |
 | R4 | SDK upgrades: DAT is stable since 1.0, but a fast-moving third-party SDK; experimental features can change in minor releases | Low | Isolated in `wearables`; pinned at 1.1.0; no experimental APIs used except as the R5 fallback |
-| R5 | `SpeechRecognizer` may not capture from the glasses' SCO mic (PARITY G5) | **Medium**: since Phase 4 the API 33+ path feeds the recognizer from the app's own `AudioRecord` (§6.3), which both Google recognizers accept on the emulator; untested with glasses | Phase 6 spike: set that recording's preferred device to the SCO input. Fallback: DAT in-stream PCM audio (beta; dev/beta release channels only; not beamformed) |
+| R5 | `SpeechRecognizer` may not capture from the glasses' SCO mic (PARITY G5) | **Medium**: since Phase 4 the API 33+ path feeds the recognizer from the app's own `AudioRecord` (§6.3), which both Google recognizers accept on the emulator; untested with glasses | Built in Phase 6 (`MicRoute` sets that recording's preferred device to the glasses' input); still to verify with real glasses. Fallback: DAT in-stream PCM audio (beta; dev/beta release channels only; not beamformed) |
 | R6 | HFP ↔ A2DP switching during a live DAT stream | Medium | Settle HFP before the stream starts (Meta doc). If switching breaks the stream, stay in HFP for the whole session and play TTS over SCO (mono 16 kHz) |
 | R7 | Glasses image quality: frames are compressed per frame to fit Bluetooth bandwidth, so `HIGH` can look worse than `MEDIUM` | Medium | Parity default is HIGH/30. Expose quality and frame rate in Settings after real-world testing |
 
@@ -477,8 +508,7 @@ placeholders, as in Meta's sample. The iOS Info.plist App ID and token are
 ## 11. Phases
 
 Phases 1–5 have **no dependency on DAT, Meta accounts or glasses**. The
-`wearables` module doesn't exist until Phase 6, and the source toggle is hidden
-until then. Every phase ends with `./gradlew assembleDebug`,
+`wearables` module and the source toggle arrived in Phase 6. Every phase ends with `./gradlew assembleDebug`,
 `./gradlew testDebugUnitTest`, a commit on the `android-port` branch (not
 `main`), and a written summary of what works and what is left.
 

@@ -7,6 +7,7 @@ import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.FrameConfig
 import com.noxideus.visionclaude.core.model.FrameError
 import com.noxideus.visionclaude.core.model.FrameSourceStatus
+import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.PermissionCoordinator
 import com.noxideus.visionclaude.core.model.PermissionResult
 import com.noxideus.visionclaude.core.network.ServerEvent
@@ -28,7 +29,7 @@ class SessionCameraTest {
 
     private fun TestScope.controller() = SessionController(
         transport, settings, FakeModesRepository(), permissions, requester, FakeNetworkMonitor(), FakeHealthChecker(), frames,
-        FakeCodeReader(), FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(), FakeClock(now = 1_000), backgroundScope,
+        FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), FakeCodeReader(), FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(), FakeClock(now = 1_000), backgroundScope,
     )
 
     private fun runCameraTest(block: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher(), testBody = block)

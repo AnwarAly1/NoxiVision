@@ -12,4 +12,6 @@ local.properties
 # IDE
 .idea/
 *.iml
+# VS Code's Java tooling compiles into bin/ next to each module
+bin/
 .DS_Store

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.visionclaude.android.application)
     alias(libs.plugins.visionclaude.android.compose)
@@ -12,6 +14,14 @@ android {
         applicationId = "com.noxideus.visionclaude"
         versionCode = 1
         versionName = "0.1.0"
+
+        // Meta Wearables Device Access Toolkit (ARCHITECTURE.md §7.5): "0" is Developer Mode. Real
+        // values come from the git-ignored local.properties, as in Meta's sample.
+        val local = Properties().apply {
+            rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
+        }
+        manifestPlaceholders["mwdat_application_id"] = local.getProperty("mwdat_application_id", "0")
+        manifestPlaceholders["mwdat_client_token"] = local.getProperty("mwdat_client_token", "0")
     }
 
     buildTypes {
@@ -30,6 +40,7 @@ dependencies {
     implementation(project(":feature:settings"))
     implementation(project(":media:camera"))
     implementation(project(":media:audio"))
+    implementation(project(":wearables"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

@@ -9,10 +9,12 @@ import com.noxideus.visionclaude.core.model.BuiltInModes
 import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.FrameError
 import com.noxideus.visionclaude.core.model.FrameSourceStatus
+import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.TranscriptEntry
 import com.noxideus.visionclaude.core.model.TurnState
 import com.noxideus.visionclaude.core.model.VisionMode
 import com.noxideus.visionclaude.media.camera.CameraPreviewHost
+import com.noxideus.visionclaude.wearables.GlassesPreviewHost
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -52,7 +54,16 @@ sealed interface CameraNotice {
     /** Camera permission is missing; [permanently] means only app settings can grant it. */
     data class AccessNeeded(val permanently: Boolean) : CameraNotice
 
-    data class Unavailable(val error: FrameError) : CameraNotice
+    /** [action]: what the notice offers, if anything (the glasses can be retried or registered). */
+    data class Unavailable(val error: FrameError, val action: NoticeAction? = null) : CameraNotice
+}
+
+enum class NoticeAction {
+    /** Start the glasses again (PARITY H11). */
+    RETRY,
+
+    /** Register the glasses in Settings. */
+    OPEN_SETTINGS,
 }
 
 data class SessionUiState(
@@ -70,6 +81,10 @@ data class SessionUiState(
     val canRetryNow: Boolean = false,
     /** Show the live camera behind the UI (otherwise black, as on iOS without a camera session). */
     val showCameraPreview: Boolean = false,
+    /** Show the glasses' video behind the UI instead. */
+    val showGlassesPreview: Boolean = false,
+    /** Where frames come from (the bottom-bar toggle, PARITY H12). */
+    val source: FrameSourceType = FrameSourceType.PHONE,
     val frameStatus: FrameSourceStatus = FrameSourceStatus.Disconnected,
     val cameraNotice: CameraNotice? = null,
     /** Words heard so far while listening (PARITY E5); null otherwise. */
@@ -92,6 +107,8 @@ class SessionViewModel @Inject constructor(
     private val controller: SessionController,
     /** Where the camera preview is shown; the camera itself is started by [SessionController]. */
     val previewHost: CameraPreviewHost,
+    /** The same for the glasses' video. */
+    val glassesPreviewHost: GlassesPreviewHost,
 ) : ViewModel() {
 
     val uiState: StateFlow<SessionUiState> = controller.state
@@ -129,6 +146,13 @@ class SessionViewModel @Inject constructor(
 
     fun requestCameraAccess() = controller.requestCameraAccess()
 
+    /** The bottom-bar toggle: phone ↔ glasses (PARITY H12). */
+    fun toggleSource() = controller.selectFrameSource(
+        if (controller.frameSource.value == FrameSourceType.PHONE) FrameSourceType.GLASSES else FrameSourceType.PHONE,
+    )
+
+    fun retryFrameSource() = controller.retryFrameSource()
+
     fun onMicTap() = controller.onMicTap()
 
     fun startHoldToTalk() = controller.startHoldToTalk()
@@ -151,10 +175,17 @@ class SessionViewModel @Inject constructor(
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
 
+        /** Unregistered glasses are fixed in Settings; any other glasses problem can be retried. */
+        fun glassesNotice(error: FrameError) = CameraNotice.Unavailable(
+            error = error,
+            action = if (error == FrameError.GLASSES_NOT_REGISTERED) NoticeAction.OPEN_SETTINGS else NoticeAction.RETRY,
+        )
+
         fun toUiState(state: SessionState): SessionUiState {
             val connection = state.connection
             val disconnected = connection == ConnectionState.Idle || connection == ConnectionState.AuthFailed
             val frameStatus = state.frameStatus
+            val glasses = state.source == FrameSourceType.GLASSES
             return SessionUiState(
                 connection = connection,
                 turn = state.turn,
@@ -176,11 +207,14 @@ class SessionViewModel @Inject constructor(
                 },
                 canConnect = state.configured && disconnected,
                 canRetryNow = connection is ConnectionState.Reconnecting,
-                showCameraPreview = state.cameraAccess == PermissionAccess.GRANTED,
+                showCameraPreview = !glasses && state.cameraAccess == PermissionAccess.GRANTED,
+                showGlassesPreview = glasses,
+                source = state.source,
                 frameStatus = frameStatus,
                 // While not connected the middle of the screen shows the connection instead.
                 cameraNotice = when {
                     connection != ConnectionState.Connected -> null
+                    glasses -> (frameStatus as? FrameSourceStatus.Error)?.let { glassesNotice(it.error) }
                     state.cameraAccess != PermissionAccess.GRANTED ->
                         CameraNotice.AccessNeeded(permanently = state.cameraAccess == PermissionAccess.DENIED_PERMANENTLY)
                     frameStatus is FrameSourceStatus.Error -> CameraNotice.Unavailable(frameStatus.error)

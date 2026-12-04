@@ -6,9 +6,11 @@ import com.noxideus.visionclaude.core.model.AppSettings
 import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.FrameConfig
 import com.noxideus.visionclaude.core.model.FrameError
-import com.noxideus.visionclaude.core.model.FrameSource
 import com.noxideus.visionclaude.core.model.FrameSourceStatus
 import com.noxideus.visionclaude.core.model.FrameSourceType
+import com.noxideus.visionclaude.core.model.GlassesInfo
+import com.noxideus.visionclaude.core.model.GlassesManager
+import com.noxideus.visionclaude.core.model.GlassesRegistration
 import com.noxideus.visionclaude.core.model.PermissionChecker
 import com.noxideus.visionclaude.core.model.PermissionCoordinator
 import com.noxideus.visionclaude.core.model.PermissionResult
@@ -16,6 +18,7 @@ import com.noxideus.visionclaude.core.model.ServerEndpoint
 import com.noxideus.visionclaude.core.model.ServerSettings
 import com.noxideus.visionclaude.core.model.SessionConnection
 import com.noxideus.visionclaude.core.model.SettingsRepository
+import com.noxideus.visionclaude.core.model.SimulatedGlasses
 import com.noxideus.visionclaude.core.model.OnDeviceStatus
 import com.noxideus.visionclaude.core.model.RecognitionLanguages
 import com.noxideus.visionclaude.core.model.SpeechLanguageOption
@@ -89,22 +92,43 @@ class SettingsViewModelTest {
         }
     }
 
-    private class FakeFrameSource : FrameSource {
-        override val type = FrameSourceType.PHONE
-        override val status = MutableStateFlow<FrameSourceStatus>(FrameSourceStatus.Disconnected)
-        override suspend fun start(config: FrameConfig) = Unit
-        override suspend fun stop() = Unit
-        override fun latestJpeg(): ByteArray? = null
-    }
-
     private class FakeSession : SessionConnection {
         override val connection = MutableStateFlow<ConnectionState>(ConnectionState.Idle)
+        override val frameSource = MutableStateFlow(FrameSourceType.PHONE)
+        override val frameStatus = MutableStateFlow<FrameSourceStatus>(FrameSourceStatus.Disconnected)
         var connects = 0
         var disconnects = 0
         var reconnects = 0
+        val selected = mutableListOf<FrameSourceType>()
         override fun connect() { connects++ }
         override fun disconnect() { disconnects++ }
         override fun reconnectIfActive() { reconnects++ }
+        override fun selectFrameSource(type: FrameSourceType) {
+            selected += type
+            frameSource.value = type
+        }
+    }
+
+    private class FakeGlasses : GlassesManager {
+        override val info = MutableStateFlow(GlassesInfo(registration = GlassesRegistration.NOT_REGISTERED))
+        var registrations = 0
+        var unregistrations = 0
+        override fun startRegistration(): Boolean {
+            registrations++
+            return true
+        }
+        override fun startUnregistration(): Boolean {
+            unregistrations++
+            return true
+        }
+        override fun allowPermissionPrompt() = Unit
+    }
+
+    private class FakeSimulatedGlasses(override val available: Boolean = true) : SimulatedGlasses {
+        override val enabled = MutableStateFlow(false)
+        override fun setEnabled(enabled: Boolean) {
+            this.enabled.value = enabled
+        }
     }
 
     private class FakeTester : ServerTester {
@@ -120,10 +144,12 @@ class SettingsViewModelTest {
     private val session = FakeSession()
     private val tester = FakeTester()
     private var granted = true
-    private val permissions = PermissionChecker { granted }
+    private var bluetoothGranted = true
+    private val permissions = PermissionChecker { if (it == AppPermission.BLUETOOTH) bluetoothGranted else granted }
     private val requester = PermissionCoordinator()
-    private val frameSource = FakeFrameSource()
     private val speech = FakeSpeech()
+    private val glasses = FakeGlasses()
+    private val simulated = FakeSimulatedGlasses()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -132,7 +158,7 @@ class SettingsViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(settings: FakeSettings = FakeSettings(SAVED)) =
-        SettingsViewModel(settings, session, tester, permissions, requester, frameSource, speech)
+        SettingsViewModel(settings, session, tester, permissions, requester, speech, glasses, simulated)
 
     @Test
     fun `loads the saved settings into the form`() = runTest(dispatcher) {
@@ -285,9 +311,9 @@ class SettingsViewModelTest {
         assertThat(vm.state.value.camera).isEqualTo(FrameConfig(2_500, 60))
         assertThat(vm.state.value.cameraStatus).isEqualTo(FrameSourceStatus.Disconnected)
 
-        frameSource.status.value = FrameSourceStatus.Connected
+        session.frameStatus.value = FrameSourceStatus.Connected
         assertThat(vm.state.value.cameraStatus).isEqualTo(FrameSourceStatus.Connected)
-        frameSource.status.value = FrameSourceStatus.Error(FrameError.IN_USE)
+        session.frameStatus.value = FrameSourceStatus.Error(FrameError.IN_USE)
         assertThat(vm.state.value.cameraStatus).isEqualTo(FrameSourceStatus.Error(FrameError.IN_USE))
     }
 
@@ -429,6 +455,96 @@ class SettingsViewModelTest {
         vm.onElevenLabsKeyChange("sk_again")
         vm.saveElevenLabsKey()
         assertThat(vm.state.value.secretsUnreadable).isFalse()
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Camera source and glasses (H12, J7)
+    // -----------------------------------------------------------------------------------------
+
+    @Test
+    fun `the source picker follows the session, and the phone needs no permission`() = runTest(dispatcher) {
+        val vm = viewModel()
+        assertThat(vm.state.value.source).isEqualTo(FrameSourceType.PHONE)
+
+        session.frameSource.value = FrameSourceType.GLASSES
+        assertThat(vm.state.value.source).isEqualTo(FrameSourceType.GLASSES)
+
+        bluetoothGranted = false
+        vm.onSourceSelected(FrameSourceType.PHONE)
+        assertThat(requester.pending.value).isNull()
+        assertThat(session.selected).containsExactly(FrameSourceType.PHONE)
+    }
+
+    @Test
+    fun `picking the glasses asks for Nearby devices first, and a refusal keeps the phone`() = runTest(dispatcher) {
+        bluetoothGranted = false
+        val vm = viewModel()
+
+        vm.onSourceSelected(FrameSourceType.GLASSES)
+        assertThat(requester.pending.value).isEqualTo(AppPermission.BLUETOOTH)
+        assertThat(session.selected).isEmpty()
+
+        requester.onResult(AppPermission.BLUETOOTH, PermissionResult.DENIED_PERMANENTLY)
+        assertThat(vm.state.value.bluetoothDenied).isEqualTo(BluetoothDenied(permanently = true))
+        assertThat(session.selected).isEmpty()
+
+        vm.onSourceSelected(FrameSourceType.GLASSES)
+        requester.onResult(AppPermission.BLUETOOTH, PermissionResult.GRANTED)
+        assertThat(vm.state.value.bluetoothDenied).isNull()
+        assertThat(session.selected).containsExactly(FrameSourceType.GLASSES)
+    }
+
+    @Test
+    fun `connect opens Meta AI only while not registered, remove only while registered`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.disconnectGlasses()
+        assertThat(glasses.unregistrations).isEqualTo(0)
+
+        vm.connectGlasses()
+        assertThat(glasses.registrations).isEqualTo(1)
+
+        glasses.info.value = GlassesInfo(registration = GlassesRegistration.REGISTERED, deviceName = "Oakley Meta HSTN", deviceConnected = true)
+        assertThat(vm.state.value.glasses.deviceName).isEqualTo("Oakley Meta HSTN")
+        vm.connectGlasses()
+        assertThat(glasses.registrations).isEqualTo(1)
+        vm.disconnectGlasses()
+        assertThat(glasses.unregistrations).isEqualTo(1)
+    }
+
+    @Test
+    fun `connect is offered while Meta AI reports no glasses yet, as iOS offers it whenever not registered`() = runTest(dispatcher) {
+        glasses.info.value = GlassesInfo(registration = GlassesRegistration.UNAVAILABLE)
+        val vm = viewModel()
+        vm.connectGlasses()
+        assertThat(glasses.registrations).isEqualTo(1)
+
+        glasses.info.value = GlassesInfo(registration = GlassesRegistration.REGISTERING)
+        vm.connectGlasses()
+        assertThat(glasses.registrations).isEqualTo(1)
+    }
+
+    @Test
+    fun `connect waits for Nearby devices`() = runTest(dispatcher) {
+        bluetoothGranted = false
+        val vm = viewModel()
+        vm.connectGlasses()
+        requester.onResult(AppPermission.BLUETOOTH, PermissionResult.DENIED)
+        assertThat(glasses.registrations).isEqualTo(0)
+        assertThat(vm.state.value.bluetoothDenied).isEqualTo(BluetoothDenied(permanently = false))
+    }
+
+    @Test
+    fun `the simulated glasses switch shows only when available and follows the simulator`() = runTest(dispatcher) {
+        val vm = viewModel()
+        assertThat(vm.state.value.simulatedGlassesAvailable).isTrue()
+        assertThat(vm.state.value.simulatedGlassesEnabled).isFalse()
+
+        vm.onSimulatedGlassesChange(true)
+        assertThat(simulated.enabled.value).isTrue()
+        assertThat(vm.state.value.simulatedGlassesEnabled).isTrue()
+
+        val release = SettingsViewModel(FakeSettings(SAVED), session, tester, permissions, requester, speech, glasses, FakeSimulatedGlasses(available = false))
+        assertThat(release.state.value.simulatedGlassesAvailable).isFalse()
     }
 
     private companion object {

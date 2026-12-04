@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -30,9 +31,12 @@ import java.util.concurrent.TimeUnit
  * Main thread only. Each recording has its own reader and writer threads; only its writer ever writes
  * or closes a pipe's write end. It runs on any API level; recognizers read it from API 33.
  */
-internal class MicFeed(private val context: Context) {
+internal class MicFeed(private val context: Context, private val micRoute: MicRoute) {
 
     private var recording: Recording? = null
+
+    /** The glasses' mic came or went while recording: the recording follows (PARITY G3). */
+    private val routeListener: (AudioDeviceInfo?) -> Unit = { input -> recording?.prefer(input) }
     private var readEnd: ParcelFileDescriptor? = null
 
     /** A recognizer session is reading from this feed. */
@@ -44,7 +48,10 @@ internal class MicFeed(private val context: Context) {
      * mic can't be opened.
      */
     fun attach(): ParcelFileDescriptor? {
-        val rec = recording ?: Recording.start(context)?.also { recording = it } ?: return null
+        val rec = recording ?: Recording.start(context, micRoute.preferredInput)?.also {
+            recording = it
+            micRoute.addListener(routeListener)
+        } ?: return null
         val (read, write) = try {
             ParcelFileDescriptor.createPipe().let { it[0] to it[1] }
         } catch (e: IOException) {
@@ -80,6 +87,7 @@ internal class MicFeed(private val context: Context) {
         detach()
         recording?.stop() ?: return
         recording = null
+        micRoute.removeListener(routeListener)
         Log.d(TAG, "mic closed")
     }
 
@@ -107,6 +115,12 @@ internal class MicFeed(private val context: Context) {
         }
 
         fun stalledMs(): Long = stalledSince.let { if (it == 0L) 0L else SystemClock.elapsedRealtime() - it }
+
+        /** Records from [input] (the glasses' Bluetooth mic), or from the default mic when null. */
+        fun prefer(input: AudioDeviceInfo?) {
+            val ok = record.setPreferredDevice(input)
+            Log.d(TAG, "mic input ${input?.type ?: "default"}: $ok")
+        }
 
         fun stop() {
             running = false
@@ -184,7 +198,7 @@ internal class MicFeed(private val context: Context) {
 
         companion object {
             @SuppressLint("MissingPermission") // Checked first; the session only listens once it is granted.
-            fun start(context: Context): Recording? {
+            fun start(context: Context, input: AudioDeviceInfo?): Recording? {
                 if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return null
                 val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, ENCODING)
                 if (min <= 0) return null
@@ -201,6 +215,8 @@ internal class MicFeed(private val context: Context) {
                     record.release()
                     return null
                 }
+                // The glasses' mic when the router chose it; a recognizer would not follow that route (PARITY G5).
+                if (input != null) record.setPreferredDevice(input)
                 try {
                     record.startRecording()
                 } catch (e: IllegalStateException) {
@@ -210,7 +226,7 @@ internal class MicFeed(private val context: Context) {
                     record.release()
                     return null
                 }
-                Log.d(TAG, "mic open")
+                Log.d(TAG, "mic open (${if (input != null) "Bluetooth" else "default"} input)")
                 return Recording(record).also {
                     Thread(it::readLoop, "vc-mic-read").start()
                     Thread(it::writeLoop, "vc-mic-write").start()

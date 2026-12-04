@@ -26,6 +26,15 @@ interface SessionConnection {
 
     /** If a connection is active or being retried, restart it with the saved settings. */
     fun reconnectIfActive()
+
+    /** Where frames come from (PARITY H12). Not saved: every launch starts with the phone, as on iOS. */
+    val frameSource: StateFlow<FrameSourceType>
+
+    /** Status of the source in [frameSource] (PARITY C8, H9). */
+    val frameStatus: StateFlow<FrameSourceStatus>
+
+    /** Switches the source; the glasses may ask for the Nearby devices permission first. */
+    fun selectFrameSource(type: FrameSourceType)
 }
 
 /** Emits whether the device currently has a usable network. */

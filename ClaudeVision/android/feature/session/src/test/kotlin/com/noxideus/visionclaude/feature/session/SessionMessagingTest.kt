@@ -30,7 +30,7 @@ class SessionMessagingTest {
     private fun TestScope.connectedController(): SessionController {
         val controller = SessionController(
             transport, FakeSettingsRepository(CONFIGURED), FakeModesRepository(), FakePermissionChecker(), PermissionCoordinator(),
-            FakeNetworkMonitor(), FakeHealthChecker(), FakeFrameSource(), FakeCodeReader(), FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(),
+            FakeNetworkMonitor(), FakeHealthChecker(), FakeFrameSource(), FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), FakeCodeReader(), FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(),
             clock, backgroundScope,
         )
         transport.connection.value = ConnectionState.Connected

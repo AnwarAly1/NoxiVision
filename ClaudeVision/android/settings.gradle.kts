@@ -24,6 +24,7 @@ include(":core:data")
 include(":core:ui")
 include(":media:camera")
 include(":media:audio")
+include(":wearables")
 include(":feature:session")
 include(":feature:settings")
 // Later phases: :wearables (P6).

@@ -271,11 +271,18 @@ enum class AudioInterruption {
 }
 
 /**
- * Audio focus now; the glasses' Bluetooth mic routing arrives in Phase 6.
- * Interruptions end listening and speaking (iOS `audioInterruptionBegan`).
+ * Audio focus, and the glasses' Bluetooth mic (PARITY G1–G3, G6). Interruptions end listening
+ * and speaking (iOS `audioInterruptionBegan`).
  */
 interface AudioRouter {
     val interruptions: Flow<AudioInterruption>
+
+    /**
+     * Glasses mode: the mic is the glasses' (Bluetooth hands-free) whenever one is connected, and
+     * the route is set at once, so it is settled before the glasses' video starts (Meta's rule).
+     * Off: the phone mic.
+     */
+    fun setPreferBluetoothMic(prefer: Boolean)
 
     /** Holds exclusive transient focus while the mic is open. */
     fun enterListening()

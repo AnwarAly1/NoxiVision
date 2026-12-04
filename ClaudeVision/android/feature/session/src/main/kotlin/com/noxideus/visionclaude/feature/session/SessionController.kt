@@ -13,6 +13,9 @@ import com.noxideus.visionclaude.core.model.FrameConfig
 import com.noxideus.visionclaude.core.model.FrameSource
 import com.noxideus.visionclaude.core.model.FrameSourceStatus
 import com.noxideus.visionclaude.core.model.FrameSourceType
+import com.noxideus.visionclaude.core.model.GlassesFrames
+import com.noxideus.visionclaude.core.model.GlassesManager
+import com.noxideus.visionclaude.core.model.GlassesRegistration
 import com.noxideus.visionclaude.core.model.ModesRepository
 import com.noxideus.visionclaude.core.model.ModesState
 import com.noxideus.visionclaude.core.model.NetworkMonitor
@@ -44,6 +47,7 @@ import com.noxideus.visionclaude.core.network.ServerEvent
 import com.noxideus.visionclaude.core.network.health.HealthChecker
 import com.noxideus.visionclaude.core.network.health.HealthResult
 import com.noxideus.visionclaude.core.network.health.ServerKind
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -99,6 +103,9 @@ sealed interface SessionBanner {
 
     /** No voice could read the reply aloud. */
     data object NoVoice : SessionBanner
+
+    /** Nearby devices (Bluetooth) refused, so the glasses can't be used (ARCHITECTURE.md §9). */
+    data class BluetoothDenied(val permanently: Boolean) : SessionBanner
 }
 
 enum class SendOutcome {
@@ -145,6 +152,8 @@ data class SessionState(
     /** Latest `thinking` text from the server, until the next reply (PARITY B5). */
     val thinking: String? = null,
     val cameraAccess: PermissionAccess = PermissionAccess.NOT_REQUESTED,
+    /** Where frames come from (PARITY H12); not saved, as on iOS. */
+    val source: FrameSourceType = FrameSourceType.PHONE,
     /** Status of the active frame source (PARITY C8). */
     val frameStatus: FrameSourceStatus = FrameSourceStatus.Disconnected,
     val micAccess: PermissionAccess = PermissionAccess.NOT_REQUESTED,
@@ -174,6 +183,7 @@ data class SessionState(
  * Phase 4: voice: tap or hold to talk, silence ends the utterance, replies read aloud, hands-free loop,
  * tap-to-interrupt, and interruptions by calls or other apps (ARCHITECTURE.md §4, §5).
  * Phase 5: vision modes (the active one prefixes every message) and codes read by the camera.
+ * Phase 6: the glasses as a second frame source, with their Bluetooth mic (PARITY G2–G6, H11, H12).
  *
  * Everything here runs on the main thread ([ApplicationScope] is `Dispatchers.Main.immediate`).
  */
@@ -186,7 +196,10 @@ class SessionController @Inject constructor(
     private val permissionRequester: PermissionRequester,
     private val networkMonitor: NetworkMonitor,
     private val healthChecker: HealthChecker,
-    private val frameSource: FrameSource,
+    /** The phone's camera. */
+    private val phoneCamera: FrameSource,
+    @param:GlassesFrames private val glassesCamera: FrameSource,
+    private val glasses: GlassesManager,
     private val codeReader: CodeReader,
     private val speechToText: SpeechToText,
     private val speechOutput: SpeechOutput,
@@ -211,8 +224,20 @@ class SessionController @Inject constructor(
     /** Its prompt goes in front of every message (PARITY B2, I4). */
     private val activeMode: VisionMode get() = _state.value.modes.active
 
-    /** The glasses arrive in Phase 6; until then frames and text go out as the phone. */
-    private val activeSource = FrameSourceType.PHONE
+    private val _frameSource = MutableStateFlow(FrameSourceType.PHONE)
+    override val frameSource: StateFlow<FrameSourceType> = _frameSource.asStateFlow()
+
+    private val _frameStatus = MutableStateFlow<FrameSourceStatus>(FrameSourceStatus.Disconnected)
+    override val frameStatus: StateFlow<FrameSourceStatus> = _frameStatus.asStateFlow()
+
+    /**
+     * The glasses start once their mic route had time to settle (Meta: the hands-free route
+     * before the camera stream); [GlassesGate.attempt] changes on a retry.
+     */
+    private val glassesGate = MutableStateFlow(GlassesGate())
+    private var sourceJob: Job? = null
+    private var routeJob: Job? = null
+    private var autoListenJob: Job? = null
 
     private var started = false
     private var connectJob: Job? = null
@@ -278,18 +303,44 @@ class SessionController @Inject constructor(
             networkMonitor.isOnline.filter { it }.collect { transport.retryNow() }
         }
         scope.launch {
-            frameSource.status.collect { status -> _state.update { it.copy(frameStatus = status) } }
+            combine(_frameSource, phoneCamera.status, glassesCamera.status) { source, phone, glasses ->
+                if (source == FrameSourceType.GLASSES) glasses else phone
+            }.collect { status ->
+                _frameStatus.value = status
+                _state.update { it.copy(frameStatus = status) }
+            }
         }
-        // The camera runs while the UI is visible and access is granted; new capture settings apply live.
+        // One source runs while the UI is visible: the phone camera once access is granted, the
+        // glasses once their mic route settled. The other is stopped first (PARITY H12). New
+        // capture settings apply live.
         scope.launch {
+            var startedAttempt = glassesGate.value.attempt
             combine(
                 uiVisible,
                 _state.map { it.cameraAccess == PermissionAccess.GRANTED }.distinctUntilChanged(),
+                _frameSource,
+                glassesGate,
                 settings.settings.map { it.camera }.distinctUntilChanged(),
-            ) { visible, granted, camera -> camera.takeIf { visible && granted } }
+            ) { visible, granted, source, gate, camera ->
+                val running = when {
+                    !visible -> null
+                    source == FrameSourceType.PHONE -> FrameSourceType.PHONE.takeIf { granted }
+                    else -> FrameSourceType.GLASSES.takeIf { gate.routeReady }
+                }
+                RunningSource(running, camera, gate.attempt)
+            }
                 .distinctUntilChanged()
-                .collectLatest { camera: FrameConfig? ->
-                    if (camera != null) frameSource.start(camera) else frameSource.stop()
+                .collectLatest { run ->
+                    if (run.type != FrameSourceType.PHONE) phoneCamera.stop()
+                    if (run.type != FrameSourceType.GLASSES || run.attempt != startedAttempt) glassesCamera.stop()
+                    when (run.type) {
+                        FrameSourceType.PHONE -> phoneCamera.start(run.config)
+                        FrameSourceType.GLASSES -> {
+                            startedAttempt = run.attempt
+                            glassesCamera.start(run.config)
+                        }
+                        null -> Unit
+                    }
                 }
         }
         scope.launch { speechToText.events.collect(::onSttEvent) }
@@ -303,6 +354,15 @@ class SessionController @Inject constructor(
         scope.launch { audioRouter.interruptions.collect(::onInterruption) }
         scope.launch { modes.state.collect { modes -> _state.update { it.copy(modes = modes) } } }
         scope.launch { codeReader.codes.collect(::onCodeRead) }
+        // Registered in Settings while the glasses were failing (e.g. not registered yet): start
+        // them again rather than wait for a source switch or a trip away from the app (PARITY H3).
+        scope.launch {
+            glasses.info.map { it.registration == GlassesRegistration.REGISTERED }.distinctUntilChanged().filter { it }.collect {
+                if (_frameSource.value == FrameSourceType.GLASSES && glassesCamera.status.value is FrameSourceStatus.Error) {
+                    glassesGate.update { gate -> gate.copy(attempt = gate.attempt + 1) }
+                }
+            }
+        }
     }
 
     /** Auto-connect once per process if the server is configured (PARITY A8). Never prompts. */
@@ -401,7 +461,7 @@ class SessionController @Inject constructor(
     /** Stops the reply being read aloud and listens again (tap-to-interrupt, PARITY F7). */
     fun interruptSpeaking() {
         stopSpeaking()
-        startListening(hold = false, delayMs = AUDIO_SETTLE_MS)
+        startListening(hold = false, delayMs = listenSettleMs())
     }
 
     /** Asks for the camera (rationale, then the system prompt). From the camera notice, or once after connecting. */
@@ -419,6 +479,32 @@ class SessionController @Inject constructor(
     }
 
     fun dismissBanner() = _state.update { it.copy(banner = null) }
+
+    /**
+     * The source toggle (bottom bar and Settings, PARITY H12). The glasses need Nearby devices
+     * first (rationale, then the system prompt). Switching to them routes the mic to the glasses
+     * at once, starts their video once the route settled, and listens 2 s later (PARITY G6).
+     */
+    override fun selectFrameSource(type: FrameSourceType) {
+        if (sourceJob?.isActive == true) return
+        sourceJob = scope.launch {
+            if (type == FrameSourceType.GLASSES) {
+                if (!ensureBluetooth()) return@launch
+                glasses.allowPermissionPrompt()
+            }
+            if (_frameSource.value != type) switchSource(type)
+        }
+    }
+
+    /** The glasses failed and the user asked to try again (PARITY H11). */
+    fun retryFrameSource() {
+        if (_frameSource.value != FrameSourceType.GLASSES || sourceJob?.isActive == true) return
+        sourceJob = scope.launch {
+            if (!ensureBluetooth()) return@launch
+            glasses.allowPermissionPrompt()
+            glassesGate.update { it.copy(attempt = it.attempt + 1) }
+        }
+    }
 
     /** A mode pill was tapped (PARITY I2). It applies at once; saving it follows. */
     fun selectMode(id: String) {
@@ -463,7 +549,9 @@ class SessionController @Inject constructor(
 
         val id = messageIds.next()
         // The latest frame goes with every message (PARITY C6), but only from a running camera, never a stale one.
-        val jpeg = if (current.frameStatus == FrameSourceStatus.Connected) frameSource.latestJpeg() else null
+        val source = _frameSource.value
+        val camera = if (source == FrameSourceType.GLASSES) glassesCamera else phoneCamera
+        val jpeg = if (current.frameStatus == FrameSourceStatus.Connected) camera.latestJpeg() else null
         val entry = TranscriptEntry(id, Role.USER, text, clock.nowMs(), withImage = jpeg != null)
         _state.update {
             it.copy(transcript = it.transcript + entry, awaitingReply = true, banner = null).normalized()
@@ -471,7 +559,7 @@ class SessionController @Inject constructor(
         startReplyTimeout()
 
         scope.launch {
-            val result = transport.send(OutgoingMessage(id, activeMode.wireText(text), activeSource, jpeg))
+            val result = transport.send(OutgoingMessage(id, activeMode.wireText(text), source, jpeg))
             if (result != SendResult.SENT) {
                 replyTimeoutJob?.cancel()
                 _state.update { s ->
@@ -579,6 +667,56 @@ class SessionController @Inject constructor(
     }
 
     private fun showBanner(banner: SessionBanner) = _state.update { it.copy(banner = banner) }
+
+    // -----------------------------------------------------------------------------------------
+    // Frame source: phone camera or glasses (Phase 6)
+    // -----------------------------------------------------------------------------------------
+
+    /** Nearby devices (Bluetooth) for the glasses: granted already, or asked now. */
+    private suspend fun ensureBluetooth(): Boolean {
+        if (permissions.isGranted(AppPermission.BLUETOOTH)) return true
+        val result = permissionRequester.request(AppPermission.BLUETOOTH)
+        if (result == PermissionResult.GRANTED) {
+            _state.update { it.copy(banner = it.banner.takeUnless { banner -> banner is SessionBanner.BluetoothDenied }) }
+            return true
+        }
+        showBanner(SessionBanner.BluetoothDenied(permanently = result == PermissionResult.DENIED_PERMANENTLY))
+        return false
+    }
+
+    private fun switchSource(type: FrameSourceType) {
+        Log.d(TAG, "frame source: $type")
+        // The mic changes with the source.
+        stopListening()
+        autoListenJob?.cancel()
+        routeJob?.cancel()
+        glassesGate.update { it.copy(routeReady = false) }
+        _frameSource.value = type
+        _state.update { it.copy(source = type) }
+        if (type == FrameSourceType.GLASSES) {
+            audioRouter.setPreferBluetoothMic(true)
+            routeJob = scope.launch {
+                delay(GLASSES_ROUTE_SETTLE_MS)
+                glassesGate.update { it.copy(routeReady = true) }
+            }
+            autoListenJob = scope.launch {
+                delay(GLASSES_AUTO_LISTEN_MS)
+                val current = _state.value
+                val idle = !current.listening && !current.awaitingReply && !current.speaking
+                if (current.connection == ConnectionState.Connected && idle && uiVisible.value &&
+                    permissions.isGranted(AppPermission.MICROPHONE)
+                ) {
+                    startListening(hold = false, userInitiated = false)
+                }
+            }
+        } else {
+            audioRouter.setPreferBluetoothMic(false)
+        }
+    }
+
+    /** Before listening again after a reply: the glasses' Bluetooth mic needs longer to come back. */
+    private fun listenSettleMs(): Long =
+        if (_frameSource.value == FrameSourceType.GLASSES) GLASSES_LISTEN_SETTLE_MS else AUDIO_SETTLE_MS
 
     // -----------------------------------------------------------------------------------------
     // Codes read by the camera (Phase 5)
@@ -827,7 +965,7 @@ class SessionController @Inject constructor(
         val current = _state.value
         if (current.connection == ConnectionState.Connected && !current.awaitingReply && uiVisible.value) {
             if (permissions.isGranted(AppPermission.MICROPHONE)) {
-                startListening(hold = false, delayMs = AUDIO_SETTLE_MS, userInitiated = false)
+                startListening(hold = false, delayMs = listenSettleMs(), userInitiated = false)
             }
         }
     }
@@ -926,5 +1064,22 @@ class SessionController @Inject constructor(
 
         /** iOS shows "Copied!" for 1.5 s, then closes the banner. */
         const val CODE_COPIED_MS = 1_500L
+
+        /** Meta waits 2 s for the hands-free route before the glasses' video starts. */
+        const val GLASSES_ROUTE_SETTLE_MS = 2_000L
+
+        /** iOS listens 2 s after switching to the glasses (PARITY G6). */
+        const val GLASSES_AUTO_LISTEN_MS = 2_000L
+
+        /** After a reply played over A2DP, the glasses' hands-free mic takes about a second to return. */
+        const val GLASSES_LISTEN_SETTLE_MS = 1_000L
+
+        private const val TAG = "VisionClaude"
     }
 }
+
+/** The glasses may start once [routeReady]; a new [attempt] restarts them. */
+private data class GlassesGate(val routeReady: Boolean = false, val attempt: Int = 0)
+
+/** Which source runs ([type] null: none), with what settings. */
+private data class RunningSource(val type: FrameSourceType?, val config: FrameConfig, val attempt: Int)

@@ -6,6 +6,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.noxideus.visionclaude.feature.session.SessionScreen
+import com.noxideus.visionclaude.feature.settings.GlassesSetupScreen
 import com.noxideus.visionclaude.feature.settings.ModeEditorScreen
 import com.noxideus.visionclaude.feature.settings.SettingsScreen
 import kotlinx.serialization.Serializable
@@ -15,6 +16,10 @@ data object SessionRoute
 
 @Serializable
 data object SettingsRoute
+
+/** The glasses setup instructions (PARITY H13). */
+@Serializable
+data object GlassesSetupRoute
 
 /** The custom mode form; [modeId] names the mode to edit, null makes a new one (ModeEditorViewModel.MODE_ID_ARG). */
 @Serializable
@@ -32,7 +37,11 @@ fun AppNavHost() {
                 // A second tap while the screen is leaving would pop the screen below it too.
                 onBack = dropUnlessResumed { navController.popBackStack() },
                 onOpenModeEditor = { modeId -> navController.navigate(ModeEditorRoute(modeId)) { launchSingleTop = true } },
+                onOpenGlassesSetup = { navController.navigate(GlassesSetupRoute) { launchSingleTop = true } },
             )
+        }
+        composable<GlassesSetupRoute> {
+            GlassesSetupScreen(onClose = dropUnlessResumed { navController.popBackStack() })
         }
         composable<ModeEditorRoute> {
             ModeEditorScreen(onClose = dropUnlessResumed { navController.popBackStack() })

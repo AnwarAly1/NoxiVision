@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.SttError
 import com.noxideus.visionclaude.core.ui.component.ConnectionStatus
 import com.noxideus.visionclaude.core.ui.component.ErrorBanner
@@ -100,6 +101,7 @@ import com.noxideus.visionclaude.core.ui.openAppSettings
 import com.noxideus.visionclaude.core.ui.theme.AnthropicOrange
 import com.noxideus.visionclaude.core.ui.theme.StatusColors
 import com.noxideus.visionclaude.media.camera.CameraPreview
+import com.noxideus.visionclaude.wearables.GlassesPreview
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -117,6 +119,9 @@ fun SessionScreen(
     ) {
         if (state.showCameraPreview) {
             CameraPreview(host = viewModel.previewHost, modifier = Modifier.fillMaxSize())
+        }
+        if (state.showGlassesPreview) {
+            GlassesPreview(host = viewModel.glassesPreviewHost, modifier = Modifier.fillMaxSize())
         }
         SessionContent(
             state = state,
@@ -139,6 +144,8 @@ fun SessionScreen(
                 onSendCode = viewModel::sendScannedCode,
                 onCodeCopied = viewModel::onCodeCopied,
                 onDismissCode = viewModel::dismissCodeToast,
+                onToggleSource = viewModel::toggleSource,
+                onRetrySource = viewModel::retryFrameSource,
             ),
         )
     }
@@ -162,6 +169,8 @@ internal class SessionActions(
     val onSendCode: () -> Unit,
     val onCodeCopied: () -> Unit,
     val onDismissCode: () -> Unit,
+    val onToggleSource: () -> Unit,
+    val onRetrySource: () -> Unit,
 )
 
 @Composable
@@ -318,6 +327,11 @@ internal fun SessionContent(state: SessionUiState, draft: String, actions: Sessi
             BottomBar(
                 mainButton = state.mainButton,
                 micAvailable = state.micAvailable,
+                source = state.source,
+                onToggleSource = {
+                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    actions.onToggleSource()
+                },
                 onReset = {
                     haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                     actions.onReset()
@@ -377,9 +391,13 @@ private fun TopBar(state: SessionUiState, onOpenSettings: () -> Unit) {
                     modifier = Modifier.size(14.dp),
                 )
                 // iOS: the frame source icon, colored by its status (PARITY C8).
+                val glasses = state.source == FrameSourceType.GLASSES
                 Icon(
-                    painter = painterResource(VcIcons.PhotoCamera),
-                    contentDescription = stringResource(R.string.session_camera_status, frameStatusLabel(state.frameStatus)),
+                    painter = painterResource(if (glasses) VcIcons.Eyeglasses else VcIcons.PhotoCamera),
+                    contentDescription = stringResource(
+                        if (glasses) R.string.session_glasses_status else R.string.session_camera_status,
+                        frameStatusLabel(state.frameStatus),
+                    ),
                     tint = state.frameStatus.statusColor(),
                     modifier = Modifier.size(14.dp),
                 )
@@ -504,11 +522,18 @@ private fun CameraNoticeContent(notice: CameraNotice, actions: SessionActions) {
                 Button(onClick = actions.onRequestCamera) { Text(stringResource(R.string.session_camera_allow)) }
             }
         }
-        is CameraNotice.Unavailable -> Text(
-            text = stringResource(R.string.session_camera_unavailable, stringResource(frameErrorText(notice.error))),
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-        )
+        is CameraNotice.Unavailable -> {
+            Text(
+                text = stringResource(R.string.session_camera_unavailable, stringResource(frameErrorText(notice.error))),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
+            when (notice.action) {
+                NoticeAction.RETRY -> Button(onClick = actions.onRetrySource) { Text(stringResource(R.string.session_banner_action_try_again)) }
+                NoticeAction.OPEN_SETTINGS -> Button(onClick = actions.onOpenSettings) { Text(stringResource(R.string.session_action_open_settings)) }
+                null -> Unit
+            }
+        }
     }
 }
 
@@ -604,11 +629,13 @@ private fun MessageInput(
     }
 }
 
-/** PARITY L4: Reset, the main round button, and the source toggle slot (Phase 6). */
+/** PARITY L4, H12: Reset, the main round button, and the phone / glasses toggle. */
 @Composable
 private fun BottomBar(
     mainButton: MainButton,
     micAvailable: Boolean,
+    source: FrameSourceType,
+    onToggleSource: () -> Unit,
     onReset: () -> Unit,
     onMainButton: (MainButton) -> Unit,
     onHoldStart: () -> Unit,
@@ -624,34 +651,57 @@ private fun BottomBar(
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onReset)
-                    .padding(vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    painter = painterResource(VcIcons.RestartAlt),
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.65f),
-                    modifier = Modifier.size(22.dp),
-                )
-                Text(
-                    text = stringResource(R.string.session_action_reset),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White.copy(alpha = 0.65f),
-                )
-            }
+            BarButton(
+                icon = VcIcons.RestartAlt,
+                label = stringResource(R.string.session_action_reset),
+                onClick = onReset,
+                modifier = Modifier.weight(1f),
+            )
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 MainRoundButton(mainButton, micAvailable, onMainButton, onHoldStart, onHoldEnd)
             }
-            // The phone / glasses source toggle goes here in Phase 6.
-            Spacer(Modifier.weight(1f))
+            // iOS: the current source's icon and name; a tap switches to the other one.
+            val glasses = source == FrameSourceType.GLASSES
+            BarButton(
+                icon = if (glasses) VcIcons.Eyeglasses else VcIcons.Smartphone,
+                label = stringResource(if (glasses) R.string.session_source_glasses else R.string.session_source_phone),
+                onClick = onToggleSource,
+                onClickLabel = stringResource(if (glasses) R.string.session_source_use_phone else R.string.session_source_use_glasses),
+                modifier = Modifier.weight(1f),
+            )
         }
+    }
+}
+
+/** A small icon-over-label button of the bottom bar (Reset, the source toggle). */
+@Composable
+private fun BarButton(
+    icon: Int,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onClickLabel: String? = null,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = onClickLabel, onClick = onClick)
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.65f),
+            modifier = Modifier.size(22.dp),
+        )
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color.White.copy(alpha = 0.65f),
+        )
     }
 }
 
@@ -817,6 +867,14 @@ private fun SessionBannerView(banner: SessionBanner, actions: SessionActions, mo
             else -> stringResource(R.string.session_banner_elevenlabs_failed, banner.httpCode) to null
         }
         SessionBanner.NoVoice -> stringResource(R.string.session_banner_no_voice) to null
+        is SessionBanner.BluetoothDenied ->
+            if (banner.permanently) {
+                stringResource(R.string.session_banner_bluetooth_denied_settings) to
+                    (stringResource(R.string.session_banner_action_app_settings) to { context.openAppSettings() })
+            } else {
+                stringResource(R.string.session_banner_bluetooth_denied) to
+                    (stringResource(R.string.session_banner_action_try_again) to actions.onToggleSource)
+            }
     }
     ErrorBanner(
         message = message,

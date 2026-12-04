@@ -32,6 +32,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -62,6 +65,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.noxideus.visionclaude.core.model.ElevenLabsVoices
 import com.noxideus.visionclaude.core.model.FrameConfig
+import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.OnDeviceStatus
 import com.noxideus.visionclaude.core.model.SpeechLanguageOption
 import com.noxideus.visionclaude.core.model.SpeechSettings
@@ -83,6 +87,7 @@ import kotlin.math.roundToLong
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenModeEditor: (modeId: String?) -> Unit,
+    onOpenGlassesSetup: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
     modesViewModel: ModesViewModel = hiltViewModel(),
 ) {
@@ -105,6 +110,13 @@ fun SettingsScreen(
             onFrameIntervalChange = viewModel::onFrameIntervalChange,
             onJpegQualityChange = viewModel::onJpegQualityChange,
             onChangeFinished = viewModel::saveCamera,
+            onSourceSelected = viewModel::onSourceSelected,
+        ),
+        glasses = GlassesActions(
+            onConnect = viewModel::connectGlasses,
+            onDisconnect = viewModel::disconnectGlasses,
+            onOpenSetup = onOpenGlassesSetup,
+            onSimulatedChange = viewModel::onSimulatedGlassesChange,
         ),
         voice = VoiceActions(
             onOpenLanguages = viewModel::refreshLanguages,
@@ -125,6 +137,7 @@ internal class CameraActions(
     val onFrameIntervalChange: (Long) -> Unit,
     val onJpegQualityChange: (Int) -> Unit,
     val onChangeFinished: () -> Unit,
+    val onSourceSelected: (FrameSourceType) -> Unit,
 )
 
 internal class VoiceActions(
@@ -157,6 +170,7 @@ internal fun SettingsContent(
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     camera: CameraActions,
+    glasses: GlassesActions,
     voice: VoiceActions,
 ) {
     Scaffold(
@@ -198,6 +212,7 @@ internal fun SettingsContent(
             TestResultView(state.test)
             modesSection()
             CameraSection(state, camera)
+            GlassesSection(state, glasses)
             VoiceSection(state, voice)
             ElevenLabsSection(state, voice)
         }
@@ -205,7 +220,7 @@ internal fun SettingsContent(
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
 }
 
@@ -309,21 +324,49 @@ private fun ServerSection(
     }
 }
 
-/** PARITY J4: status, frame interval 0.5–5.0 s (step 0.5), JPEG quality 10–100 % (step 5). */
+/**
+ * PARITY H12, J4: source picker, the active source's status, frame interval 0.5–5.0 s (step 0.5),
+ * JPEG quality 10–100 % (step 5). Both sources use the same interval and quality.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CameraSection(state: SettingsUiState, actions: CameraActions) {
     val camera = state.camera
+    val sources = FrameSourceType.entries
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.settings_section_camera))
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            sources.forEachIndexed { index, source ->
+                SegmentedButton(
+                    selected = state.source == source,
+                    onClick = { actions.onSourceSelected(source) },
+                    shape = SegmentedButtonDefaults.itemShape(index, sources.size),
+                    icon = {
+                        Icon(
+                            painterResource(if (source == FrameSourceType.GLASSES) VcIcons.Eyeglasses else VcIcons.Smartphone),
+                            contentDescription = null,
+                            modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
+                        )
+                    },
+                ) {
+                    Text(stringResource(if (source == FrameSourceType.GLASSES) R.string.settings_source_glasses else R.string.settings_source_phone))
+                }
+            }
+        }
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(VcIcons.PhotoCamera), contentDescription = null, modifier = Modifier.size(20.dp))
+                    val glassesActive = state.source == FrameSourceType.GLASSES
+                    Icon(
+                        painterResource(if (glassesActive) VcIcons.Eyeglasses else VcIcons.PhotoCamera),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
                     Text(
-                        stringResource(R.string.settings_camera_phone),
+                        stringResource(if (glassesActive) R.string.settings_camera_glasses else R.string.settings_camera_phone),
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier
                             .padding(start = 12.dp)
@@ -636,7 +679,7 @@ private fun <T> ChoiceDialog(
 }
 
 @Composable
-private fun HelpText(text: String) {
+internal fun HelpText(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 

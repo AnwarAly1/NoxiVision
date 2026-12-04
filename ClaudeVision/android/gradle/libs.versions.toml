@@ -21,6 +21,8 @@ datastore = "1.3.0"
 camerax = "1.7.0"
 # ML Kit barcode scanning, bundled model (works offline, PARITY D1).
 mlkit-barcode = "17.3.0"
+# Meta Wearables Device Access Toolkit, Maven Central (ARCHITECTURE.md §7.1).
+mwdat = "1.1.0"
 media3 = "1.11.1"
 kotlinxSerialization = "1.13.0"
 coroutines = "1.11.0"
@@ -51,6 +53,9 @@ androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", 
 androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
 mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning", version.ref = "mlkit-barcode" }
+mwdat-core = { group = "com.meta.wearable", name = "mwdat-core", version.ref = "mwdat" }
+mwdat-camera = { group = "com.meta.wearable", name = "mwdat-camera", version.ref = "mwdat" }
+mwdat-mockdevice = { group = "com.meta.wearable", name = "mwdat-mockdevice", version.ref = "mwdat" }
 androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
 androidx-media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
 

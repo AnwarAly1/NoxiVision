@@ -2,6 +2,7 @@ package com.noxideus.visionclaude.feature.session
 
 import com.google.common.truth.Truth.assertThat
 import com.noxideus.visionclaude.core.model.AppSettings
+import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.BuiltInModes
 import com.noxideus.visionclaude.core.model.CodeType
 import com.noxideus.visionclaude.core.model.ConnectionState
@@ -28,7 +29,7 @@ class SessionModesTest {
     private fun TestScope.controller(modes: FakeModesRepository = FakeModesRepository(), connected: Boolean = true): SessionController {
         val controller = SessionController(
             transport, FakeSettingsRepository(CONFIGURED), modes, FakePermissionChecker(), PermissionCoordinator(),
-            FakeNetworkMonitor(), FakeHealthChecker(), FakeFrameSource(), codes, FakeSpeechToText(), FakeSpeechOutput(),
+            FakeNetworkMonitor(), FakeHealthChecker(), FakeFrameSource(), FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), codes, FakeSpeechToText(), FakeSpeechOutput(),
             FakeAudioRouter(), FakeClock(now = 1_000), backgroundScope,
         )
         if (connected) transport.connection.value = ConnectionState.Connected

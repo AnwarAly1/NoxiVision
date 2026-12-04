@@ -9,7 +9,7 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
-/** Phase 6 turns the single [FrameSource] into one per source type (phone, glasses). */
+/** The phone camera is the unqualified [FrameSource]; the glasses' is `@GlassesFrames` (:wearables). */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class CameraModule {

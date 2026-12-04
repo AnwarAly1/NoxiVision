@@ -7,8 +7,11 @@ import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.ElevenLabsSettings
 import com.noxideus.visionclaude.core.model.ElevenLabsVoices
 import com.noxideus.visionclaude.core.model.FrameConfig
-import com.noxideus.visionclaude.core.model.FrameSource
 import com.noxideus.visionclaude.core.model.FrameSourceStatus
+import com.noxideus.visionclaude.core.model.FrameSourceType
+import com.noxideus.visionclaude.core.model.GlassesInfo
+import com.noxideus.visionclaude.core.model.GlassesManager
+import com.noxideus.visionclaude.core.model.GlassesRegistration
 import com.noxideus.visionclaude.core.model.PermissionChecker
 import com.noxideus.visionclaude.core.model.PermissionRequester
 import com.noxideus.visionclaude.core.model.PermissionResult
@@ -17,6 +20,7 @@ import com.noxideus.visionclaude.core.model.SessionConnection
 import com.noxideus.visionclaude.core.model.OnDeviceStatus
 import com.noxideus.visionclaude.core.model.RecognitionLanguages
 import com.noxideus.visionclaude.core.model.SettingsRepository
+import com.noxideus.visionclaude.core.model.SimulatedGlasses
 import com.noxideus.visionclaude.core.model.SpeechLanguageOption
 import com.noxideus.visionclaude.core.model.SpeechLanguages
 import com.noxideus.visionclaude.core.model.SpeechSettings
@@ -42,6 +46,9 @@ sealed interface TestState {
     data class PermissionDenied(val permanently: Boolean) : TestState
 }
 
+/** Nearby devices was refused when the glasses needed it. */
+data class BluetoothDenied(val permanently: Boolean)
+
 data class SettingsUiState(
     val loaded: Boolean = false,
     val host: String = "",
@@ -58,7 +65,16 @@ data class SettingsUiState(
     val connection: ConnectionState = ConnectionState.Idle,
     /** Capture settings as shown by the sliders; saved when a drag ends (PARITY J4). */
     val camera: FrameConfig = FrameConfig(),
+    /** Status of the active source. */
     val cameraStatus: FrameSourceStatus = FrameSourceStatus.Disconnected,
+    /** Phone camera or glasses (PARITY H12); not saved. */
+    val source: FrameSourceType = FrameSourceType.PHONE,
+    /** Registration and the paired glasses (PARITY J7, H8). */
+    val glasses: GlassesInfo = GlassesInfo(),
+    val bluetoothDenied: BluetoothDenied? = null,
+    /** Debug builds: MockDeviceKit glasses can stand in for real ones (ARCHITECTURE.md §7.4). */
+    val simulatedGlassesAvailable: Boolean = false,
+    val simulatedGlassesEnabled: Boolean = false,
     /** Speech language and pause; the pause slider is saved when a drag ends (PARITY J5, E9). */
     val speech: SpeechSettings = SpeechSettings(),
     /** The speech-language picker: en-US, fr-FR, then the Arabic locales the recognizers report. */
@@ -77,8 +93,9 @@ data class SettingsUiState(
 )
 
 /**
- * Server settings, Test Connection and connect / disconnect (PARITY J1–J3, A7); camera settings (J4);
- * voice: speech language, pause, ElevenLabs key and voice (J5, J6, E9).
+ * Server settings, Test Connection and connect / disconnect (PARITY J1–J3, A7); camera source and
+ * settings (H12, J4); glasses (J7); voice: speech language, pause, ElevenLabs key and voice (J5,
+ * J6, E9).
  */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -87,11 +104,12 @@ class SettingsViewModel @Inject constructor(
     private val tester: ServerTester,
     private val permissions: PermissionChecker,
     private val permissionRequester: PermissionRequester,
-    private val frameSource: FrameSource,
     private val speechToText: SpeechToText,
+    private val glasses: GlassesManager,
+    private val simulatedGlasses: SimulatedGlasses,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(SettingsUiState())
+    private val _state = MutableStateFlow(SettingsUiState(simulatedGlassesAvailable = simulatedGlasses.available))
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
     private var saved = ServerSettings()
@@ -128,8 +146,69 @@ class SettingsViewModel @Inject constructor(
             session.connection.collect { connection -> _state.update { it.copy(connection = connection) } }
         }
         viewModelScope.launch {
-            frameSource.status.collect { status -> _state.update { it.copy(cameraStatus = status) } }
+            session.frameStatus.collect { status -> _state.update { it.copy(cameraStatus = status) } }
         }
+        viewModelScope.launch {
+            session.frameSource.collect { source -> _state.update { it.copy(source = source) } }
+        }
+        viewModelScope.launch {
+            glasses.info.collect { info -> _state.update { it.copy(glasses = info) } }
+        }
+        viewModelScope.launch {
+            simulatedGlasses.enabled.collect { enabled -> _state.update { it.copy(simulatedGlassesEnabled = enabled) } }
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Camera source and glasses (PARITY H12, J7)
+    // -----------------------------------------------------------------------------------------
+
+    /** The segmented picker. The glasses need Nearby devices first. */
+    fun onSourceSelected(type: FrameSourceType) {
+        if (type == FrameSourceType.PHONE) {
+            session.selectFrameSource(type)
+            return
+        }
+        viewModelScope.launch {
+            if (ensureBluetooth()) session.selectFrameSource(type)
+        }
+    }
+
+    /**
+     * Opens Meta AI to register VisionClaude (PARITY H3). Offered whenever the app is not
+     * registered, as on iOS: in UNAVAILABLE Meta AI may still be missing (it then reports that) or
+     * have no glasses paired, and MockDeviceKit starts there too.
+     */
+    fun connectGlasses() {
+        if (!_state.value.glasses.registration.canRegister()) return
+        viewModelScope.launch {
+            if (ensureBluetooth()) glasses.startRegistration()
+        }
+    }
+
+    /** Opens Meta AI to remove VisionClaude's registration (Meta AI keeps one app at a time). */
+    fun disconnectGlasses() {
+        if (_state.value.glasses.registration == GlassesRegistration.REGISTERED) glasses.startUnregistration()
+    }
+
+    fun onSimulatedGlassesChange(enabled: Boolean) = simulatedGlasses.setEnabled(enabled)
+
+    private fun GlassesRegistration.canRegister() =
+        this == GlassesRegistration.NOT_REGISTERED || this == GlassesRegistration.UNAVAILABLE
+
+    private suspend fun ensureBluetooth(): Boolean {
+        val result = if (permissions.isGranted(AppPermission.BLUETOOTH)) {
+            PermissionResult.GRANTED
+        } else {
+            permissionRequester.request(AppPermission.BLUETOOTH)
+        }
+        val denied = when (result) {
+            PermissionResult.GRANTED -> null
+            PermissionResult.DENIED -> BluetoothDenied(permanently = false)
+            PermissionResult.DENIED_PERMANENTLY -> BluetoothDenied(permanently = true)
+        }
+        _state.update { it.copy(bluetoothDenied = denied) }
+        return denied == null
     }
 
     /** While dragging: snapped to the 0.5 s steps, not saved yet. */

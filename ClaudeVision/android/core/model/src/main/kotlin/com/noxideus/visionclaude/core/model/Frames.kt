@@ -17,6 +17,40 @@ enum class FrameError {
     DO_NOT_DISTURB,
 
     OTHER,
+
+    // Glasses (PARITY H10, iOS `RayBanManager` wording).
+
+    /** The app is not registered with Meta AI yet. */
+    GLASSES_NOT_REGISTERED,
+
+    /** No glasses in reach: off, folded, or not paired. */
+    GLASSES_NOT_FOUND,
+
+    /** The glasses went away during the session. */
+    GLASSES_DISCONNECTED,
+
+    /** Camera access for this app was refused in Meta AI. */
+    GLASSES_PERMISSION_DENIED,
+
+    GLASSES_HINGES_CLOSED,
+    GLASSES_HOT,
+    GLASSES_BATTERY_LOW,
+    GLASSES_TIMEOUT,
+
+    /** The video stream broke and could not be decoded or restarted. */
+    GLASSES_STREAM_FAILED,
+
+    /** The glasses or their DAT app need an update in Meta AI. */
+    GLASSES_UPDATE_REQUIRED,
+
+    /** Meta AI is not installed on this phone. */
+    GLASSES_META_AI_MISSING,
+
+    /** The Nearby devices (Bluetooth) permission is missing. */
+    GLASSES_BLUETOOTH_DENIED,
+
+    /** Any other SDK failure. */
+    GLASSES_SDK_ERROR,
 }
 
 /** iOS `FrameSourceStatus` (PARITY C8). */
@@ -59,8 +93,8 @@ data class FrameConfig(
 }
 
 /**
- * Where frames come from: the phone camera now, the glasses in Phase 6 (iOS
- * `FrameSource`, ARCHITECTURE.md §6.1).
+ * Where frames come from: the phone camera or the glasses (iOS `FrameSource`,
+ * ARCHITECTURE.md §6.1).
  */
 interface FrameSource {
     val type: FrameSourceType

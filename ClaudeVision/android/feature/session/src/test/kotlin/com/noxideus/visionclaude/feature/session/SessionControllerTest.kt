@@ -2,6 +2,7 @@ package com.noxideus.visionclaude.feature.session
 
 import com.google.common.truth.Truth.assertThat
 import com.noxideus.visionclaude.core.model.AppPermission
+import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.AppSettings
 import com.noxideus.visionclaude.core.model.ConnectionFailure
 import com.noxideus.visionclaude.core.model.ConnectionState
@@ -31,7 +32,7 @@ class SessionControllerTest {
     private fun TestScope.controller(settings: AppSettings = CONFIGURED, scope: CoroutineScope = backgroundScope) =
         SessionController(
             transport, FakeSettingsRepository(settings), FakeModesRepository(), permissions, requester, network, health,
-            FakeFrameSource(), FakeCodeReader(), FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(), clock, scope,
+            FakeFrameSource(), FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), FakeCodeReader(), FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(), clock, scope,
         )
 
     private fun runControllerTest(block: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher(), testBody = block)

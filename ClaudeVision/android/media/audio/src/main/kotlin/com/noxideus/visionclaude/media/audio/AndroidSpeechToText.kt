@@ -47,6 +47,7 @@ import kotlin.coroutines.resume
 @Singleton
 class AndroidSpeechToText @Inject constructor(
     @param:ApplicationContext private val context: Context,
+    micRoute: MicRoute,
 ) : SpeechToText {
 
     private val _events = MutableSharedFlow<SttEvent>(extraBufferCapacity = 64)
@@ -73,7 +74,7 @@ class AndroidSpeechToText @Inject constructor(
     private var downloader: SpeechRecognizer? = null
 
     /** The app's own mic for the recognizer: `EXTRA_AUDIO_SOURCE` is API 33+. */
-    private val feed: MicFeed? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) MicFeed(context) else null
+    private val feed: MicFeed? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) MicFeed(context, micRoute) else null
 
     /** The session reads the app's mic. */
     private var feedInUse = false

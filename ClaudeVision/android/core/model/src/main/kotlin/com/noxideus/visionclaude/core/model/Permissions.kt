@@ -17,6 +17,9 @@ enum class AppPermission {
 
     /** `RECORD_AUDIO`, asked at the first mic tap (PARITY E8). */
     MICROPHONE,
+
+    /** `BLUETOOTH_CONNECT` (Android 12+), asked when switching to the glasses or registering them. */
+    BLUETOOTH,
 }
 
 enum class PermissionResult { GRANTED, DENIED, DENIED_PERMANENTLY }

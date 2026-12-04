@@ -13,6 +13,9 @@ import com.noxideus.visionclaude.core.model.FrameConfig
 import com.noxideus.visionclaude.core.model.FrameSource
 import com.noxideus.visionclaude.core.model.FrameSourceStatus
 import com.noxideus.visionclaude.core.model.FrameSourceType
+import com.noxideus.visionclaude.core.model.GlassesInfo
+import com.noxideus.visionclaude.core.model.GlassesManager
+import com.noxideus.visionclaude.core.model.GlassesRegistration
 import com.noxideus.visionclaude.core.model.ModeDraft
 import com.noxideus.visionclaude.core.model.ModesRepository
 import com.noxideus.visionclaude.core.model.ModesState
@@ -38,6 +41,8 @@ import com.noxideus.visionclaude.core.network.health.HealthChecker
 import com.noxideus.visionclaude.core.network.health.HealthResult
 import com.noxideus.visionclaude.core.network.health.ServerKind
 import com.noxideus.visionclaude.media.camera.CameraPreviewHost
+import com.noxideus.visionclaude.wearables.GlassesPreviewFrame
+import com.noxideus.visionclaude.wearables.GlassesPreviewHost
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -99,16 +104,21 @@ class FakeSettingsRepository(initial: AppSettings = AppSettings()) : SettingsRep
     }
 }
 
-/** [granted] is the local network permission; [cameraGranted] the camera; [micGranted] the microphone. */
+/**
+ * [granted] is the local network permission; [cameraGranted] the camera; [micGranted] the
+ * microphone; [bluetoothGranted] Nearby devices.
+ */
 class FakePermissionChecker(
     var granted: Boolean = true,
     var cameraGranted: Boolean = true,
     var micGranted: Boolean = true,
+    var bluetoothGranted: Boolean = true,
 ) : PermissionChecker {
     override fun isGranted(permission: AppPermission) = when (permission) {
         AppPermission.LOCAL_NETWORK -> granted
         AppPermission.CAMERA -> cameraGranted
         AppPermission.MICROPHONE -> micGranted
+        AppPermission.BLUETOOTH -> bluetoothGranted
     }
 }
 
@@ -188,10 +198,13 @@ class FakeAudioRouter : AudioRouter {
     override fun release() {
         calls += "release"
     }
+
+    override fun setPreferBluetoothMic(prefer: Boolean) {
+        calls += if (prefer) "glasses-mic" else "phone-mic"
+    }
 }
 
-class FakeFrameSource : FrameSource {
-    override val type = FrameSourceType.PHONE
+class FakeFrameSource(override val type: FrameSourceType = FrameSourceType.PHONE) : FrameSource {
     override val status = MutableStateFlow<FrameSourceStatus>(FrameSourceStatus.Disconnected)
     val starts = mutableListOf<FrameConfig>()
     var running = false
@@ -212,6 +225,36 @@ class FakeFrameSource : FrameSource {
 class FakePreviewHost : CameraPreviewHost {
     override fun attachPreview(surfaceProvider: Preview.SurfaceProvider) = Unit
     override fun detachPreview(surfaceProvider: Preview.SurfaceProvider) = Unit
+}
+
+class FakeGlassesPreviewHost : GlassesPreviewHost {
+    override val previewFrames = MutableStateFlow<GlassesPreviewFrame?>(null)
+    var shown = false
+
+    override fun setPreviewShown(shown: Boolean) {
+        this.shown = shown
+    }
+}
+
+class FakeGlassesManager : GlassesManager {
+    override val info = MutableStateFlow(GlassesInfo(registration = GlassesRegistration.REGISTERED))
+    var registrations = 0
+    var unregistrations = 0
+    var promptsAllowed = 0
+
+    override fun startRegistration(): Boolean {
+        registrations++
+        return true
+    }
+
+    override fun startUnregistration(): Boolean {
+        unregistrations++
+        return true
+    }
+
+    override fun allowPermissionPrompt() {
+        promptsAllowed++
+    }
 }
 
 class FakeNetworkMonitor : NetworkMonitor {

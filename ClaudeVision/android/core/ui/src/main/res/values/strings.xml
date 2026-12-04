@@ -35,6 +35,20 @@
     <string name="vc_frame_error_disabled">the camera is disabled on this device</string>
     <string name="vc_frame_error_dnd">Do Not Disturb is blocking the camera</string>
     <string name="vc_frame_error_other">the camera could not start</string>
+    <!-- Glasses (iOS RayBanManager wording, PARITY H10). Shown after "Error: " or "Claude can't see: ". -->
+    <string name="vc_frame_error_glasses_not_registered">the glasses are not registered with Meta AI. Open Settings and tap Connect glasses via Meta AI</string>
+    <string name="vc_frame_error_glasses_not_found">glasses not found. Power them on and open the hinges</string>
+    <string name="vc_frame_error_glasses_disconnected">glasses disconnected. Check Bluetooth</string>
+    <string name="vc_frame_error_glasses_permission">glasses camera access denied. Allow it in the Meta AI app</string>
+    <string name="vc_frame_error_glasses_hinges">open the glasses hinges to stream</string>
+    <string name="vc_frame_error_glasses_hot">glasses overheating. Streaming paused</string>
+    <string name="vc_frame_error_glasses_battery">the glasses battery is too low to stream</string>
+    <string name="vc_frame_error_glasses_timeout">connection to the glasses timed out</string>
+    <string name="vc_frame_error_glasses_stream">the glasses video failed</string>
+    <string name="vc_frame_error_glasses_update">the glasses need an update in the Meta AI app</string>
+    <string name="vc_frame_error_glasses_meta_ai">the Meta AI app is not installed</string>
+    <string name="vc_frame_error_glasses_bluetooth">Nearby devices access is off for VisionClaude</string>
+    <string name="vc_frame_error_glasses_sdk">the glasses SDK failed</string>
 
     <string name="vc_action_dismiss">Dismiss</string>
     <string name="vc_action_continue">Continue</string>

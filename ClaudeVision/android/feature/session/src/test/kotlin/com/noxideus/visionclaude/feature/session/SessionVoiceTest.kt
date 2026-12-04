@@ -2,6 +2,7 @@ package com.noxideus.visionclaude.feature.session
 
 import com.google.common.truth.Truth.assertThat
 import com.noxideus.visionclaude.core.model.AppPermission
+import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.AudioInterruption
 import com.noxideus.visionclaude.core.model.BuiltInModes
 import com.noxideus.visionclaude.core.model.ConnectionFailure
@@ -39,7 +40,7 @@ class SessionVoiceTest {
     private fun TestScope.controller(connected: Boolean = true, uiVisible: Boolean = true): SessionController {
         val controller = SessionController(
             transport, settings, FakeModesRepository(), permissions, requester, FakeNetworkMonitor(), FakeHealthChecker(),
-            FakeFrameSource(), FakeCodeReader(), stt, output, router, FakeClock(now = 1_000), backgroundScope,
+            FakeFrameSource(), FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), FakeCodeReader(), stt, output, router, FakeClock(now = 1_000), backgroundScope,
         )
         if (connected) transport.connection.value = ConnectionState.Connected
         if (uiVisible) controller.onUiStarted()
