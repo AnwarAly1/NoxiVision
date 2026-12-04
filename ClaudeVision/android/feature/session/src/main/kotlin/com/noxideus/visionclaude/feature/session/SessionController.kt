@@ -176,8 +176,8 @@ class SessionController @Inject constructor(
 
     /**
      * Sends a typed message with the active mode's prefix (PARITY B1–B3). The user
-     * bubble appears at once and input stays locked until a new reply, a cancel,
-     * the timeout, or a lost connection.
+     * bubble appears at once and input stays locked until a reply or an edit, a
+     * cancel, the timeout, or a lost connection.
      */
     fun sendText(raw: String): SendOutcome {
         val text = raw.trim()
@@ -233,19 +233,14 @@ class SessionController @Inject constructor(
     private fun onServerEvent(event: ServerEvent) {
         when (event) {
             is ServerEvent.Reply -> {
+                // Any reply ends the wait, an edit included, as on iOS: when the user asks
+                // for a correction, the edit is Claude's whole answer (PARITY B4, B6).
+                replyTimeoutJob?.cancel()
                 val now = clock.nowMs()
-                var isEdit = false
                 _state.update { s ->
                     val upsert = s.transcript.upsertReply(event.id, event.text, now)
-                    isEdit = upsert.isEdit
-                    // An edit changes an earlier answer; only a new reply ends the wait (PARITY B4, B6).
-                    s.copy(
-                        transcript = upsert.entries,
-                        awaitingReply = s.awaitingReply && upsert.isEdit,
-                        thinking = if (upsert.isEdit) s.thinking else null,
-                    ).normalized()
+                    s.copy(transcript = upsert.entries, awaitingReply = false, thinking = null).normalized()
                 }
-                if (!isEdit) replyTimeoutJob?.cancel()
             }
             is ServerEvent.Thinking -> _state.update { it.copy(thinking = event.text) }
         }

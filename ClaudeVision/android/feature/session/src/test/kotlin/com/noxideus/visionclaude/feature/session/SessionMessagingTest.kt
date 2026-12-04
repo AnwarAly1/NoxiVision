@@ -97,18 +97,22 @@ class SessionMessagingTest {
     }
 
     @Test
-    fun `an edit updates the same bubble in place and does not end a wait`() = runMessagingTest {
+    fun `an edit updates the same bubble in place, and it answers a wait`() = runMessagingTest {
+        // Found on the S26: asked to correct itself, Claude only calls edit_message.
         val controller = connectedController()
         controller.sendText("What is this?")
         transport.events.emit(reply("vc1-1", "A red mug."))
-        controller.sendText("And the brand?")
+        controller.sendText("Please correct that.")
 
         transport.events.emit(reply("vc1-1", "A red ceramic mug."))
 
         val state = controller.state.value
         assertThat(state.transcript.map { it.text })
-            .containsExactly("What is this?", "A red ceramic mug.", "And the brand?").inOrder()
-        assertThat(state.awaitingReply).isTrue()
+            .containsExactly("What is this?", "A red ceramic mug.", "Please correct that.").inOrder()
+        assertThat(state.awaitingReply).isFalse()
+        assertThat(state.turn).isEqualTo(TurnState.READY)
+        advanceTimeBy(SessionController.REPLY_TIMEOUT_MS + 1)
+        assertThat(controller.state.value.banner).isNull()
     }
 
     @Test
