@@ -27,7 +27,8 @@ class SessionCameraTest {
     private val frames = FakeFrameSource()
 
     private fun TestScope.controller() = SessionController(
-        transport, settings, permissions, requester, FakeNetworkMonitor(), FakeHealthChecker(), frames, FakeClock(now = 1_000), backgroundScope,
+        transport, settings, permissions, requester, FakeNetworkMonitor(), FakeHealthChecker(), frames,
+        FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(), FakeClock(now = 1_000), backgroundScope,
     )
 
     private fun runCameraTest(block: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher(), testBody = block)
@@ -35,7 +36,7 @@ class SessionCameraTest {
     @Test
     fun `the camera runs only while the UI is visible and access is granted`() = runCameraTest {
         val controller = controller()
-        assertThat(controller.state.value.cameraAccess).isEqualTo(CameraAccess.GRANTED)
+        assertThat(controller.state.value.cameraAccess).isEqualTo(PermissionAccess.GRANTED)
         assertThat(frames.running).isFalse()
 
         controller.onUiStarted()
@@ -86,7 +87,7 @@ class SessionCameraTest {
     fun `the camera is asked for once, after the first connection while visible`() = runCameraTest {
         permissions.cameraGranted = false
         val controller = controller()
-        assertThat(controller.state.value.cameraAccess).isEqualTo(CameraAccess.NOT_REQUESTED)
+        assertThat(controller.state.value.cameraAccess).isEqualTo(PermissionAccess.NOT_REQUESTED)
 
         controller.onUiStarted()
         assertThat(requester.pending.value).isNull()
@@ -96,7 +97,7 @@ class SessionCameraTest {
 
         permissions.cameraGranted = true
         requester.onResult(AppPermission.CAMERA, PermissionResult.GRANTED)
-        assertThat(controller.state.value.cameraAccess).isEqualTo(CameraAccess.GRANTED)
+        assertThat(controller.state.value.cameraAccess).isEqualTo(PermissionAccess.GRANTED)
         assertThat(frames.running).isTrue()
     }
 
@@ -120,7 +121,7 @@ class SessionCameraTest {
         controller.onUiStarted()
         transport.connection.value = ConnectionState.Connected
         requester.onResult(AppPermission.CAMERA, PermissionResult.DENIED)
-        assertThat(controller.state.value.cameraAccess).isEqualTo(CameraAccess.DENIED)
+        assertThat(controller.state.value.cameraAccess).isEqualTo(PermissionAccess.DENIED)
         assertThat(frames.running).isFalse()
 
         transport.connection.value = ConnectionState.Reconnecting(1, 1_000, ConnectionFailure.Dropped)
@@ -132,7 +133,7 @@ class SessionCameraTest {
         controller.requestCameraAccess()
         assertThat(requester.pending.value).isEqualTo(AppPermission.CAMERA)
         requester.onResult(AppPermission.CAMERA, PermissionResult.DENIED_PERMANENTLY)
-        assertThat(controller.state.value.cameraAccess).isEqualTo(CameraAccess.DENIED_PERMANENTLY)
+        assertThat(controller.state.value.cameraAccess).isEqualTo(PermissionAccess.DENIED_PERMANENTLY)
     }
 
     @Test
@@ -146,7 +147,7 @@ class SessionCameraTest {
 
         permissions.cameraGranted = true
         controller.onUiStarted()
-        assertThat(controller.state.value.cameraAccess).isEqualTo(CameraAccess.GRANTED)
+        assertThat(controller.state.value.cameraAccess).isEqualTo(PermissionAccess.GRANTED)
         assertThat(frames.running).isTrue()
     }
 

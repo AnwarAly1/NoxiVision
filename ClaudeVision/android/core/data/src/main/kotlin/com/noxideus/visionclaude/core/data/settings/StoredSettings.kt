@@ -18,6 +18,8 @@ data class StoredSettings(
     val version: Int = CURRENT_VERSION,
     val server: StoredServer = StoredServer(),
     val camera: StoredCamera = StoredCamera(),
+    val speech: StoredSpeech = StoredSpeech(),
+    val elevenLabs: StoredElevenLabs = StoredElevenLabs(),
 ) {
     companion object {
         const val CURRENT_VERSION = 1
@@ -37,6 +39,20 @@ data class StoredServer(
 data class StoredCamera(
     val frameIntervalMs: Long = 1_000,
     val jpegQuality: Int = 85,
+)
+
+/** Phase 4. Missing in older files, which then load the defaults. */
+@Serializable
+data class StoredSpeech(
+    val languageTag: String = "en-US",
+    val pauseThresholdMs: Long = 1_500,
+)
+
+/** Phase 4. The app's own ElevenLabs key, encrypted like the channel token. */
+@Serializable
+data class StoredElevenLabs(
+    val keyCipher: String? = null,
+    val voiceId: String = "21m00Tcm4TlvDq8ikWAM",
 )
 
 object StoredSettingsSerializer : Serializer<StoredSettings> {

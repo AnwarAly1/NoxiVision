@@ -2,6 +2,8 @@ package com.noxideus.visionclaude.feature.session
 
 import com.noxideus.visionclaude.core.model.AppPermission
 import com.noxideus.visionclaude.core.model.ApplicationScope
+import com.noxideus.visionclaude.core.model.AudioInterruption
+import com.noxideus.visionclaude.core.model.AudioRouter
 import com.noxideus.visionclaude.core.model.BuiltInModes
 import com.noxideus.visionclaude.core.model.Clock
 import com.noxideus.visionclaude.core.model.ConnectionState
@@ -16,6 +18,13 @@ import com.noxideus.visionclaude.core.model.PermissionResult
 import com.noxideus.visionclaude.core.model.Role
 import com.noxideus.visionclaude.core.model.SessionConnection
 import com.noxideus.visionclaude.core.model.SettingsRepository
+import com.noxideus.visionclaude.core.model.SpeechItem
+import com.noxideus.visionclaude.core.model.SpeechNotice
+import com.noxideus.visionclaude.core.model.SpeechOutput
+import com.noxideus.visionclaude.core.model.SpeechSettings
+import com.noxideus.visionclaude.core.model.SpeechToText
+import com.noxideus.visionclaude.core.model.SttError
+import com.noxideus.visionclaude.core.model.SttEvent
 import com.noxideus.visionclaude.core.model.TranscriptEntry
 import com.noxideus.visionclaude.core.model.TurnState
 import com.noxideus.visionclaude.core.model.VisionMode
@@ -67,6 +76,24 @@ sealed interface SessionBanner {
 
     /** No reply within [SessionController.REPLY_TIMEOUT_MS]; input is unlocked (PARITY B6). */
     data object ReplyTimeout : SessionBanner
+
+    /** Microphone permission refused at the mic tap (PARITY E8). */
+    data class MicDenied(val permanently: Boolean) : SessionBanner
+
+    /** The phone has no speech recognizer: the mic is off, typing still works (PARITY E7). */
+    data object SpeechUnavailable : SessionBanner
+
+    /** Listening ended with an error (iOS "Mic: …", PARITY E7). */
+    data class SpeechError(val error: SttError) : SessionBanner
+
+    /** The system voice lacks [languageTag], so replies are read in English (PARITY F6). */
+    data class SystemVoiceFallback(val languageTag: String) : SessionBanner
+
+    /** ElevenLabs failed with HTTP [httpCode] (or no answer); the system voice spoke instead (PARITY F5). */
+    data class ElevenLabsFailed(val httpCode: Int?) : SessionBanner
+
+    /** No voice could read the reply aloud. */
+    data object NoVoice : SessionBanner
 }
 
 enum class SendOutcome {
@@ -82,8 +109,8 @@ enum class SendOutcome {
     NOT_CONNECTED,
 }
 
-/** Camera permission as far as the session knows it (PARITY C7). */
-enum class CameraAccess {
+/** A permission (camera, microphone) as far as the session knows it (PARITY C7, E8). */
+enum class PermissionAccess {
     GRANTED,
 
     /** Not granted and not asked in this process yet. */
@@ -109,9 +136,20 @@ data class SessionState(
     val awaitingReply: Boolean = false,
     /** Latest `thinking` text from the server, until the next reply (PARITY B5). */
     val thinking: String? = null,
-    val cameraAccess: CameraAccess = CameraAccess.NOT_REQUESTED,
+    val cameraAccess: PermissionAccess = PermissionAccess.NOT_REQUESTED,
     /** Status of the active frame source (PARITY C8). */
     val frameStatus: FrameSourceStatus = FrameSourceStatus.Disconnected,
+    val micAccess: PermissionAccess = PermissionAccess.NOT_REQUESTED,
+    /** The phone has a speech recognizer (PARITY E7). */
+    val speechAvailable: Boolean = true,
+    /** The mic is open (PARITY E1). */
+    val listening: Boolean = false,
+    /** Listening while the mic button is held: only the release ends the utterance. */
+    val holdToTalk: Boolean = false,
+    /** Words heard so far in this utterance (PARITY E5). */
+    val partial: String = "",
+    /** A reply is being read aloud (PARITY F1–F7). */
+    val speaking: Boolean = false,
 )
 
 /**
@@ -119,6 +157,8 @@ data class SessionState(
  * Phase 1: connection lifecycle, permission gate, status and banners.
  * Phase 2: text messages, transcript, replies and edits, awaiting-reply lock, reset.
  * Phase 3: phone camera: permission, runs while the app is in the foreground, latest frame sent with each message.
+ * Phase 4: voice: tap or hold to talk, silence ends the utterance, replies read aloud, hands-free loop,
+ * tap-to-interrupt, and interruptions by calls or other apps (ARCHITECTURE.md §4, §5).
  *
  * Everything here runs on the main thread ([ApplicationScope] is `Dispatchers.Main.immediate`).
  */
@@ -131,13 +171,18 @@ class SessionController @Inject constructor(
     private val networkMonitor: NetworkMonitor,
     private val healthChecker: HealthChecker,
     private val frameSource: FrameSource,
+    private val speechToText: SpeechToText,
+    private val speechOutput: SpeechOutput,
+    private val audioRouter: AudioRouter,
     private val clock: Clock,
     @param:ApplicationScope private val scope: CoroutineScope,
 ) : SessionConnection {
 
     private val _state = MutableStateFlow(
         SessionState(
-            cameraAccess = if (permissions.isGranted(AppPermission.CAMERA)) CameraAccess.GRANTED else CameraAccess.NOT_REQUESTED,
+            cameraAccess = if (permissions.isGranted(AppPermission.CAMERA)) PermissionAccess.GRANTED else PermissionAccess.NOT_REQUESTED,
+            micAccess = if (permissions.isGranted(AppPermission.MICROPHONE)) PermissionAccess.GRANTED else PermissionAccess.NOT_REQUESTED,
+            speechAvailable = speechToText.isAvailable(),
         ),
     )
     val state: StateFlow<SessionState> = _state.asStateFlow()
@@ -164,11 +209,38 @@ class SessionController @Inject constructor(
     private var cameraAutoAsked = false
     private var cameraRequestJob: Job? = null
 
+    private var speechSettings = SpeechSettings()
+
+    /** Opens the mic, after a short pause when the audio route needs to settle. */
+    private var listenJob: Job? = null
+
+    /** Ends the utterance after a silence (PARITY E4), or after a held mic was released. */
+    private var silenceJob: Job? = null
+
+    /** Closes a mic that heard nothing: the app's own mic (API 33+) never times out by itself. */
+    private var noSpeechJob: Job? = null
+    private var micRequestJob: Job? = null
+    private var audioReleaseJob: Job? = null
+
+    /**
+     * Parts of the current utterance the recognizer already finalized: segments of one session,
+     * or the results of sessions that ended at a short pause (0.65 s on the API 36 emulator's
+     * on-device recognizer). The session listens on and joins the parts until the user's pause
+     * threshold passes (PARITY E4).
+     */
+    private var heardParts = ""
+
+    /** The held button was released: the next final result ends the utterance. */
+    private var finishOnFinal = false
+
     init {
         scope.launch {
             transport.connection.collect { connection ->
-                // Replies broadcast while disconnected are lost, so stop waiting for one.
-                if (connection != ConnectionState.Connected) replyTimeoutJob?.cancel()
+                // Replies broadcast while disconnected are lost, so stop waiting for one; nothing heard could be sent.
+                if (connection != ConnectionState.Connected) {
+                    replyTimeoutJob?.cancel()
+                    stopListening()
+                }
                 _state.update { it.withConnection(connection).normalized() }
                 // iOS starts the camera after the first connection (PARITY C7), so that is when it is asked for.
                 if (connection == ConnectionState.Connected) maybeAskForCamera()
@@ -179,6 +251,7 @@ class SessionController @Inject constructor(
         }
         scope.launch {
             settings.settings.collect { appSettings ->
+                speechSettings = appSettings.speech
                 _state.update { it.copy(configured = appSettings.server.isComplete) }
             }
         }
@@ -193,7 +266,7 @@ class SessionController @Inject constructor(
         scope.launch {
             combine(
                 uiVisible,
-                _state.map { it.cameraAccess == CameraAccess.GRANTED }.distinctUntilChanged(),
+                _state.map { it.cameraAccess == PermissionAccess.GRANTED }.distinctUntilChanged(),
                 settings.settings.map { it.camera }.distinctUntilChanged(),
             ) { visible, granted, camera -> camera.takeIf { visible && granted } }
                 .distinctUntilChanged()
@@ -201,6 +274,15 @@ class SessionController @Inject constructor(
                     if (camera != null) frameSource.start(camera) else frameSource.stop()
                 }
         }
+        scope.launch { speechToText.events.collect(::onSttEvent) }
+        // The queue drained by itself (not stopped): the hands-free loop listens again (PARITY E6).
+        scope.launch {
+            speechOutput.speaking.collect {
+                if (!speechOutput.speaking.value && _state.value.speaking) onSpeechFinished()
+            }
+        }
+        scope.launch { speechOutput.notices.collect { showBanner(it.toBanner()) } }
+        scope.launch { audioRouter.interruptions.collect(::onInterruption) }
     }
 
     /** Auto-connect once per process if the server is configured (PARITY A8). Never prompts. */
@@ -236,6 +318,7 @@ class SessionController @Inject constructor(
     fun onUiStarted() {
         startedUis++
         refreshCameraAccess()
+        refreshMicAccess()
         uiVisible.value = true
         when (transport.connection.value) {
             ConnectionState.Connected -> maybeAskForCamera()
@@ -244,10 +327,61 @@ class SessionController @Inject constructor(
         }
     }
 
-    /** The app went to the background: the camera stops and its last frame is dropped. */
+    /**
+     * The app went to the background: the camera stops and its last frame is dropped. The mic
+     * closes too: Android gives background apps silence until the session service (Phase 7).
+     * A reply being read aloud goes on.
+     */
     fun onUiStopped() {
         startedUis = (startedUis - 1).coerceAtLeast(0)
         uiVisible.value = startedUis > 0
+        if (!uiVisible.value) stopListening()
+    }
+
+    /**
+     * The mic button (PARITY E3, F7, L3): while a reply is read aloud, stop it and listen
+     * after 300 ms; while listening, stop without sending (as on iOS); otherwise listen.
+     */
+    fun onMicTap() {
+        val current = _state.value
+        when {
+            current.listening || listenJob?.isActive == true -> stopListening()
+            current.speaking -> interruptSpeaking()
+            else -> startListening(hold = false)
+        }
+    }
+
+    /** Long press on the mic button: listen until it is released (push-to-talk). */
+    fun startHoldToTalk() {
+        if (_state.value.listening) {
+            silenceJob?.cancel()
+            noSpeechJob?.cancel()
+            _state.update { it.copy(holdToTalk = true) }
+            return
+        }
+        startListening(hold = true)
+    }
+
+    /** The held mic button was released: what was heard is sent. */
+    fun endHoldToTalk() {
+        val current = _state.value
+        if (!current.listening) {
+            // Released before the mic opened.
+            listenJob?.cancel()
+            return
+        }
+        if (!current.holdToTalk) return
+        _state.update { it.copy(holdToTalk = false) }
+        finishOnFinal = true
+        speechToText.stop()
+        // The recognizer sends its final result now; if it never does, send what was shown.
+        restartSilenceTimer(FINAL_RESULT_WAIT_MS, closeIfSilent = true)
+    }
+
+    /** Stops the reply being read aloud and listens again (tap-to-interrupt, PARITY F7). */
+    fun interruptSpeaking() {
+        stopSpeaking()
+        startListening(hold = false, delayMs = AUDIO_SETTLE_MS)
     }
 
     /** Asks for the camera (rationale, then the system prompt). From the camera notice, or once after connecting. */
@@ -256,9 +390,9 @@ class SessionController @Inject constructor(
         if (cameraRequestJob?.isActive == true) return
         cameraRequestJob = scope.launch {
             val access = when (permissionRequester.request(AppPermission.CAMERA)) {
-                PermissionResult.GRANTED -> CameraAccess.GRANTED
-                PermissionResult.DENIED -> CameraAccess.DENIED
-                PermissionResult.DENIED_PERMANENTLY -> CameraAccess.DENIED_PERMANENTLY
+                PermissionResult.GRANTED -> PermissionAccess.GRANTED
+                PermissionResult.DENIED -> PermissionAccess.DENIED
+                PermissionResult.DENIED_PERMANENTLY -> PermissionAccess.DENIED_PERMANENTLY
             }
             _state.update { it.copy(cameraAccess = access) }
         }
@@ -274,6 +408,8 @@ class SessionController @Inject constructor(
     fun sendText(raw: String): SendOutcome {
         val text = raw.trim()
         if (text.isEmpty()) return SendOutcome.EMPTY
+        // A typed message wins over an open mic.
+        stopListening()
         val current = _state.value
         if (current.awaitingReply) return SendOutcome.BUSY
         if (current.connection != ConnectionState.Connected) {
@@ -318,6 +454,8 @@ class SessionController @Inject constructor(
      */
     fun reset() {
         replyTimeoutJob?.cancel()
+        stopListening()
+        stopSpeaking()
         transport.resetConversation()
         _state.update {
             it.copy(transcript = emptyList(), awaitingReply = false, thinking = null, banner = null).normalized()
@@ -331,10 +469,12 @@ class SessionController @Inject constructor(
                 // for a correction, the edit is Claude's whole answer (PARITY B4, B6).
                 replyTimeoutJob?.cancel()
                 val now = clock.nowMs()
+                val upsert = _state.value.transcript.upsertReply(event.id, event.text, now)
                 _state.update { s ->
-                    val upsert = s.transcript.upsertReply(event.id, event.text, now)
                     s.copy(transcript = upsert.entries, awaitingReply = false, thinking = null).normalized()
                 }
+                // Edits update the bubble but are not read again (decided 2026-12-04).
+                if (!upsert.isEdit) speak(event)
             }
             is ServerEvent.Thinking -> _state.update { it.copy(thinking = event.text) }
         }
@@ -395,11 +535,253 @@ class SessionController @Inject constructor(
 
     private fun showBanner(banner: SessionBanner) = _state.update { it.copy(banner = banner) }
 
+    // -----------------------------------------------------------------------------------------
+    // Voice (Phase 4)
+    // -----------------------------------------------------------------------------------------
+
+    /**
+     * Opens the mic. [userInitiated] taps may ask for the permission (rationale first, PARITY E8);
+     * the hands-free loop never does.
+     */
+    private fun startListening(hold: Boolean, delayMs: Long = 0, userInitiated: Boolean = true) {
+        if (_state.value.connection != ConnectionState.Connected) return
+        if (!speechToText.isAvailable()) {
+            _state.update { it.copy(speechAvailable = false) }
+            if (userInitiated) showBanner(SessionBanner.SpeechUnavailable)
+            return
+        }
+        _state.update { it.copy(speechAvailable = true) }
+        if (!permissions.isGranted(AppPermission.MICROPHONE)) {
+            // A held button is released long before the prompt is answered, so only a tap listens afterwards.
+            if (userInitiated) requestMicAccess(listenWhenGranted = !hold)
+            return
+        }
+        stopSpeaking()
+        listenJob?.cancel()
+        listenJob = scope.launch {
+            if (delayMs > 0) delay(delayMs)
+            audioReleaseJob?.cancel()
+            audioRouter.enterListening()
+            heardParts = ""
+            finishOnFinal = false
+            _state.update {
+                it.copy(
+                    listening = true,
+                    holdToTalk = hold,
+                    partial = "",
+                    banner = it.banner.takeUnless { banner -> banner.isVoiceProblem() },
+                ).normalized()
+            }
+            listenAgain()
+            if (!hold) startNoSpeechTimer()
+        }
+    }
+
+    private fun startNoSpeechTimer() {
+        noSpeechJob?.cancel()
+        noSpeechJob = scope.launch {
+            delay(NO_SPEECH_TIMEOUT_MS)
+            val current = _state.value
+            if (current.listening && !current.holdToTalk && current.partial.isBlank()) endListening()
+        }
+    }
+
+    /** A new recognizer session for the same utterance (the first one, or the next part). */
+    private fun listenAgain() {
+        val endSilenceMs = if (_state.value.holdToTalk) HOLD_END_SILENCE_MS else speechSettings.pauseThresholdMs + END_SILENCE_MARGIN_MS
+        speechToText.start(speechSettings.languageTag, endSilenceMs)
+    }
+
+    /** Closes the mic without sending. */
+    private fun stopListening() {
+        listenJob?.cancel()
+        if (!_state.value.listening) return
+        endListening()
+    }
+
+    /** The utterance is over: the mic closes. */
+    private fun endListening() {
+        speechToText.cancel()
+        silenceJob?.cancel()
+        noSpeechJob?.cancel()
+        heardParts = ""
+        finishOnFinal = false
+        _state.update { it.copy(listening = false, holdToTalk = false, partial = "").normalized() }
+        scheduleAudioRelease()
+    }
+
+    private fun onSttEvent(event: SttEvent) {
+        if (!_state.value.listening) return
+        when (event) {
+            SttEvent.Ready -> Unit
+            SttEvent.SpeechBegan -> {
+                // Talking again after a pause: the pause is over. Its words arrive a little later.
+                if (!_state.value.holdToTalk && silenceJob?.isActive == true) restartSilenceTimer(speechSettings.pauseThresholdMs)
+            }
+            is SttEvent.Partial -> {
+                noSpeechJob?.cancel()
+                _state.update { it.copy(partial = joinParts(heardParts, event.text)) }
+                if (!_state.value.holdToTalk) restartSilenceTimer(speechSettings.pauseThresholdMs)
+            }
+            is SttEvent.Segment -> {
+                // Segmented session: a finished part, and the recognizer listens on by itself.
+                noSpeechJob?.cancel()
+                heardParts = joinParts(heardParts, event.text)
+                _state.update { it.copy(partial = heardParts) }
+            }
+            SttEvent.End -> {
+                // The segmented session saw the silence it was asked for (or the held button was released).
+                val heard = _state.value.partial
+                endListening()
+                sendUtterance(heard)
+            }
+            is SttEvent.Final -> {
+                heardParts = joinParts(heardParts, event.text)
+                _state.update { it.copy(partial = heardParts) }
+                when {
+                    finishOnFinal || heardParts.isBlank() -> {
+                        val heard = heardParts
+                        endListening()
+                        sendUtterance(heard)
+                    }
+                    else -> {
+                        // Only a pause in the sentence: keep listening. The silence timer still runs
+                        // from the last words (it is not restarted) until speech begins again, and a
+                        // held button keeps it off.
+                        listenAgain()
+                        if (!_state.value.holdToTalk && silenceJob?.isActive != true) {
+                            restartSilenceTimer(speechSettings.pauseThresholdMs)
+                        }
+                    }
+                }
+            }
+            is SttEvent.Error -> {
+                // Something was shown before the error: that is what the user said.
+                val heard = _state.value.partial
+                endListening()
+                when (event.error) {
+                    SttError.NO_SPEECH -> sendUtterance(heard)
+                    SttError.NO_PERMISSION -> {
+                        refreshMicAccess()
+                        showBanner(SessionBanner.MicDenied(permanently = false))
+                    }
+                    else -> if (heard.isNotBlank()) sendUtterance(heard) else showBanner(SessionBanner.SpeechError(event.error))
+                }
+            }
+        }
+    }
+
+    /**
+     * iOS `resetSilenceTimer` (PARITY E4): [delayMs] after the last words, send them. Without
+     * words the mic stays open (the recognizer ends it), unless [closeIfSilent].
+     */
+    private fun restartSilenceTimer(delayMs: Long, closeIfSilent: Boolean = false) {
+        silenceJob?.cancel()
+        silenceJob = scope.launch {
+            delay(delayMs)
+            val heard = _state.value.partial
+            if (heard.isBlank() && !closeIfSilent) return@launch
+            endListening()
+            sendUtterance(heard)
+        }
+    }
+
+    private fun joinParts(first: String, next: String): String = listOf(first, next).map(String::trim).filter(String::isNotEmpty).joinToString(" ")
+
+    private fun sendUtterance(text: String) {
+        if (text.isNotBlank()) sendText(text)
+    }
+
+    private fun requestMicAccess(listenWhenGranted: Boolean) {
+        if (micRequestJob?.isActive == true) return
+        micRequestJob = scope.launch {
+            val access = when (permissionRequester.request(AppPermission.MICROPHONE)) {
+                PermissionResult.GRANTED -> PermissionAccess.GRANTED
+                PermissionResult.DENIED -> PermissionAccess.DENIED
+                PermissionResult.DENIED_PERMANENTLY -> PermissionAccess.DENIED_PERMANENTLY
+            }
+            _state.update { it.copy(micAccess = access) }
+            when (access) {
+                PermissionAccess.GRANTED -> if (listenWhenGranted) startListening(hold = false)
+                PermissionAccess.DENIED_PERMANENTLY -> showBanner(SessionBanner.MicDenied(permanently = true))
+                else -> showBanner(SessionBanner.MicDenied(permanently = false))
+            }
+        }
+    }
+
+    private fun refreshMicAccess() {
+        val granted = permissions.isGranted(AppPermission.MICROPHONE)
+        _state.update { s ->
+            s.copy(
+                micAccess = when {
+                    granted -> PermissionAccess.GRANTED
+                    s.micAccess == PermissionAccess.GRANTED -> PermissionAccess.NOT_REQUESTED
+                    else -> s.micAccess
+                },
+                banner = s.banner.takeUnless { granted && it is SessionBanner.MicDenied },
+            )
+        }
+    }
+
+    /** Every new reply is read aloud, in order (PARITY F1, F2, B11). A late reply closes the mic. */
+    private fun speak(reply: ServerEvent.Reply) {
+        if (reply.text.isBlank() && reply.audioUrl == null) return
+        stopListening()
+        audioReleaseJob?.cancel()
+        _state.update { it.copy(speaking = true).normalized() }
+        audioRouter.enterSpeaking()
+        speechOutput.enqueue(reply.audioUrl?.let { SpeechItem.RemoteAudio(it, reply.text) } ?: SpeechItem.Text(reply.text))
+    }
+
+    private fun stopSpeaking() {
+        if (!_state.value.speaking) return
+        _state.update { it.copy(speaking = false).normalized() }
+        speechOutput.stopAll()
+        scheduleAudioRelease()
+    }
+
+    private fun onSpeechFinished() {
+        _state.update { it.copy(speaking = false).normalized() }
+        scheduleAudioRelease()
+        // iOS listens again after a reply when still connected (PARITY E6). Never prompts.
+        val current = _state.value
+        if (current.connection == ConnectionState.Connected && !current.awaitingReply && uiVisible.value) {
+            if (permissions.isGranted(AppPermission.MICROPHONE)) {
+                startListening(hold = false, delayMs = AUDIO_SETTLE_MS, userInitiated = false)
+            }
+        }
+    }
+
+    /** A call, or another app took the audio (PARITY G4): stop listening and speaking. */
+    private fun onInterruption(interruption: AudioInterruption) {
+        stopListening()
+        stopSpeaking()
+    }
+
+    /** Focus is held across the short gap between a reply and listening again. */
+    private fun scheduleAudioRelease() {
+        audioReleaseJob?.cancel()
+        audioReleaseJob = scope.launch {
+            delay(AUDIO_RELEASE_DELAY_MS)
+            val current = _state.value
+            if (!current.listening && !current.speaking && listenJob?.isActive != true) audioRouter.release()
+        }
+    }
+
+    private fun SessionBanner?.isVoiceProblem() =
+        this is SessionBanner.SpeechError || this is SessionBanner.MicDenied || this == SessionBanner.SpeechUnavailable
+
+    private fun SpeechNotice.toBanner(): SessionBanner = when (this) {
+        is SpeechNotice.SystemVoiceFallback -> SessionBanner.SystemVoiceFallback(languageTag)
+        is SpeechNotice.ElevenLabsFailed -> SessionBanner.ElevenLabsFailed(httpCode)
+        SpeechNotice.NoVoice -> SessionBanner.NoVoice
+    }
+
     /** Asks once per process, while the UI is visible, if the camera is not granted yet. */
     private fun maybeAskForCamera() {
         if (!uiVisible.value || cameraAutoAsked) return
         refreshCameraAccess()
-        if (_state.value.cameraAccess == CameraAccess.GRANTED) return
+        if (_state.value.cameraAccess == PermissionAccess.GRANTED) return
         requestCameraAccess()
     }
 
@@ -408,8 +790,8 @@ class SessionController @Inject constructor(
         _state.update { s ->
             s.copy(
                 cameraAccess = when {
-                    granted -> CameraAccess.GRANTED
-                    s.cameraAccess == CameraAccess.GRANTED -> CameraAccess.NOT_REQUESTED
+                    granted -> PermissionAccess.GRANTED
+                    s.cameraAccess == PermissionAccess.GRANTED -> PermissionAccess.NOT_REQUESTED
                     else -> s.cameraAccess
                 },
             )
@@ -427,11 +809,13 @@ class SessionController @Inject constructor(
         },
     )
 
-    /** The turn state follows from the connection and the wait (Phase 4 adds listening and speaking). */
+    /** The turn state follows from the connection, the mic, the wait and the voice (iOS `SessionState`). */
     private fun SessionState.normalized(): SessionState = copy(
         turn = when {
             connection != ConnectionState.Connected -> TurnState.DISCONNECTED
+            listening -> TurnState.LISTENING
             awaitingReply -> TurnState.THINKING
+            speaking -> TurnState.SPEAKING
             else -> TurnState.READY
         },
     )
@@ -439,5 +823,22 @@ class SessionController @Inject constructor(
     companion object {
         /** Soft timeout that unlocks input when no reply comes (PARITY B6). */
         const val REPLY_TIMEOUT_MS = 120_000L
+
+        /** iOS waits 0.3 s after stopping playback before it listens again (PARITY F7). */
+        const val AUDIO_SETTLE_MS = 300L
+
+        /** Asks the recognizer to wait a little longer than the app's own silence timer. */
+        const val END_SILENCE_MARGIN_MS = 500L
+
+        /** While the button is held, the recognizer should not end the utterance by itself. */
+        const val HOLD_END_SILENCE_MS = 10_000L
+
+        /** After a held mic is released, how long the recognizer gets to send its final result. */
+        const val FINAL_RESULT_WAIT_MS = 2_000L
+
+        const val AUDIO_RELEASE_DELAY_MS = 1_000L
+
+        /** A mic that hears no words closes quietly after this (Android recognizers end at about 5 s). */
+        const val NO_SPEECH_TIMEOUT_MS = 8_000L
     }
 }

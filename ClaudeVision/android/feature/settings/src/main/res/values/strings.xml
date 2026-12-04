@@ -16,6 +16,37 @@
     <string name="settings_camera_quality">JPEG quality</string>
     <string name="settings_camera_quality_value">%1$d %%</string>
     <string name="settings_camera_help">The camera keeps one picture per interval, and the latest goes to Claude with each message. A shorter interval or a higher quality uses more battery and data.</string>
+
+    <string name="settings_section_voice">Voice &amp; speech</string>
+    <string name="settings_speech_unavailable">This phone has no speech recognition service, so voice input is off. Typing still works.</string>
+    <string name="settings_speech_language">Speech language</string>
+    <string name="settings_speech_language_help">You speak in this language, and the phone\'s voice reads replies in it. Modes and prompts stay in English.</string>
+    <string name="settings_language_installed">On the phone, works offline</string>
+    <string name="settings_language_pending">Downloading for offline use…</string>
+    <string name="settings_language_downloadable">Can be downloaded to work offline</string>
+    <string name="settings_language_online">Online only</string>
+    <string name="settings_language_unsupported">Not supported by this phone\'s speech recognition</string>
+    <string name="settings_language_download">Download</string>
+    <string name="settings_language_checking">Checking the phone\'s languages…</string>
+    <string name="settings_pause">Pause before sending</string>
+    <string name="settings_pause_value">%1$.1f s</string>
+    <string name="settings_reply_voice">Reply voice</string>
+    <string name="settings_reply_voice_system">System voice</string>
+    <string name="settings_reply_voice_elevenlabs">ElevenLabs</string>
+    <string name="settings_voice_help">How long VisionClaude waits after you stop speaking before it sends your words. Lower values feel snappier. Hold the mic button to talk until you let go.</string>
+    <string name="settings_voice_server_note">When the channel server has its own ElevenLabs key, its replies arrive with audio in the server\'s voice, and the settings here don\'t change it. They apply to replies without audio.</string>
+
+    <string name="settings_section_elevenlabs">ElevenLabs</string>
+    <string name="settings_elevenlabs_key">ElevenLabs API key</string>
+    <string name="settings_elevenlabs_key_show">Show key</string>
+    <string name="settings_elevenlabs_key_hide">Hide key</string>
+    <string name="settings_elevenlabs_key_paste">Paste key</string>
+    <string name="settings_elevenlabs_remove">Remove key</string>
+    <string name="settings_elevenlabs_voice">Voice</string>
+    <string name="settings_elevenlabs_voice_title">ElevenLabs voice</string>
+    <string name="settings_elevenlabs_help">Add an ElevenLabs API key to read replies in natural voices, in whatever language Claude answers. The key is stored encrypted on this phone and sent only to ElevenLabs.</string>
+    <string name="settings_dialog_close">Close</string>
+
     <string name="settings_host">Computer address</string>
     <string name="settings_host_placeholder">192.168.x.x</string>
     <string name="settings_port">Port</string>
@@ -24,7 +55,7 @@
     <string name="settings_token_hide">Hide token</string>
     <string name="settings_token_paste">Paste token</string>
     <string name="settings_token_help">The token is shown on the dashboard at http://localhost:18790 on your computer and in the server log. It is stored encrypted on this phone.</string>
-    <string name="settings_secrets_unreadable">The saved token could not be decrypted. Enter it again.</string>
+    <string name="settings_secrets_unreadable">A saved secret (the channel token or the ElevenLabs key) could not be decrypted. Enter it again.</string>
 
     <string name="settings_error_required">Required</string>
     <string name="settings_error_host_invalid">Enter an IP address or host name, without http://</string>

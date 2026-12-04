@@ -3,6 +3,8 @@ package com.noxideus.visionclaude.feature.session
 import androidx.camera.core.Preview
 import com.noxideus.visionclaude.core.model.AppPermission
 import com.noxideus.visionclaude.core.model.AppSettings
+import com.noxideus.visionclaude.core.model.AudioInterruption
+import com.noxideus.visionclaude.core.model.AudioRouter
 import com.noxideus.visionclaude.core.model.Clock
 import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.FrameConfig
@@ -14,6 +16,14 @@ import com.noxideus.visionclaude.core.model.PermissionChecker
 import com.noxideus.visionclaude.core.model.ServerEndpoint
 import com.noxideus.visionclaude.core.model.ServerSettings
 import com.noxideus.visionclaude.core.model.SettingsRepository
+import com.noxideus.visionclaude.core.model.RecognitionLanguages
+import com.noxideus.visionclaude.core.model.SpeechItem
+import com.noxideus.visionclaude.core.model.SpeechNotice
+import com.noxideus.visionclaude.core.model.SpeechOutput
+import com.noxideus.visionclaude.core.model.SpeechSettings
+import com.noxideus.visionclaude.core.model.SpeechToText
+import com.noxideus.visionclaude.core.model.SttEvent
+import com.noxideus.visionclaude.core.model.ElevenLabsSettings
 import com.noxideus.visionclaude.core.network.ClaudeTransport
 import com.noxideus.visionclaude.core.network.OutgoingMessage
 import com.noxideus.visionclaude.core.network.SendResult
@@ -75,13 +85,102 @@ class FakeSettingsRepository(initial: AppSettings = AppSettings()) : SettingsRep
     override suspend fun updateCamera(camera: FrameConfig) {
         state.value = state.value.copy(camera = camera.coerced())
     }
+    override suspend fun updateSpeech(speech: SpeechSettings) {
+        state.value = state.value.copy(speech = speech.coerced())
+    }
+    override suspend fun updateElevenLabs(elevenLabs: ElevenLabsSettings) {
+        state.value = state.value.copy(elevenLabs = elevenLabs)
+    }
 }
 
-/** [granted] is the local network permission; [cameraGranted] the camera. */
-class FakePermissionChecker(var granted: Boolean = true, var cameraGranted: Boolean = true) : PermissionChecker {
+/** [granted] is the local network permission; [cameraGranted] the camera; [micGranted] the microphone. */
+class FakePermissionChecker(
+    var granted: Boolean = true,
+    var cameraGranted: Boolean = true,
+    var micGranted: Boolean = true,
+) : PermissionChecker {
     override fun isGranted(permission: AppPermission) = when (permission) {
         AppPermission.LOCAL_NETWORK -> granted
         AppPermission.CAMERA -> cameraGranted
+        AppPermission.MICROPHONE -> micGranted
+    }
+}
+
+class FakeSpeechToText(var available: Boolean = true) : SpeechToText {
+    override val events = MutableSharedFlow<SttEvent>(extraBufferCapacity = 16)
+
+    /** Language and end-silence hint of each start. */
+    val starts = mutableListOf<Pair<String, Long>>()
+    var listening = false
+    var stops = 0
+    var cancels = 0
+    var support: RecognitionLanguages? = null
+    val downloads = mutableListOf<String>()
+
+    override fun isAvailable() = available
+
+    override fun start(languageTag: String, endSilenceMs: Long) {
+        starts += languageTag to endSilenceMs
+        listening = true
+    }
+
+    override fun stop() {
+        stops++
+    }
+
+    override fun cancel() {
+        cancels++
+        listening = false
+    }
+
+    override suspend fun supportedLanguages() = support
+
+    override fun downloadModel(languageTag: String) {
+        downloads += languageTag
+    }
+
+    fun emit(event: SttEvent) {
+        if (event is SttEvent.Final || event is SttEvent.Error || event == SttEvent.End) listening = false
+        check(events.tryEmit(event))
+    }
+}
+
+class FakeSpeechOutput : SpeechOutput {
+    override val speaking = MutableStateFlow(false)
+    override val notices = MutableSharedFlow<SpeechNotice>(extraBufferCapacity = 8)
+    val queued = mutableListOf<SpeechItem>()
+    var stops = 0
+
+    override fun enqueue(item: SpeechItem) {
+        queued += item
+        speaking.value = true
+    }
+
+    override fun stopAll() {
+        stops++
+        speaking.value = false
+    }
+
+    /** The queue played to the end. */
+    fun finish() {
+        speaking.value = false
+    }
+}
+
+class FakeAudioRouter : AudioRouter {
+    override val interruptions = MutableSharedFlow<AudioInterruption>(extraBufferCapacity = 4)
+    val calls = mutableListOf<String>()
+
+    override fun enterListening() {
+        calls += "listen"
+    }
+
+    override fun enterSpeaking() {
+        calls += "speak"
+    }
+
+    override fun release() {
+        calls += "release"
     }
 }
 

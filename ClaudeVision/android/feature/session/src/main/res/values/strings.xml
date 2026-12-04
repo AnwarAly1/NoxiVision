@@ -14,8 +14,11 @@
     <string name="session_action_send">Send</string>
     <string name="session_action_reset">Reset</string>
     <string name="session_main_connecting">Connecting</string>
-    <string name="session_main_type">Type a message</string>
     <string name="session_main_cancel">Stop waiting for the reply</string>
+    <string name="session_main_talk">Talk to Claude. Hold to talk until you let go</string>
+    <string name="session_main_mic_unavailable">Voice input is not available</string>
+    <string name="session_main_listening">Stop listening</string>
+    <string name="session_main_speaking">Stop the reply and talk</string>
 
     <string name="session_input_placeholder">Message…</string>
     <string name="session_role_you">You</string>
@@ -37,6 +40,23 @@
     <string name="session_banner_gateway">This address is a Gateway server. This version connects to the channel server only.</string>
     <string name="session_banner_not_sent">Not connected. The message was not sent.</string>
     <string name="session_banner_reply_timeout">No reply after 2 minutes. You can send another message; a late reply still shows up.</string>
+    <string name="session_banner_mic_denied">Microphone access was denied, so Claude can\'t hear you. You can still type.</string>
+    <string name="session_banner_mic_denied_settings">Microphone access is off for VisionClaude. Turn it on in app settings to talk to Claude. You can still type.</string>
+    <string name="session_banner_speech_unavailable">This phone has no speech recognition service, so voice input is off. You can still type.</string>
+    <string name="session_banner_speech_error">Mic: %1$s</string>
+    <string name="session_banner_voice_fallback">The phone\'s voice can\'t speak %1$s, so replies are read in English. Add the voice in Android\'s text-to-speech settings.</string>
+    <string name="session_banner_elevenlabs_key">ElevenLabs rejected the API key, so the phone\'s voice read the reply. Check the key in Settings.</string>
+    <string name="session_banner_elevenlabs_failed">ElevenLabs failed (HTTP %1$d), so the phone\'s voice read the reply.</string>
+    <string name="session_banner_elevenlabs_no_answer">ElevenLabs did not answer, so the phone\'s voice read the reply.</string>
+    <string name="session_banner_no_voice">No voice could read the reply aloud. Check Android\'s text-to-speech settings.</string>
+    <string name="session_stt_no_speech">nothing was heard.</string>
+    <string name="session_stt_no_permission">microphone access is off.</string>
+    <string name="session_stt_audio">the microphone could not record. Another app may be using it.</string>
+    <string name="session_stt_network">speech recognition needs the internet for this language.</string>
+    <string name="session_stt_busy">speech recognition is busy. Try again.</string>
+    <string name="session_stt_language">speech recognition can\'t use the chosen language. Pick another one or download it in Settings.</string>
+    <string name="session_stt_server">the speech recognition service failed. Try again.</string>
+    <string name="session_stt_other">listening stopped unexpectedly. Try again.</string>
     <string name="session_banner_action_allow">Allow</string>
     <string name="session_banner_action_try_again">Try again</string>
     <string name="session_banner_action_app_settings">Open app settings</string>

@@ -14,6 +14,9 @@ enum class AppPermission {
 
     /** `CAMERA`, for the phone camera preview and frames (PARITY C7). */
     CAMERA,
+
+    /** `RECORD_AUDIO`, asked at the first mic tap (PARITY E8). */
+    MICROPHONE,
 }
 
 enum class PermissionResult { GRANTED, DENIED, DENIED_PERMANENTLY }

@@ -30,7 +30,8 @@ class SessionMessagingTest {
     private fun TestScope.connectedController(): SessionController {
         val controller = SessionController(
             transport, FakeSettingsRepository(CONFIGURED), FakePermissionChecker(), PermissionCoordinator(),
-            FakeNetworkMonitor(), FakeHealthChecker(), FakeFrameSource(), clock, backgroundScope,
+            FakeNetworkMonitor(), FakeHealthChecker(), FakeFrameSource(), FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(),
+            clock, backgroundScope,
         )
         transport.connection.value = ConnectionState.Connected
         return controller
@@ -93,7 +94,7 @@ class SessionMessagingTest {
         val state = controller.state.value
         assertThat(state.transcript.last()).isEqualTo(TranscriptEntry("vc1-1", Role.ASSISTANT, "A red mug.", 2_000))
         assertThat(state.awaitingReply).isFalse()
-        assertThat(state.turn).isEqualTo(TurnState.READY)
+        assertThat(state.turn).isEqualTo(TurnState.SPEAKING)  // the reply is read aloud (Phase 4)
     }
 
     @Test
@@ -110,7 +111,7 @@ class SessionMessagingTest {
         assertThat(state.transcript.map { it.text })
             .containsExactly("What is this?", "A red ceramic mug.", "Please correct that.").inOrder()
         assertThat(state.awaitingReply).isFalse()
-        assertThat(state.turn).isEqualTo(TurnState.READY)
+        assertThat(state.turn).isEqualTo(TurnState.SPEAKING)  // the reply is read aloud (Phase 4)
         advanceTimeBy(SessionController.REPLY_TIMEOUT_MS + 1)
         assertThat(controller.state.value.banner).isNull()
     }
@@ -120,7 +121,7 @@ class SessionMessagingTest {
         val controller = connectedController()
         transport.events.emit(reply("vc9-1", "Hello from Claude."))
         assertThat(controller.state.value.transcript.single().text).isEqualTo("Hello from Claude.")
-        assertThat(controller.state.value.turn).isEqualTo(TurnState.READY)
+        assertThat(controller.state.value.turn).isEqualTo(TurnState.SPEAKING)  // the reply is read aloud (Phase 4)
     }
 
     @Test

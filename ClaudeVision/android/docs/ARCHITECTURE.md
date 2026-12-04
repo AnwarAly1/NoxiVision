@@ -66,8 +66,9 @@ ClaudeVision/android/
 │                             components (connection status, banners, rationale dialog, turn-state pill)
 ├── media/camera/             Android (created in Phase 3, CameraX 1.7.0). PhoneCameraSource, FrameThrottle, JpegEncoder,
 │                             CameraPreview composable; BarcodeAnalyzer (ML Kit) in Phase 5
-├── media/audio/              Android (created in Phase 4). AndroidSpeechToText, SpeechOutputImpl (ExoPlayer / ElevenLabs /
-│                             TextToSpeech queue), AudioRouterImpl, audio focus
+├── media/audio/              Android (created in Phase 4). AndroidSpeechToText + MicFeed (the app's mic for the
+│                             recognizer), AndroidSpeechOutput (ExoPlayer / ElevenLabs / TextToSpeech queue),
+│                             SystemVoice, AndroidAudioRouter (audio focus, call detection)
 ├── wearables/                Android. GlassesSource (DAT), HEVC frame decoder, registration + permission
 │                             bridge, GlassesPreview composable  ← created in Phase 6
 ├── feature/session/          SessionController (state machine), SessionViewModel, main screen
@@ -138,8 +139,8 @@ app ──► feature:session ──► media:camera ─┐
 
 1. The user taps the mic. `AudioRouter` enters listening mode (glasses SCO if
    available), and `SpeechToText` starts. Partials appear in the live banner.
-2. 1.5 s with no new partial (or a final result) ends the utterance. STT stops,
-   and the state becomes **Thinking**.
+2. 1.5 s with no new partial ends the utterance (§6.3). STT stops, and the
+   state becomes **Thinking**.
 3. The controller reads `latestJpeg()` from the active source, builds the
    wire text, and calls `transport.send()`. A JPEG over 100 000 B goes to
    `/upload`; on failure it falls back to WS.
@@ -271,7 +272,37 @@ interface ClaudeTransport {
   - Mode prompts and the `[Mode: …] … User:` wrapper stay in English; only the
     user's words are in the chosen language.
 - Partial results are on. The app's own silence timer (`pauseThreshold`,
-  0.5–3.0 s) ends the utterance.
+  0.5–3.0 s after the last partial, restarted when speech begins again) ends
+  the utterance, as on iOS.
+- **Android recognizers end a session at short pauses** (about 0.4–0.65 s of
+  silence for Google's on the API 36 emulator; they ignore
+  `EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS`), while iOS keeps one
+  request open. So, on API 33+, the app records the mic itself, as iOS does:
+  - `MicFeed` records 16 kHz mono PCM with `AudioRecord`
+    (`VOICE_RECOGNITION`) and writes it into a pipe whose read end goes to the
+    recognizer as `EXTRA_AUDIO_SOURCE`, with
+    `EXTRA_SEGMENTED_SESSION = EXTRA_AUDIO_SOURCE`. Such a session ends "when
+    and only when the audio is closed" (AOSP javadoc): finished parts come as
+    `onSegmentResults`, and closing the audio ends it with
+    `onEndOfSegmentedSession`. The silence timer, a released hold or a stop
+    closes the audio.
+  - The recording outlives a recognizer session: if a recognizer ends at a
+    pause anyway, the next session starts on the same recording, and the audio
+    in between waits in memory (up to 10 s), so nothing said is lost.
+  - Writes never block (non-blocking pipe, chunks under `PIPE_BUF`). If the
+    pipe stays full for 1 s, 1.5 s after the recognizer is ready, that
+    recognizer is not reading the feed: it records the mic itself from then on
+    (in this process) and the feed closes.
+  - Both Google recognizers on the emulator read the feed and keep one
+    segmented session across pauses.
+- **API 29–32**, or a recognizer that ignores the feed: the recognizer records,
+  with `EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS` as a hint and a
+  segmented session of that type on API 33+. A final result at a pause does
+  not end the utterance: the controller starts a new session and joins the
+  parts, losing what is said while the recognizer restarts (about 0.8 s on the
+  emulator).
+- A mic that hears no words closes quietly after 8 s; the app's own mic never
+  times out by itself (Android recognizers do after about 5 s).
 - Interaction: tap to toggle (parity), plus long-press hold-to-talk.
 
 ### 6.4 Speech output
@@ -291,7 +322,17 @@ An ordered queue of `SpeechItem.RemoteAudio(url)` / `SpeechItem.Text(text)`:
 
 ### 6.5 Audio routing
 
-- `enterListening(preferGlasses)`: request audio focus
+- Phase 4 (phone): `enterListening()` holds `AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE`
+  and `enterSpeaking()` holds `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`, both with
+  usage `ASSISTANT` (replies follow the media volume); the focus is released
+  1 s after the last of either.
+- Interruptions (PARITY G4): focus loss, and on API 31+
+  `AudioManager.OnModeChangedListener` reporting a ringtone or call mode, which
+  needs no phone permission (instead of `TelephonyCallback`). While listening,
+  a transient focus loss counts only when the audio mode shows a call, because
+  a recognizer that records the mic itself takes transient focus. Phase 6 must
+  ignore the app's own `MODE_IN_COMMUNICATION`.
+- `enterListening(preferGlasses)` (Phase 6): request audio focus
   (`AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE`). If a Bluetooth SCO input exists and
   glasses are preferred: `mode = MODE_IN_COMMUNICATION` +
   `setCommunicationDevice(sco)` (this is Meta's documented Android HFP recipe).
@@ -302,9 +343,10 @@ An ordered queue of `SpeechItem.RemoteAudio(url)` / `SpeechItem.Text(text)`:
 - Device priority: SCO → BLE headset → name match `ray-ban` / `meta` / `oakley`.
 - `AudioDeviceCallback` handles connect and disconnect. Routing retries at
   0.5 / 1.5 / 3.0 s after switching to glasses (parity).
-- **Open risk (PARITY G5):** the recognizer may record from the phone mic
-  even while SCO is the communication device. The Phase 6 spike tests this first;
-  see §10.
+- **Open risk (PARITY G5):** a recognizer that records the mic itself may use
+  the phone mic even while SCO is the communication device. On API 33+ the app
+  records the mic (§6.3), so Phase 6 sets the `AudioRecord`'s preferred device
+  to the glasses' SCO input instead. The Phase 6 spike tests this first; see §10.
 
 ## 7. Meta glasses (DAT)
 
@@ -418,7 +460,7 @@ placeholders, as in Meta's sample. The iOS Info.plist App ID and token are
 | R2 | Meta AI app (Android ≥ V292) and glasses firmware ≥ V130 required | Pending: you will report the Meta AI app and firmware versions | Update before Phase 6 if below the minimums |
 | R3 | SDK download needs a GitHub token | **Resolved:** 1.x is on Maven Central | — |
 | R4 | SDK upgrades: DAT is stable since 1.0, but a fast-moving third-party SDK; experimental features can change in minor releases | Low | Isolated in `wearables`; pinned at 1.1.0; no experimental APIs used except as the R5 fallback |
-| R5 | `SpeechRecognizer` may not capture from the glasses' SCO mic (PARITY G5) | **High**, unverified | Phase 6 spike. Fallback 1: API 33+ `EXTRA_AUDIO_SOURCE` with our own `AudioRecord` on the SCO input. Fallback 2: DAT in-stream PCM audio (beta; dev/beta release channels only; not beamformed) |
+| R5 | `SpeechRecognizer` may not capture from the glasses' SCO mic (PARITY G5) | **Medium**: since Phase 4 the API 33+ path feeds the recognizer from the app's own `AudioRecord` (§6.3), which both Google recognizers accept on the emulator; untested with glasses | Phase 6 spike: set that recording's preferred device to the SCO input. Fallback: DAT in-stream PCM audio (beta; dev/beta release channels only; not beamformed) |
 | R6 | HFP ↔ A2DP switching during a live DAT stream | Medium | Settle HFP before the stream starts (Meta doc). If switching breaks the stream, stay in HFP for the whole session and play TTS over SCO (mono 16 kHz) |
 | R7 | Glasses image quality: frames are compressed per frame to fit Bluetooth bandwidth, so `HIGH` can look worse than `MEDIUM` | Medium | Parity default is HIGH/30. Expose quality and frame rate in Settings after real-world testing |
 
@@ -469,6 +511,13 @@ until then. Every phase ends with `./gradlew assembleDebug`,
   Run with `-PchannelServer=/abs/path/channel/server.ts`; skipped otherwise.
 - **Device checklist per phase** (manual on the S26 Ultra): permissions,
   routing, screen-off, Samsung battery behavior.
+- **Voice on the emulator** (Phase 4, when the phone is not at hand): an API 36
+  Google APIs image, started with `PULSE_SOURCE` and `PULSE_SINK` pointing at
+  two PipeWire null sinks and `-allow-host-audio` (then `adb emu avd
+  hostmicon`). Recorded clips are played into the first sink (`pw-play
+  --target`), which the emulator hears as its mic; the second sink's monitor
+  records what the emulator plays (`parec`). The emulator's clock and the
+  host's may differ by a time-zone offset.
 
 ## 13. Development environment (set up before Phase 1; done 2026-12-04)
 

@@ -1,6 +1,13 @@
 package com.noxideus.visionclaude.feature.session
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -40,6 +47,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,16 +57,18 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.SttError
 import com.noxideus.visionclaude.core.ui.component.ConnectionStatus
 import com.noxideus.visionclaude.core.ui.component.ErrorBanner
 import com.noxideus.visionclaude.core.ui.component.TurnStatePill
@@ -82,6 +93,7 @@ import com.noxideus.visionclaude.core.ui.openAppSettings
 import com.noxideus.visionclaude.core.ui.theme.AnthropicOrange
 import com.noxideus.visionclaude.core.ui.theme.StatusColors
 import com.noxideus.visionclaude.media.camera.CameraPreview
+import java.util.Locale
 
 @Composable
 fun SessionScreen(
@@ -111,6 +123,9 @@ fun SessionScreen(
                 onCancelReply = viewModel::cancelAwaitingReply,
                 onReset = viewModel::reset,
                 onRequestCamera = viewModel::requestCameraAccess,
+                onMicTap = viewModel::onMicTap,
+                onHoldStart = viewModel::startHoldToTalk,
+                onHoldEnd = viewModel::endHoldToTalk,
             ),
         )
     }
@@ -126,12 +141,14 @@ internal class SessionActions(
     val onCancelReply: () -> Unit,
     val onReset: () -> Unit,
     val onRequestCamera: () -> Unit,
+    val onMicTap: () -> Unit,
+    val onHoldStart: () -> Unit,
+    val onHoldEnd: () -> Unit,
 )
 
 @Composable
 internal fun SessionContent(state: SessionUiState, draft: String, actions: SessionActions) {
     val focusManager = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
     val haptics = LocalHapticFeedback.current
     val inputFocus = remember { FocusRequester() }
 
@@ -175,6 +192,14 @@ internal fun SessionContent(state: SessionUiState, draft: String, actions: Sessi
                 }
             }
 
+            AnimatedVisibility(
+                visible = state.liveTranscript != null,
+                enter = fadeIn() + scaleIn(initialScale = 0.95f),
+                exit = fadeOut() + scaleOut(targetScale = 0.95f),
+            ) {
+                LiveTranscript(state.liveTranscript.orEmpty(), Modifier.padding(top = 8.dp))
+            }
+
             // Weighted, so the input and bottom bar above the keyboard are measured first and never pushed
             // off screen. Inside, the transcript comes before the status, which only gets what is left.
             Column(Modifier.weight(1f)) {
@@ -211,23 +236,36 @@ internal fun SessionContent(state: SessionUiState, draft: String, actions: Sessi
 
             BottomBar(
                 mainButton = state.mainButton,
+                micAvailable = state.micAvailable,
                 onReset = {
                     haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                     actions.onReset()
                 },
-                onMainButton = {
-                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                    when (state.mainButton) {
+                onMainButton = { button ->
+                    // iOS: a firmer tap when it interrupts a reply.
+                    haptics.performHapticFeedback(
+                        if (button == MainButton.SPEAKING) HapticFeedbackType.Reject else HapticFeedbackType.ContextClick,
+                    )
+                    when (button) {
                         MainButton.SETUP -> actions.onOpenSettings()
                         MainButton.CONNECT -> actions.onConnect()
                         MainButton.CONNECTING -> Unit
                         MainButton.RETRY -> actions.onRetryNow()
-                        MainButton.TALK -> {
-                            inputFocus.requestFocus()
-                            keyboard?.show()
+                        MainButton.TALK, MainButton.LISTENING, MainButton.SPEAKING -> {
+                            focusManager.clearFocus()
+                            actions.onMicTap()
                         }
                         MainButton.CANCEL -> actions.onCancelReply()
                     }
+                },
+                onHoldStart = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    focusManager.clearFocus()
+                    actions.onHoldStart()
+                },
+                onHoldEnd = {
+                    haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                    actions.onHoldEnd()
                 },
                 modifier = Modifier.padding(top = 8.dp),
             )
@@ -393,6 +431,36 @@ private fun CameraNoticeContent(notice: CameraNotice, actions: SessionActions) {
     }
 }
 
+/** PARITY E5: the words heard so far, with the waveform icon. */
+@Composable
+private fun LiveTranscript(text: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                painter = painterResource(VcIcons.GraphicEq),
+                contentDescription = null,
+                tint = AnthropicOrange,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 /** PARITY B1: one to four lines, send button when there is text, Enter sends. */
 @Composable
 private fun MessageInput(
@@ -459,8 +527,11 @@ private fun MessageInput(
 @Composable
 private fun BottomBar(
     mainButton: MainButton,
+    micAvailable: Boolean,
     onReset: () -> Unit,
-    onMainButton: () -> Unit,
+    onMainButton: (MainButton) -> Unit,
+    onHoldStart: () -> Unit,
+    onHoldEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -495,7 +566,7 @@ private fun BottomBar(
                 )
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                MainRoundButton(mainButton, onMainButton)
+                MainRoundButton(mainButton, micAvailable, onMainButton, onHoldStart, onHoldEnd)
             }
             // The phone / glasses source toggle goes here in Phase 6.
             Spacer(Modifier.weight(1f))
@@ -503,11 +574,23 @@ private fun BottomBar(
     }
 }
 
-/** iOS mic button: orange when connected, gray otherwise, spinner while waiting. */
+/**
+ * iOS mic button (PARITY L3): orange when connected, red with a pulse ring while listening,
+ * blue stop while speaking, spinner while waiting, gray otherwise. A tap does what the state
+ * says; holding it while connected talks until release (PARITY E3).
+ */
 @Composable
-private fun MainRoundButton(button: MainButton, onClick: () -> Unit) {
+private fun MainRoundButton(
+    button: MainButton,
+    micAvailable: Boolean,
+    onClick: (MainButton) -> Unit,
+    onHoldStart: () -> Unit,
+    onHoldEnd: () -> Unit,
+) {
     val color = when (button) {
         MainButton.TALK, MainButton.CANCEL -> AnthropicOrange
+        MainButton.LISTENING -> StatusColors.Red
+        MainButton.SPEAKING -> StatusColors.Blue
         else -> IOS_GRAY
     }
     val description = stringResource(
@@ -516,40 +599,100 @@ private fun MainRoundButton(button: MainButton, onClick: () -> Unit) {
             MainButton.CONNECT -> R.string.session_action_connect
             MainButton.CONNECTING -> R.string.session_main_connecting
             MainButton.RETRY -> R.string.session_action_retry_now
-            MainButton.TALK -> R.string.session_main_type
+            MainButton.TALK -> if (micAvailable) R.string.session_main_talk else R.string.session_main_mic_unavailable
+            MainButton.LISTENING -> R.string.session_main_listening
             MainButton.CANCEL -> R.string.session_main_cancel
+            MainButton.SPEAKING -> R.string.session_main_speaking
         },
     )
-    Box(
-        modifier = Modifier
-            .size(72.dp)
-            .shadow(12.dp, CircleShape, ambientColor = color, spotColor = color)
-            .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(color, color.copy(alpha = 0.8f))))
-            .clickable(enabled = button != MainButton.CONNECTING, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        when (button) {
-            MainButton.CONNECTING, MainButton.CANCEL -> CircularProgressIndicator(
-                color = Color.White,
-                strokeWidth = 3.dp,
-                modifier = Modifier.size(28.dp),
-            )
-            else -> Icon(
-                painter = painterResource(
-                    when (button) {
-                        MainButton.SETUP -> VcIcons.Settings
-                        MainButton.CONNECT -> VcIcons.WifiOff
-                        MainButton.RETRY -> VcIcons.Sync
-                        else -> VcIcons.Mic
-                    },
-                ),
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(30.dp),
-            )
+    // The gesture outlives state changes (TALK becomes LISTENING while held), so it reads the latest values.
+    val currentButton by rememberUpdatedState(button)
+    val currentOnClick by rememberUpdatedState(onClick)
+    val currentOnHoldStart by rememberUpdatedState(onHoldStart)
+    val currentOnHoldEnd by rememberUpdatedState(onHoldEnd)
+    Box(contentAlignment = Alignment.Center) {
+        if (button == MainButton.LISTENING) PulseRing(StatusColors.Red)
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .shadow(12.dp, CircleShape, ambientColor = color, spotColor = color)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(color, color.copy(alpha = 0.8f))))
+                .pointerInput(Unit) {
+                    var holding = false
+                    detectTapGestures(
+                        onPress = {
+                            tryAwaitRelease()
+                            if (holding) {
+                                holding = false
+                                currentOnHoldEnd()
+                            }
+                        },
+                        onLongPress = {
+                            when (currentButton) {
+                                MainButton.TALK, MainButton.LISTENING, MainButton.SPEAKING -> {
+                                    holding = true
+                                    currentOnHoldStart()
+                                }
+                                MainButton.CONNECTING -> Unit
+                                else -> currentOnClick(currentButton)
+                            }
+                        },
+                        onTap = { if (currentButton != MainButton.CONNECTING) currentOnClick(currentButton) },
+                    )
+                }
+                .semantics {
+                    role = Role.Button
+                    contentDescription = description
+                    onClick {
+                        currentOnClick(currentButton)
+                        true
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            when (button) {
+                MainButton.CONNECTING, MainButton.CANCEL -> CircularProgressIndicator(
+                    color = Color.White,
+                    strokeWidth = 3.dp,
+                    modifier = Modifier.size(28.dp),
+                )
+                else -> Icon(
+                    painter = painterResource(
+                        when (button) {
+                            MainButton.SETUP -> VcIcons.Settings
+                            MainButton.CONNECT -> VcIcons.WifiOff
+                            MainButton.RETRY -> VcIcons.Sync
+                            MainButton.LISTENING -> VcIcons.MicFilled
+                            MainButton.SPEAKING -> VcIcons.Stop
+                            else -> if (micAvailable) VcIcons.Mic else VcIcons.MicOff
+                        },
+                    ),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
         }
+    }
+}
+
+/** iOS: a red ring that grows by 15 % and fades out every 1.2 s while listening. */
+@Composable
+private fun PulseRing(color: Color) {
+    val pulse = rememberInfiniteTransition(label = "pulse")
+    val progress by pulse.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(PULSE_MS, easing = LinearOutSlowInEasing), RepeatMode.Restart),
+        label = "pulse",
+    )
+    Canvas(Modifier.size(72.dp)) {
+        drawCircle(
+            color = color.copy(alpha = 0.3f * (1f - progress)),
+            radius = PULSE_RING_RADIUS.toPx() * (1f + 0.15f * progress),
+            style = Stroke(width = 3.dp.toPx()),
+        )
     }
 }
 
@@ -573,6 +716,26 @@ private fun SessionBannerView(banner: SessionBanner, actions: SessionActions, mo
         SessionBanner.GatewayServer -> stringResource(R.string.session_banner_gateway) to openSettings
         SessionBanner.NotSent -> stringResource(R.string.session_banner_not_sent) to null
         SessionBanner.ReplyTimeout -> stringResource(R.string.session_banner_reply_timeout) to null
+        is SessionBanner.MicDenied ->
+            if (banner.permanently) {
+                stringResource(R.string.session_banner_mic_denied_settings) to
+                    (stringResource(R.string.session_banner_action_app_settings) to { context.openAppSettings() })
+            } else {
+                stringResource(R.string.session_banner_mic_denied) to
+                    (stringResource(R.string.session_banner_action_try_again) to actions.onMicTap)
+            }
+        SessionBanner.SpeechUnavailable -> stringResource(R.string.session_banner_speech_unavailable) to null
+        is SessionBanner.SpeechError ->
+            stringResource(R.string.session_banner_speech_error, stringResource(sttErrorText(banner.error))) to
+                openSettings.takeIf { banner.error == SttError.LANGUAGE_UNAVAILABLE }
+        is SessionBanner.SystemVoiceFallback ->
+            stringResource(R.string.session_banner_voice_fallback, Locale.forLanguageTag(banner.languageTag).displayName) to null
+        is SessionBanner.ElevenLabsFailed -> when (banner.httpCode) {
+            401 -> stringResource(R.string.session_banner_elevenlabs_key) to openSettings
+            null -> stringResource(R.string.session_banner_elevenlabs_no_answer) to null
+            else -> stringResource(R.string.session_banner_elevenlabs_failed, banner.httpCode) to null
+        }
+        SessionBanner.NoVoice -> stringResource(R.string.session_banner_no_voice) to null
     }
     ErrorBanner(
         message = message,
@@ -583,12 +746,28 @@ private fun SessionBannerView(banner: SessionBanner, actions: SessionActions, mo
     )
 }
 
+/** PARITY E7: the end of "Mic: …". */
+private fun sttErrorText(error: SttError): Int = when (error) {
+    SttError.NO_SPEECH -> R.string.session_stt_no_speech
+    SttError.NO_PERMISSION -> R.string.session_stt_no_permission
+    SttError.AUDIO -> R.string.session_stt_audio
+    SttError.NETWORK -> R.string.session_stt_network
+    SttError.BUSY -> R.string.session_stt_busy
+    SttError.LANGUAGE_UNAVAILABLE -> R.string.session_stt_language
+    SttError.SERVER -> R.string.session_stt_server
+    SttError.OTHER -> R.string.session_stt_other
+}
+
 /** Share of the screen height the transcript may use, as on iOS (PARITY B7). */
 private const val TRANSCRIPT_MAX_FRACTION = 0.35f
 
 /** iOS gradients: 55 % of the screen at the bottom, 140 pt at the top. */
 private const val BOTTOM_GRADIENT_FRACTION = 0.55f
 private val TOP_GRADIENT_HEIGHT = 140.dp
+
+/** iOS: an 82 pt ring around the 72 pt button. */
+private val PULSE_RING_RADIUS = 41.dp
+private const val PULSE_MS = 1_200
 
 /** iOS `Color.gray`. */
 private val IOS_GRAY = Color(0xFF8E8E93)

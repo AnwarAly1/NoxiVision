@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.noxideus.visionclaude.core.model.AppPermission
 import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.ElevenLabsSettings
+import com.noxideus.visionclaude.core.model.ElevenLabsVoices
 import com.noxideus.visionclaude.core.model.FrameConfig
 import com.noxideus.visionclaude.core.model.FrameSource
 import com.noxideus.visionclaude.core.model.FrameSourceStatus
@@ -12,7 +14,13 @@ import com.noxideus.visionclaude.core.model.PermissionRequester
 import com.noxideus.visionclaude.core.model.PermissionResult
 import com.noxideus.visionclaude.core.model.ServerSettings
 import com.noxideus.visionclaude.core.model.SessionConnection
+import com.noxideus.visionclaude.core.model.OnDeviceStatus
+import com.noxideus.visionclaude.core.model.RecognitionLanguages
 import com.noxideus.visionclaude.core.model.SettingsRepository
+import com.noxideus.visionclaude.core.model.SpeechLanguageOption
+import com.noxideus.visionclaude.core.model.SpeechLanguages
+import com.noxideus.visionclaude.core.model.SpeechSettings
+import com.noxideus.visionclaude.core.model.SpeechToText
 import com.noxideus.visionclaude.core.network.ConnectionTestResult
 import com.noxideus.visionclaude.core.network.EndpointUrls
 import com.noxideus.visionclaude.core.network.ServerTester
@@ -51,9 +59,27 @@ data class SettingsUiState(
     /** Capture settings as shown by the sliders; saved when a drag ends (PARITY J4). */
     val camera: FrameConfig = FrameConfig(),
     val cameraStatus: FrameSourceStatus = FrameSourceStatus.Disconnected,
+    /** Speech language and pause; the pause slider is saved when a drag ends (PARITY J5, E9). */
+    val speech: SpeechSettings = SpeechSettings(),
+    /** The speech-language picker: en-US, fr-FR, then the Arabic locales the recognizers report. */
+    val languages: List<SpeechLanguageOption> = SpeechLanguages.options(null, SpeechLanguages.DEFAULT),
+    val languagesLoading: Boolean = false,
+    /** The phone has a speech recognizer at all. */
+    val speechAvailable: Boolean = true,
+    /** The key field (PARITY J6). Saved only with Save. */
+    val elevenLabsKey: String = "",
+    val elevenLabsKeyVisible: Boolean = false,
+    /** A key is saved: ElevenLabs reads replies, and the voice picker shows. */
+    val elevenLabsEnabled: Boolean = false,
+    val elevenLabsVoiceId: String = ElevenLabsVoices.DEFAULT_ID,
+    /** The key field differs from the saved key. */
+    val elevenLabsDirty: Boolean = false,
 )
 
-/** Server settings, Test Connection and connect / disconnect (PARITY J1–J3, A7); camera settings (J4). */
+/**
+ * Server settings, Test Connection and connect / disconnect (PARITY J1–J3, A7); camera settings (J4);
+ * voice: speech language, pause, ElevenLabs key and voice (J5, J6, E9).
+ */
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val repository: SettingsRepository,
@@ -62,6 +88,7 @@ class SettingsViewModel @Inject constructor(
     private val permissions: PermissionChecker,
     private val permissionRequester: PermissionRequester,
     private val frameSource: FrameSource,
+    private val speechToText: SpeechToText,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SettingsUiState())
@@ -69,6 +96,11 @@ class SettingsViewModel @Inject constructor(
 
     private var saved = ServerSettings()
     private var testJob: Job? = null
+    private var savedElevenLabs = ElevenLabsSettings()
+    private var support: RecognitionLanguages? = null
+
+    /** Downloads asked for in this screen; the recognizer reports them as pending only later. */
+    private val downloadsRequested = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
@@ -82,8 +114,15 @@ class SettingsViewModel @Inject constructor(
                     token = current.server.token,
                     secretsUnreadable = current.secretsUnreadable,
                     camera = current.camera,
+                    speech = current.speech,
+                    elevenLabsKey = current.elevenLabs.apiKey,
+                    elevenLabsEnabled = current.elevenLabs.enabled,
+                    elevenLabsVoiceId = current.elevenLabs.voiceId,
+                    speechAvailable = speechToText.isAvailable(),
                 )
             }
+            savedElevenLabs = current.elevenLabs
+            refreshLanguages()
         }
         viewModelScope.launch {
             session.connection.collect { connection -> _state.update { it.copy(connection = connection) } }
@@ -108,6 +147,88 @@ class SettingsViewModel @Inject constructor(
         val camera = _state.value.camera
         viewModelScope.launch { repository.updateCamera(camera) }
     }
+
+    // -----------------------------------------------------------------------------------------
+    // Voice (PARITY J5, J6, E9)
+    // -----------------------------------------------------------------------------------------
+
+    /** Asks the recognizers again which languages they have (after a download, or back on the screen). */
+    fun refreshLanguages() {
+        if (_state.value.languagesLoading) return
+        _state.update { it.copy(languagesLoading = true) }
+        viewModelScope.launch {
+            support = speechToText.supportedLanguages()
+            support?.let { reported -> downloadsRequested.removeAll { reported.onDeviceStatus(it) == OnDeviceStatus.INSTALLED } }
+            _state.update { it.copy(languagesLoading = false, languages = languageOptions(it.speech.languageTag)) }
+        }
+    }
+
+    /** Saved at once; the next listening session uses it. */
+    fun onSpeechLanguageSelected(tag: String) {
+        val speech = _state.value.speech.copy(languageTag = tag).coerced()
+        _state.update { it.copy(speech = speech, languages = languageOptions(speech.languageTag)) }
+        viewModelScope.launch { repository.updateSpeech(speech) }
+    }
+
+    /** Asks the system to download the on-device model; Android shows its own progress. */
+    fun downloadLanguage(tag: String) {
+        speechToText.downloadModel(tag)
+        downloadsRequested += tag
+        _state.update { it.copy(languages = languageOptions(it.speech.languageTag)) }
+    }
+
+    /** While dragging: snapped to 0.5 s steps, not saved yet. */
+    fun onPauseThresholdChange(ms: Long) = _state.update {
+        it.copy(speech = it.speech.copy(pauseThresholdMs = snap(ms, SpeechSettings.PAUSE_THRESHOLD_STEP_MS)).coerced())
+    }
+
+    fun savePauseThreshold() {
+        val speech = _state.value.speech
+        viewModelScope.launch { repository.updateSpeech(speech) }
+    }
+
+    fun onElevenLabsKeyChange(value: String) = _state.update {
+        it.copy(elevenLabsKey = value, elevenLabsDirty = value.trim() != savedElevenLabs.apiKey)
+    }
+
+    fun onToggleElevenLabsKeyVisible() = _state.update { it.copy(elevenLabsKeyVisible = !it.elevenLabsKeyVisible) }
+
+    /** Saves the key (encrypted); an empty field removes it. */
+    fun saveElevenLabsKey() = persistElevenLabs(savedElevenLabs.copy(apiKey = _state.value.elevenLabsKey.trim()))
+
+    fun removeElevenLabsKey() = persistElevenLabs(savedElevenLabs.copy(apiKey = ""))
+
+    /** Saved at once, with the saved key (not an unsaved edit in the field). */
+    fun onElevenLabsVoiceSelected(id: String) = persistElevenLabs(savedElevenLabs.copy(voiceId = ElevenLabsVoices.byId(id).id))
+
+    private fun persistElevenLabs(elevenLabs: ElevenLabsSettings) {
+        savedElevenLabs = elevenLabs
+        _state.update {
+            val field = if (elevenLabs.apiKey.isEmpty() || !it.elevenLabsDirty) elevenLabs.apiKey else it.elevenLabsKey
+            it.copy(
+                elevenLabsKey = field,
+                elevenLabsEnabled = elevenLabs.enabled,
+                elevenLabsVoiceId = elevenLabs.voiceId,
+                elevenLabsDirty = field.trim() != elevenLabs.apiKey,
+                elevenLabsKeyVisible = false,
+            )
+        }
+        viewModelScope.launch {
+            repository.updateElevenLabs(elevenLabs)
+            refreshSecretsUnreadable()
+        }
+    }
+
+    /** Either secret (token, ElevenLabs key) may still be unreadable after the other was saved. */
+    private suspend fun refreshSecretsUnreadable() {
+        val unreadable = repository.current().secretsUnreadable
+        _state.update { it.copy(secretsUnreadable = unreadable) }
+    }
+
+    private fun languageOptions(selected: String): List<SpeechLanguageOption> =
+        SpeechLanguages.options(support, selected).map { option ->
+            if (option.tag in downloadsRequested && option.onDevice != OnDeviceStatus.INSTALLED) option.copy(onDevice = OnDeviceStatus.PENDING) else option
+        }
 
     fun onHostChange(value: String) = edit { it.copy(host = value, hostError = null) }
 
@@ -164,7 +285,8 @@ class SettingsViewModel @Inject constructor(
     private suspend fun persist(server: ServerSettings) {
         repository.updateServer(server)
         saved = server.copy(host = server.host.trim(), token = server.token.trim())
-        _state.update { it.copy(dirty = isDirty(it), secretsUnreadable = false) }
+        _state.update { it.copy(dirty = isDirty(it)) }
+        refreshSecretsUnreadable()
     }
 
     private fun edit(transform: (SettingsUiState) -> SettingsUiState) {

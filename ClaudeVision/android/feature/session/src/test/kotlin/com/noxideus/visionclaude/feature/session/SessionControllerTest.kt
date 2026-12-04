@@ -29,7 +29,10 @@ class SessionControllerTest {
     private val clock = FakeClock()
 
     private fun TestScope.controller(settings: AppSettings = CONFIGURED, scope: CoroutineScope = backgroundScope) =
-        SessionController(transport, FakeSettingsRepository(settings), permissions, requester, network, health, FakeFrameSource(), clock, scope)
+        SessionController(
+            transport, FakeSettingsRepository(settings), permissions, requester, network, health, FakeFrameSource(),
+            FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(), clock, scope,
+        )
 
     private fun runControllerTest(block: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher(), testBody = block)
 

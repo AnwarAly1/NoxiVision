@@ -5,8 +5,10 @@ import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import com.google.common.truth.Truth.assertThat
 import com.noxideus.visionclaude.core.data.SecretCipher
 import com.noxideus.visionclaude.core.model.AppSettings
+import com.noxideus.visionclaude.core.model.ElevenLabsSettings
 import com.noxideus.visionclaude.core.model.FrameConfig
 import com.noxideus.visionclaude.core.model.ServerSettings
+import com.noxideus.visionclaude.core.model.SpeechSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -65,6 +67,39 @@ class DataStoreSettingsRepositoryTest {
         repo.updateCamera(FrameConfig(frameIntervalMs = 100, jpegQuality = 101))
         assertThat(repo.current().camera).isEqualTo(FrameConfig(500, 100))
         assertThat(repo.current().server.token).isEqualTo("tok")
+    }
+
+    @Test
+    fun `speech settings are saved, normalized and clamped`() = runBlocking {
+        val repo = repository(File(folder.root, "settings.json"), FakeCipher())
+        repo.updateSpeech(SpeechSettings(languageTag = "ar_MA", pauseThresholdMs = 2_000))
+        assertThat(repo.current().speech).isEqualTo(SpeechSettings("ar-MA", 2_000))
+
+        repo.updateSpeech(SpeechSettings(languageTag = "", pauseThresholdMs = 10))
+        assertThat(repo.current().speech).isEqualTo(SpeechSettings("en-US", 500))
+    }
+
+    @Test
+    fun `the ElevenLabs key is stored encrypted and an empty key removes it`() = runBlocking {
+        val file = File(folder.root, "settings.json")
+        val repo = repository(file, FakeCipher())
+
+        repo.updateElevenLabs(ElevenLabsSettings(apiKey = " sk_live_key ", voiceId = "CYw3kZ02Hs0563khs1Fj"))
+        assertThat(file.readText()).doesNotContain("sk_live_key")
+        assertThat(repo.current().elevenLabs).isEqualTo(ElevenLabsSettings("sk_live_key", "CYw3kZ02Hs0563khs1Fj"))
+
+        repo.updateElevenLabs(ElevenLabsSettings(apiKey = "", voiceId = "unknown"))
+        assertThat(repo.current().elevenLabs).isEqualTo(ElevenLabsSettings("", "21m00Tcm4TlvDq8ikWAM"))
+    }
+
+    @Test
+    fun `an undecryptable ElevenLabs key reads as empty and is flagged`() = runBlocking {
+        val cipher = FakeCipher()
+        val repo = repository(File(folder.root, "settings.json"), cipher)
+        repo.updateElevenLabs(ElevenLabsSettings(apiKey = "sk"))
+        cipher.failDecrypt = true
+        assertThat(repo.current().elevenLabs.apiKey).isEmpty()
+        assertThat(repo.current().secretsUnreadable).isTrue()
     }
 
     @Test

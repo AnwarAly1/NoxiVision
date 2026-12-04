@@ -30,6 +30,19 @@ class StoredSettingsSerializerTest {
         assertThat(defaults.server.tokenCipher).isNull()
         assertThat(defaults.camera.frameIntervalMs).isEqualTo(1_000)
         assertThat(defaults.camera.jpegQuality).isEqualTo(85)
+        assertThat(defaults.speech.pauseThresholdMs).isEqualTo(1_500)
+        assertThat(defaults.speech.languageTag).isEqualTo("en-US")
+        assertThat(defaults.elevenLabs.keyCipher).isNull()
+        assertThat(defaults.elevenLabs.voiceId).isEqualTo("21m00Tcm4TlvDq8ikWAM")
+    }
+
+    @Test
+    fun `a Phase 3 file without speech settings loads the speech defaults`() = runTest {
+        val json = """{"version":1,"server":{"host":"mac.local"},"camera":{"frameIntervalMs":2000,"jpegQuality":50}}"""
+        val value = StoredSettingsSerializer.readFrom(ByteArrayInputStream(json.toByteArray()))
+        assertThat(value.speech).isEqualTo(StoredSpeech())
+        assertThat(value.elevenLabs).isEqualTo(StoredElevenLabs())
+        assertThat(value.camera).isEqualTo(StoredCamera(2_000, 50))
     }
 
     @Test

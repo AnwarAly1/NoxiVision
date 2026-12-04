@@ -29,6 +29,7 @@ dependencies {
     implementation(project(":feature:session"))
     implementation(project(":feature:settings"))
     implementation(project(":media:camera"))
+    implementation(project(":media:audio"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

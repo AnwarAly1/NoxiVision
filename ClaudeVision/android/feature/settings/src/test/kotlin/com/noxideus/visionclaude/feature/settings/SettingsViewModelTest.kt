@@ -16,12 +16,20 @@ import com.noxideus.visionclaude.core.model.ServerEndpoint
 import com.noxideus.visionclaude.core.model.ServerSettings
 import com.noxideus.visionclaude.core.model.SessionConnection
 import com.noxideus.visionclaude.core.model.SettingsRepository
+import com.noxideus.visionclaude.core.model.OnDeviceStatus
+import com.noxideus.visionclaude.core.model.RecognitionLanguages
+import com.noxideus.visionclaude.core.model.SpeechLanguageOption
+import com.noxideus.visionclaude.core.model.SpeechSettings
+import com.noxideus.visionclaude.core.model.SpeechToText
+import com.noxideus.visionclaude.core.model.SttEvent
+import com.noxideus.visionclaude.core.model.ElevenLabsSettings
 import com.noxideus.visionclaude.core.network.ConnectionTestResult
 import com.noxideus.visionclaude.core.network.ServerTester
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -48,6 +56,36 @@ class SettingsViewModelTest {
         override suspend fun updateCamera(camera: FrameConfig) {
             cameraSaves += camera
             state.value = state.value.copy(camera = camera.coerced())
+        }
+        val speechSaves = mutableListOf<SpeechSettings>()
+        override suspend fun updateSpeech(speech: SpeechSettings) {
+            speechSaves += speech
+            state.value = state.value.copy(speech = speech.coerced())
+        }
+        val elevenLabsSaves = mutableListOf<ElevenLabsSettings>()
+        override suspend fun updateElevenLabs(elevenLabs: ElevenLabsSettings) {
+            elevenLabsSaves += elevenLabs
+            // Saving a secret again makes it readable, as in the real repository.
+            state.value = state.value.copy(elevenLabs = elevenLabs.copy(apiKey = elevenLabs.apiKey.trim()), secretsUnreadable = false)
+        }
+    }
+
+    private class FakeSpeech : SpeechToText {
+        var available = true
+        var support: RecognitionLanguages? = null
+        var checks = 0
+        val downloads = mutableListOf<String>()
+        override fun isAvailable() = available
+        override val events: Flow<SttEvent> = emptyFlow()
+        override fun start(languageTag: String, endSilenceMs: Long) = Unit
+        override fun stop() = Unit
+        override fun cancel() = Unit
+        override suspend fun supportedLanguages(): RecognitionLanguages? {
+            checks++
+            return support
+        }
+        override fun downloadModel(languageTag: String) {
+            downloads += languageTag
         }
     }
 
@@ -85,6 +123,7 @@ class SettingsViewModelTest {
     private val permissions = PermissionChecker { granted }
     private val requester = PermissionCoordinator()
     private val frameSource = FakeFrameSource()
+    private val speech = FakeSpeech()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -93,7 +132,7 @@ class SettingsViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(settings: FakeSettings = FakeSettings(SAVED)) =
-        SettingsViewModel(settings, session, tester, permissions, requester, frameSource)
+        SettingsViewModel(settings, session, tester, permissions, requester, frameSource, speech)
 
     @Test
     fun `loads the saved settings into the form`() = runTest(dispatcher) {
@@ -279,6 +318,117 @@ class SettingsViewModelTest {
         assertThat(vm.state.value.connection).isEqualTo(ConnectionState.Connected)
         vm.disconnect()
         assertThat(session.disconnects).isEqualTo(1)
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Voice (PARITY J5, J6, E9)
+    // -----------------------------------------------------------------------------------------
+
+    @Test
+    fun `the language picker lists en-US, fr-FR and the Arabic locales the recognizers report`() = runTest(dispatcher) {
+        speech.support = RecognitionLanguages(
+            installedOnDevice = setOf("en-US", "fr-FR"),
+            supportedOnDevice = setOf("ar-SA"),
+            online = setOf("en-US", "fr-FR", "ar-SA", "ar-MA", "ar-EG", "de-DE"),
+        )
+        val vm = viewModel(FakeSettings(SAVED.copy(speech = SpeechSettings("fr-FR", 2_000))))
+
+        val state = vm.state.value
+        assertThat(state.speech).isEqualTo(SpeechSettings("fr-FR", 2_000))
+        assertThat(state.languages).containsExactly(
+            SpeechLanguageOption("en-US", OnDeviceStatus.INSTALLED, true),
+            SpeechLanguageOption("fr-FR", OnDeviceStatus.INSTALLED, true),
+            SpeechLanguageOption("ar-EG", OnDeviceStatus.NONE, true),
+            SpeechLanguageOption("ar-MA", OnDeviceStatus.NONE, true),
+            SpeechLanguageOption("ar-SA", OnDeviceStatus.DOWNLOADABLE, true),
+        ).inOrder()
+        assertThat(state.languagesLoading).isFalse()
+    }
+
+    @Test
+    fun `picking a language saves it at once`() = runTest(dispatcher) {
+        val settings = FakeSettings(SAVED)
+        val vm = viewModel(settings)
+        vm.onSpeechLanguageSelected("ar-MA")
+        assertThat(vm.state.value.speech.languageTag).isEqualTo("ar-MA")
+        assertThat(settings.speechSaves).containsExactly(SpeechSettings("ar-MA", 1_500))
+    }
+
+    @Test
+    fun `a download is asked for and shown as pending until the recognizer has it`() = runTest(dispatcher) {
+        speech.support = RecognitionLanguages(supportedOnDevice = setOf("ar-SA"), online = setOf("ar-SA"))
+        val vm = viewModel()
+        vm.downloadLanguage("ar-SA")
+        assertThat(speech.downloads).containsExactly("ar-SA")
+        assertThat(vm.state.value.languages.first { it.tag == "ar-SA" }.onDevice).isEqualTo(OnDeviceStatus.PENDING)
+
+        speech.support = RecognitionLanguages(installedOnDevice = setOf("ar-SA"), online = setOf("ar-SA"))
+        vm.refreshLanguages()
+        assertThat(vm.state.value.languages.first { it.tag == "ar-SA" }.onDevice).isEqualTo(OnDeviceStatus.INSTALLED)
+    }
+
+    @Test
+    fun `the pause slider snaps to 0,5 s and saves when the drag ends`() = runTest(dispatcher) {
+        val settings = FakeSettings(SAVED)
+        val vm = viewModel(settings)
+        vm.onPauseThresholdChange(2_240)
+        assertThat(vm.state.value.speech.pauseThresholdMs).isEqualTo(2_000)
+        assertThat(settings.speechSaves).isEmpty()
+        vm.savePauseThreshold()
+        assertThat(settings.speechSaves).containsExactly(SpeechSettings("en-US", 2_000))
+        vm.onPauseThresholdChange(9_000)
+        assertThat(vm.state.value.speech.pauseThresholdMs).isEqualTo(3_000)
+    }
+
+    @Test
+    fun `no recognizer is shown in settings`() = runTest(dispatcher) {
+        speech.available = false
+        assertThat(viewModel().state.value.speechAvailable).isFalse()
+    }
+
+    @Test
+    fun `the ElevenLabs key is saved with Save, and the voice picker needs a saved key`() = runTest(dispatcher) {
+        val settings = FakeSettings(SAVED)
+        val vm = viewModel(settings)
+        assertThat(vm.state.value.elevenLabsEnabled).isFalse()
+
+        vm.onElevenLabsKeyChange(" sk_new ")
+        assertThat(vm.state.value.elevenLabsDirty).isTrue()
+        assertThat(vm.state.value.elevenLabsEnabled).isFalse()
+        assertThat(settings.elevenLabsSaves).isEmpty()
+
+        vm.saveElevenLabsKey()
+        assertThat(settings.elevenLabsSaves.last()).isEqualTo(ElevenLabsSettings("sk_new", "21m00Tcm4TlvDq8ikWAM"))
+        assertThat(vm.state.value.elevenLabsEnabled).isTrue()
+        assertThat(vm.state.value.elevenLabsDirty).isFalse()
+
+        vm.onElevenLabsVoiceSelected("CYw3kZ02Hs0563khs1Fj")
+        assertThat(settings.elevenLabsSaves.last()).isEqualTo(ElevenLabsSettings("sk_new", "CYw3kZ02Hs0563khs1Fj"))
+        assertThat(vm.state.value.elevenLabsVoiceId).isEqualTo("CYw3kZ02Hs0563khs1Fj")
+
+        vm.removeElevenLabsKey()
+        assertThat(settings.elevenLabsSaves.last()).isEqualTo(ElevenLabsSettings("", "CYw3kZ02Hs0563khs1Fj"))
+        assertThat(vm.state.value.elevenLabsEnabled).isFalse()
+        assertThat(vm.state.value.elevenLabsKey).isEmpty()
+    }
+
+    @Test
+    fun `choosing a voice keeps the saved key, not an unsaved edit`() = runTest(dispatcher) {
+        val settings = FakeSettings(SAVED.copy(elevenLabs = ElevenLabsSettings("sk_saved")))
+        val vm = viewModel(settings)
+        vm.onElevenLabsKeyChange("sk_typing")
+        vm.onElevenLabsVoiceSelected("EXAVITQu4vr4xnSDxMaL")
+        assertThat(settings.elevenLabsSaves.last()).isEqualTo(ElevenLabsSettings("sk_saved", "EXAVITQu4vr4xnSDxMaL"))
+        assertThat(vm.state.value.elevenLabsKey).isEqualTo("sk_typing")
+        assertThat(vm.state.value.elevenLabsDirty).isTrue()
+    }
+
+    @Test
+    fun `saving the key again clears the unreadable secret notice`() = runTest(dispatcher) {
+        val vm = viewModel(FakeSettings(SAVED.copy(secretsUnreadable = true)))
+        vm.onElevenLabsKeyChange("sk_again")
+        vm.saveElevenLabsKey()
+        assertThat(vm.state.value.secretsUnreadable).isFalse()
     }
 
     private companion object {

@@ -8,9 +8,24 @@
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- Phone camera preview and frames (PARITY C1-C7). Requested after the first connection. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Voice input (PARITY E1-E8). Requested at the first mic tap, never at launch. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- The app still works without a camera (text only, or the glasses in Phase 6). -->
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!-- Text input still works without a microphone. -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- Package visibility (Android 11+): find the speech recognizer and text-to-speech
+         engines, or SpeechRecognizer and TextToSpeech report that none exists. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <!-- Secrets are Keystore-encrypted and the key is never backed up, so backup and
          device transfer are disabled (ARCHITECTURE.md §2, PARITY J9). -->

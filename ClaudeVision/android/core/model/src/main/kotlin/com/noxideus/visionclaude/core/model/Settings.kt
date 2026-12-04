@@ -30,6 +30,8 @@ data class ServerEndpoint(val host: String, val port: Int, val token: String) {
 data class AppSettings(
     val server: ServerSettings = ServerSettings(),
     val camera: FrameConfig = FrameConfig(),
+    val speech: SpeechSettings = SpeechSettings(),
+    val elevenLabs: ElevenLabsSettings = ElevenLabsSettings(),
     /**
      * A stored secret could not be decrypted (for example, the Keystore key was
      * reset). The affected secret reads as empty and must be entered again.
@@ -42,4 +44,8 @@ interface SettingsRepository {
     suspend fun current(): AppSettings
     suspend fun updateServer(server: ServerSettings)
     suspend fun updateCamera(camera: FrameConfig)
+    suspend fun updateSpeech(speech: SpeechSettings)
+
+    /** The key is stored encrypted; an empty key removes it. */
+    suspend fun updateElevenLabs(elevenLabs: ElevenLabsSettings)
 }

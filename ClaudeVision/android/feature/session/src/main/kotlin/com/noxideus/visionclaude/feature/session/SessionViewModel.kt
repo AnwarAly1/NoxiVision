@@ -32,11 +32,17 @@ enum class MainButton {
     /** Waiting to reconnect: retry now. */
     RETRY,
 
-    /** Connected and ready. Until voice arrives (Phase 4) it opens the keyboard. */
+    /** Connected and ready: tap to talk, or hold to talk until release (PARITY E3). */
     TALK,
+
+    /** The mic is open: red with a pulse ring; a tap stops listening (PARITY L3). */
+    LISTENING,
 
     /** Waiting for Claude: spinner; a tap stops waiting (PARITY B6). */
     CANCEL,
+
+    /** A reply is read aloud: blue stop; a tap interrupts and listens again (PARITY F7). */
+    SPEAKING,
 }
 
 /** Why Claude cannot see right now, shown in the middle of the screen when connected (PARITY C7, C8). */
@@ -64,6 +70,10 @@ data class SessionUiState(
     val showCameraPreview: Boolean = false,
     val frameStatus: FrameSourceStatus = FrameSourceStatus.Disconnected,
     val cameraNotice: CameraNotice? = null,
+    /** Words heard so far while listening (PARITY E5); null otherwise. */
+    val liveTranscript: String? = null,
+    /** False when the phone has no speech recognizer: the mic button shows the mic as off. */
+    val micAvailable: Boolean = true,
 )
 
 @HiltViewModel
@@ -108,6 +118,12 @@ class SessionViewModel @Inject constructor(
 
     fun requestCameraAccess() = controller.requestCameraAccess()
 
+    fun onMicTap() = controller.onMicTap()
+
+    fun startHoldToTalk() = controller.startHoldToTalk()
+
+    fun endHoldToTalk() = controller.endHoldToTalk()
+
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
 
@@ -129,21 +145,26 @@ class SessionViewModel @Inject constructor(
                     disconnected -> MainButton.CONNECT
                     connection is ConnectionState.Connecting -> MainButton.CONNECTING
                     connection is ConnectionState.Reconnecting -> MainButton.RETRY
+                    state.listening -> MainButton.LISTENING
                     state.awaitingReply -> MainButton.CANCEL
+                    state.speaking -> MainButton.SPEAKING
                     else -> MainButton.TALK
                 },
                 canConnect = state.configured && disconnected,
                 canRetryNow = connection is ConnectionState.Reconnecting,
-                showCameraPreview = state.cameraAccess == CameraAccess.GRANTED,
+                showCameraPreview = state.cameraAccess == PermissionAccess.GRANTED,
                 frameStatus = frameStatus,
                 // While not connected the middle of the screen shows the connection instead.
                 cameraNotice = when {
                     connection != ConnectionState.Connected -> null
-                    state.cameraAccess != CameraAccess.GRANTED ->
-                        CameraNotice.AccessNeeded(permanently = state.cameraAccess == CameraAccess.DENIED_PERMANENTLY)
+                    state.cameraAccess != PermissionAccess.GRANTED ->
+                        CameraNotice.AccessNeeded(permanently = state.cameraAccess == PermissionAccess.DENIED_PERMANENTLY)
                     frameStatus is FrameSourceStatus.Error -> CameraNotice.Unavailable(frameStatus.error)
                     else -> null
                 },
+                // iOS shows the banner once there are words (PARITY E5).
+                liveTranscript = state.partial.takeIf { state.listening && it.isNotBlank() },
+                micAvailable = state.speechAvailable,
             )
         }
     }
