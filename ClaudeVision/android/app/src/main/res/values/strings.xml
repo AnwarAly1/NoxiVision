@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VisionClaude</string>
+
+    <string name="permission_local_network_title">Allow local network access</string>
+    <string name="permission_local_network_body">VisionClaude connects to the channel server running on your computer over your Wi-Fi. Android needs your permission before an app can reach devices on your local network. Without it, the connection times out.</string>
+</resources>

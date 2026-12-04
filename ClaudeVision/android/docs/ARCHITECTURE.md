@@ -14,14 +14,17 @@ Native Android client with feature parity with the iOS app
 | Language / UI | Kotlin, Jetpack Compose, Material 3, single activity | Brief |
 | Architecture | MVVM + unidirectional data flow (`StateFlow`) | Brief |
 | minSdk | **29** (Android 10). The DAT 1.1.0 AARs declare `minSdkVersion="29"` (checked in the published `mwdat-core` / `mwdat-camera` manifests) | Brief, Maven Central |
-| compileSdk / targetSdk | **37** (Android 17, stable since 2026-06-16; on the S26 Ultra since One UI 9) | developer.android.com |
-| Kotlin | ≥ 2.2 (DAT is compiled with Kotlin 2.2) | Meta DAT docs |
+| compileSdk / targetSdk | compileSdk **37.2** (`compileSdk = 37` + `compileSdkMinor = 2`: Compose 1.13 AARs require 37.1 or later); targetSdk **37** (Android 17, stable since 2026-06-16; on the S26 Ultra since One UI 9) | developer.android.com, AAR metadata |
+| Kotlin | **2.4.21** (DAT needs ≥ 2.2). Not 2.5.0: Hilt 2.61 cannot read Kotlin 2.5 metadata yet | Meta DAT docs, Phase 1 build |
 | JDK | Toolchain 21, bytecode target 17 | AGP requirement; Meta sample uses `JVM_17` |
 | applicationId | **`com.noxideus.visionclaude`**; DAT callback URI scheme **`visionclaude`** | Decision 2026-12-04 |
 | Server changes | none | Brief |
 
-Library **versions** are resolved to the latest stable releases when Phase 1
-starts and pinned in `gradle/libs.versions.toml`. The one version fixed now is
+Library **versions** were resolved to the latest stable releases in Phase 1
+(2026-12-04) and are pinned in `gradle/libs.versions.toml`: AGP 9.5.3 (built-in
+Kotlin, so no `kotlin-android` plugin), Gradle 9.9.3, KSP 2.3.15, Hilt 2.61,
+Compose BOM 2026.12.00, OkHttp 5.5.1, kotlinx.serialization 1.13.0, coroutines
+1.11.0, DataStore 1.3.0, Navigation 2.10.2. The one version fixed in advance is
 **DAT `com.meta.wearable:mwdat-*:1.1.0`** (released 2026-11-20, on Maven Central).
 
 ## 2. Stack
@@ -59,9 +62,11 @@ ClaudeVision/android/
 │                             (/chat), HealthProbe, ElevenLabsClient, Backoff
 ├── core/data/                Android. DataStore serializers, Keystore SecretCipher, SettingsRepository,
 │                             ModesRepository
-├── media/camera/             Android. PhoneCameraSource (CameraX), JpegEncoder, BarcodeAnalyzer (ML Kit),
+├── core/ui/                  Android + Compose. Theme, status colors, Material Symbols vectors, shared
+│                             components (connection status, banners, rationale dialog, turn-state pill)
+├── media/camera/             Android (created in Phase 3). PhoneCameraSource (CameraX), JpegEncoder, BarcodeAnalyzer (ML Kit),
 │                             CameraPreview composable
-├── media/audio/              Android. AndroidSpeechToText, SpeechOutputImpl (ExoPlayer / ElevenLabs /
+├── media/audio/              Android (created in Phase 4). AndroidSpeechToText, SpeechOutputImpl (ExoPlayer / ElevenLabs /
 │                             TextToSpeech queue), AudioRouterImpl, audio focus
 ├── wearables/                Android. GlassesSource (DAT), HEVC frame decoder, registration + permission
 │                             bridge, GlassesPreview composable  ← created in Phase 6
@@ -75,8 +80,9 @@ app ──► feature:session ──► media:camera ─┐
   │            │──────────► media:audio ──┤
   │            │──────────► wearables ────┤
   │            │──────────► core:data ────┼──► core:model
+  │            │──────────► core:ui ──────┤
   │            └──────────► core:network ─┘
-  └───► feature:settings ─► core:data, core:network, wearables, core:model
+  └───► feature:settings ─► core:data, core:network, core:ui, wearables, core:model
 ```
 
 #### Changes from the proposed layout, and why
@@ -90,6 +96,9 @@ app ──► feature:session ──► media:camera ─┐
   each other. `SessionController` gets implementations through Hilt (a
   `Map<FrameSourceType, FrameSource>` multibinding), so its logic tests run on
   the JVM with fakes.
+- **`core:ui` is added** (Phase 1). Theme, icons and the connection-status and
+  banner components are used by both feature modules. Without it, one feature
+  would depend on the other or the code would be duplicated.
 - **Kept as proposed:** two boundaries matter most.
   - `wearables`: DAT is stable since 1.0, but it is a fast-moving third-party
     SDK whose API changed a lot before 1.0 (iOS still uses 0.5 names), and its
@@ -449,19 +458,24 @@ until then. Every phase ends with `./gradlew assembleDebug`,
   - Mode-prefix composition; edit vs new reply; hands-free loop; interrupt.
   - QR auto-send; custom-mode CRUD (deleting the active mode → General);
     hidden-mode filtering.
+- **Real channel server** (opt-in, needs Bun): `ChannelServerIntegrationTest`
+  starts the unmodified `channel/server.ts` with a temporary `HOME`, a fixed
+  token and no ElevenLabs key, plays Claude's side over MCP stdio (`reply`,
+  `edit_message`), and checks connect, 401, events, and stop → reconnect.
+  Run with `-PchannelServer=/abs/path/channel/server.ts`; skipped otherwise.
 - **Device checklist per phase** (manual on the S26 Ultra): permissions,
   routing, screen-off, Samsung battery behavior.
 
-## 13. Development environment (before Phase 1)
+## 13. Development environment (set up before Phase 1; done 2026-12-04)
 
 | Item | Found on this machine | Needed |
 | --- | --- | --- |
-| JDK | 27 only | **JDK 21** (`jdk21-openjdk`). Gradle / AGP / Kotlin support for *running* on 27 is unverified. The build pins its daemon to 21 |
-| Android SDK | `/opt/android-sdk` (root-owned) has **only platform-tools** | User-owned SDK at `~/Android/Sdk`: cmdline-tools, `platforms;android-37`, build-tools, platform-tools. **You accept the SDK licenses** |
-| Bun | not installed (the `visionclaude` MCP server fails with "bun not found") | `bun` (Arch `extra`), to run the channel server for testing |
-| Channel server on Linux | `server.ts:534` spawns macOS `open`; this machine has none | Probably crashes at startup on Linux (PROTOCOL §6 Q5). Fix without touching the server: `~/.local/bin/open` shim → `xdg-open` |
+| JDK | 27 only | **Done:** JDK 21 (`jdk21-openjdk`), set as `org.gradle.java.home` in `~/.gradle/gradle.properties` |
+| Android SDK | `/opt/android-sdk` (root-owned) has **only platform-tools** | **Done:** user-owned SDK at `~/Android/Sdk` with cmdline-tools 24, platform-tools, build-tools 37.0.0, `android-37.0` and `android-37.2`. With cmdline-tools 24, `android sdk install` accepts the licenses itself |
+| Bun | not installed (the `visionclaude` MCP server fails with "bun not found") | **Done:** `bun` 1.4.5 (Arch `extra`), to run the channel server for testing |
+| Channel server on Linux | `server.ts:534` spawns macOS `open`; this machine has none | **Verified:** it crashes at startup (PROTOCOL §6 Q5). **Done:** `~/.local/bin/open` shim → `xdg-open`, no server change |
 | `.mcp.json` (repo root) | Pointed at `/Users/mrdulasolutions/…` (the original author's Mac) | **Done:** untracked and git-ignored; `.mcp.json.example` committed; the local copy points at this repo. `ClaudeVision/server/.mcp.json` has the same Mac path but sits in the Gateway server folder, so it is left untouched |
-| Phone | `adb devices` shows nothing; no Android udev rules installed | `android-udev` (Arch `extra`) for USB access, then USB debugging enabled on the S26 Ultra |
+| Phone | `adb devices` shows nothing; no Android udev rules installed | **Installed:** `android-udev` (creates group `adbusers`). **Still to do:** add yourself to `adbusers`, enable USB debugging on the S26 Ultra |
 | Firewall | firewalld, ufw, nftables and iptables services all inactive | Nothing to open |
 
 ## 14. Decisions (approved 2026-12-04)

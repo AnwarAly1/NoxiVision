@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="session_open_settings">Settings</string>
+    <string name="session_mode_channel">Channel mode</string>
+
+    <string name="session_welcome_title">Connect to your computer</string>
+    <string name="session_welcome_body">VisionClaude talks to the channel server running next to Claude Code on your computer. Enter its address and channel token in Settings.</string>
+    <string name="session_server">Server %1$s</string>
+
+    <string name="session_action_open_settings">Open Settings</string>
+    <string name="session_action_connect">Connect</string>
+    <string name="session_action_disconnect">Disconnect</string>
+    <string name="session_action_retry_now">Retry now</string>
+
+    <string name="session_banner_setup">Set the computer address and channel token in Settings.</string>
+    <string name="session_banner_lan_needed">VisionClaude needs local network access to reach your computer.</string>
+    <string name="session_banner_lan_denied">Local network access was denied, so VisionClaude can\'t reach your computer.</string>
+    <string name="session_banner_token">Token rejected. Copy the channel token from the dashboard on your computer.</string>
+    <string name="session_banner_gateway">This address is a Gateway server. This version connects to the channel server only.</string>
+    <string name="session_banner_action_allow">Allow</string>
+    <string name="session_banner_action_try_again">Try again</string>
+    <string name="session_banner_action_app_settings">Open app settings</string>
+</resources>

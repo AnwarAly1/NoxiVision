@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The channel and gateway servers speak plain ws:// and http:// on the LAN, at any
+     address the user enters (PROTOCOL.md: neither server offers TLS). Remote APIs
+     such as ElevenLabs are HTTPS. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -1,0 +1,290 @@
+package com.noxideus.visionclaude.feature.settings
+
+import android.content.ClipboardManager
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.noxideus.visionclaude.core.model.isActive
+import com.noxideus.visionclaude.core.network.ConnectionTestResult
+import com.noxideus.visionclaude.core.ui.component.ConnectionStatus
+import com.noxideus.visionclaude.core.ui.component.unreachableText
+import com.noxideus.visionclaude.core.ui.icon.VcIcons
+import com.noxideus.visionclaude.core.ui.openAppSettings
+import com.noxideus.visionclaude.core.ui.theme.StatusColors
+
+@Composable
+fun SettingsScreen(
+    onBack: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    SettingsContent(
+        state = state,
+        onBack = onBack,
+        onHostChange = viewModel::onHostChange,
+        onPortChange = viewModel::onPortChange,
+        onTokenChange = viewModel::onTokenChange,
+        onToggleTokenVisible = viewModel::onToggleTokenVisible,
+        onSave = viewModel::save,
+        onTest = viewModel::testConnection,
+        onConnect = viewModel::connect,
+        onDisconnect = viewModel::disconnect,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SettingsContent(
+    state: SettingsUiState,
+    onBack: () -> Unit,
+    onHostChange: (String) -> Unit,
+    onPortChange: (String) -> Unit,
+    onTokenChange: (String) -> Unit,
+    onToggleTokenVisible: () -> Unit,
+    onSave: () -> Unit,
+    onTest: () -> Unit,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.settings_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(painterResource(VcIcons.ArrowBack), contentDescription = stringResource(R.string.settings_back))
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            ConnectionCard(state, onConnect, onDisconnect)
+            ServerSection(state, onHostChange, onPortChange, onTokenChange, onToggleTokenVisible)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = onSave, enabled = state.loaded && state.dirty, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(if (state.dirty || !state.loaded) R.string.settings_save else R.string.settings_saved))
+                }
+                OutlinedButton(
+                    onClick = onTest,
+                    enabled = state.loaded && state.test != TestState.Running,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(if (state.test == TestState.Running) R.string.settings_testing else R.string.settings_test))
+                }
+            }
+            TestResultView(state.test)
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+private fun ConnectionCard(state: SettingsUiState, onConnect: () -> Unit, onDisconnect: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.settings_section_connection))
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ConnectionStatus(state.connection, showDetail = true, modifier = Modifier.weight(1f))
+                if (state.connection.isActive) {
+                    OutlinedButton(onClick = onDisconnect) { Text(stringResource(R.string.settings_disconnect)) }
+                } else {
+                    Button(onClick = onConnect, enabled = state.loaded) { Text(stringResource(R.string.settings_connect)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServerSection(
+    state: SettingsUiState,
+    onHostChange: (String) -> Unit,
+    onPortChange: (String) -> Unit,
+    onTokenChange: (String) -> Unit,
+    onToggleTokenVisible: () -> Unit,
+) {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.settings_section_server))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = state.host,
+                onValueChange = onHostChange,
+                label = { Text(stringResource(R.string.settings_host)) },
+                placeholder = { Text(stringResource(R.string.settings_host_placeholder)) },
+                isError = state.hostError != null,
+                supportingText = state.hostError?.let { { Text(errorText(it, R.string.settings_error_host_invalid)) } },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = state.port,
+                onValueChange = onPortChange,
+                label = { Text(stringResource(R.string.settings_port)) },
+                isError = state.portError != null,
+                supportingText = state.portError?.let { { Text(errorText(it, R.string.settings_error_port_invalid)) } },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                modifier = Modifier.weight(0.45f),
+            )
+        }
+        OutlinedTextField(
+            value = state.token,
+            onValueChange = onTokenChange,
+            label = { Text(stringResource(R.string.settings_token)) },
+            isError = state.tokenError != null,
+            supportingText = state.tokenError?.let { { Text(errorText(it, R.string.settings_error_required)) } },
+            singleLine = true,
+            visualTransformation = if (state.tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
+            trailingIcon = {
+                Row {
+                    IconButton(onClick = {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        val text = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)
+                        if (!text.isNullOrBlank()) onTokenChange(text.toString().trim())
+                    }) {
+                        Icon(painterResource(VcIcons.ContentPaste), contentDescription = stringResource(R.string.settings_token_paste))
+                    }
+                    IconButton(onClick = onToggleTokenVisible) {
+                        Icon(
+                            painterResource(if (state.tokenVisible) VcIcons.VisibilityOff else VcIcons.Visibility),
+                            contentDescription = stringResource(if (state.tokenVisible) R.string.settings_token_hide else R.string.settings_token_show),
+                        )
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (state.secretsUnreadable) {
+            Text(
+                stringResource(R.string.settings_secrets_unreadable),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Text(
+            stringResource(R.string.settings_token_help),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun errorText(error: FieldError, invalidRes: Int): String = when (error) {
+    FieldError.REQUIRED -> stringResource(R.string.settings_error_required)
+    FieldError.INVALID -> stringResource(invalidRes)
+}
+
+@Composable
+private fun TestResultView(test: TestState) {
+    val context = LocalContext.current
+    when (test) {
+        TestState.Idle -> Unit
+        TestState.Running -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            Text(stringResource(R.string.settings_testing), style = MaterialTheme.typography.bodyMedium)
+        }
+        is TestState.PermissionDenied -> Column {
+            ResultLine(ok = false, text = stringResource(R.string.settings_test_permission))
+            if (test.permanently) {
+                TextButton(onClick = { context.openAppSettings() }) { Text(stringResource(R.string.settings_test_permission_open)) }
+            }
+        }
+        is TestState.Done -> {
+            val result = test.result
+            ResultLine(ok = result is ConnectionTestResult.ChannelOk, text = testResultText(result))
+        }
+    }
+}
+
+@Composable
+private fun testResultText(result: ConnectionTestResult): String = when (result) {
+    is ConnectionTestResult.ChannelOk -> stringResource(
+        R.string.settings_test_ok,
+        stringResource(
+            when (result.serverTts) {
+                true -> R.string.settings_test_tts_on
+                false -> R.string.settings_test_tts_off
+                null -> R.string.settings_test_tts_unknown
+            },
+        ),
+    )
+    ConnectionTestResult.TokenRejected -> stringResource(R.string.settings_test_token)
+    is ConnectionTestResult.Unreachable -> stringResource(R.string.settings_test_unreachable, stringResource(unreachableText(result.reason)))
+    is ConnectionTestResult.HttpError -> stringResource(R.string.settings_test_http, result.code)
+    ConnectionTestResult.GatewayDetected -> stringResource(R.string.settings_test_gateway)
+    ConnectionTestResult.UnknownServer -> stringResource(R.string.settings_test_unknown)
+    ConnectionTestResult.NoHandshake -> stringResource(R.string.settings_test_no_handshake)
+    ConnectionTestResult.InvalidAddress -> stringResource(R.string.settings_test_invalid)
+}
+
+@Composable
+private fun ResultLine(ok: Boolean, text: String) {
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(
+            painter = painterResource(if (ok) VcIcons.CheckCircle else VcIcons.Error),
+            contentDescription = null,
+            tint = if (ok) StatusColors.Green else StatusColors.Red,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
+}

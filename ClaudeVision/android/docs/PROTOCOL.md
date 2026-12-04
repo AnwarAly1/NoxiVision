@@ -326,7 +326,7 @@ not json                                                                      //
 | Q2 | `/files/*` bypasses auth, and the outbox is never cleaned | None. Audio URLs keep working |
 | Q3 | `edit_message` does not check that the id exists | An unknown id becomes a new transcript entry |
 | Q4 | The `reply` tool's `reply_to` argument is ignored. `files` are copied to the outbox, but no URL is sent to the phone (`:216-222`) | Attachments are invisible to clients (same on iOS) |
-| Q5 | `Bun.spawn(['open', …])` runs at top level (`:534`). `open` exists on macOS but not on this Linux machine; Bun throws when an executable is missing from `PATH` | The channel server will **likely crash right after startup on Linux**. Workaround without touching the server: put an `open` shim on `PATH` (`exec xdg-open "$@"`). Verify in Phase 1 |
+| Q5 | `Bun.spawn(['open', …])` runs at top level (`:534`). `open` exists on macOS but not on this Linux machine; Bun throws when an executable is missing from `PATH` | **Verified in Phase 1:** the channel server crashes right after startup on Linux (`ENOENT` from `Bun.spawn`). Workaround without touching the server: put an `open` shim on `PATH` (`exec xdg-open "$@"`) |
 | Q6 | `/send-sms` uses AppleScript | macOS only. Not used by the app |
 | Q7 | Both servers default to port 18790 | Auto-detect (§3) handles it |
 

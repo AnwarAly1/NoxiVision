@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+
+    <string name="settings_section_connection">Connection</string>
+    <string name="settings_connect">Connect</string>
+    <string name="settings_disconnect">Disconnect</string>
+
+    <string name="settings_section_server">Channel server</string>
+    <string name="settings_host">Computer address</string>
+    <string name="settings_host_placeholder">192.168.x.x</string>
+    <string name="settings_port">Port</string>
+    <string name="settings_token">Channel token</string>
+    <string name="settings_token_show">Show token</string>
+    <string name="settings_token_hide">Hide token</string>
+    <string name="settings_token_paste">Paste token</string>
+    <string name="settings_token_help">The token is shown on the dashboard at http://localhost:18790 on your computer and in the server log. It is stored encrypted on this phone.</string>
+    <string name="settings_secrets_unreadable">The saved token could not be decrypted. Enter it again.</string>
+
+    <string name="settings_error_required">Required</string>
+    <string name="settings_error_host_invalid">Enter an IP address or host name, without http://</string>
+    <string name="settings_error_port_invalid">Enter a port from 1 to 65535</string>
+
+    <string name="settings_save">Save</string>
+    <string name="settings_saved">Saved</string>
+    <string name="settings_test">Test connection</string>
+    <string name="settings_testing">Testing…</string>
+
+    <string name="settings_test_ok">OK: channel server reached and token accepted. Server voice: %1$s.</string>
+    <string name="settings_test_tts_on">on</string>
+    <string name="settings_test_tts_off">off</string>
+    <string name="settings_test_tts_unknown">unknown</string>
+    <string name="settings_test_token">The server rejected this token. Copy it from the dashboard on your computer.</string>
+    <string name="settings_test_unreachable">Can\'t reach the server: %1$s. Check that the phone and the computer are on the same Wi-Fi and that the server is running.</string>
+    <string name="settings_test_http">The server answered with HTTP %1$d.</string>
+    <string name="settings_test_gateway">This address is a Gateway server. This version connects to the channel server only.</string>
+    <string name="settings_test_unknown">Something answered, but it is not a VisionClaude server. Check the port.</string>
+    <string name="settings_test_no_handshake">The server is up but did not confirm the WebSocket connection.</string>
+    <string name="settings_test_invalid">That address is not valid.</string>
+    <string name="settings_test_permission">Local network access is needed to reach your computer.</string>
+    <string name="settings_test_permission_open">Open app settings</string>
+</resources>

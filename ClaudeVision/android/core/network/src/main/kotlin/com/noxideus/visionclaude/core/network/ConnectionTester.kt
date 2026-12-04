@@ -1,0 +1,118 @@
+package com.noxideus.visionclaude.core.network
+
+import com.noxideus.visionclaude.core.model.ConnectionFailure
+import com.noxideus.visionclaude.core.model.ServerEndpoint
+import com.noxideus.visionclaude.core.model.UnreachableReason
+import com.noxideus.visionclaude.core.network.channel.ChannelCodec
+import com.noxideus.visionclaude.core.network.channel.ServerFrame
+import com.noxideus.visionclaude.core.network.health.HealthChecker
+import com.noxideus.visionclaude.core.network.health.HealthResult
+import com.noxideus.visionclaude.core.network.health.ServerKind
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+
+sealed interface ConnectionTestResult {
+    /** Server reachable and the token accepted. */
+    data class ChannelOk(val clients: Int?, val serverTts: Boolean?) : ConnectionTestResult
+
+    data object TokenRejected : ConnectionTestResult
+
+    data class Unreachable(val reason: UnreachableReason) : ConnectionTestResult
+
+    data class HttpError(val code: Int) : ConnectionTestResult
+
+    /** The address answers as the Gateway server (supported from Phase 7). */
+    data object GatewayDetected : ConnectionTestResult
+
+    /** Something answers `/health`, but it is neither VisionClaude server. */
+    data object UnknownServer : ConnectionTestResult
+
+    /** `/health` is fine, but the WebSocket never confirmed the connection. */
+    data object NoHandshake : ConnectionTestResult
+
+    data object InvalidAddress : ConnectionTestResult
+}
+
+fun interface ServerTester {
+    suspend fun test(endpoint: ServerEndpoint): ConnectionTestResult
+}
+
+/**
+ * Test Connection (PARITY J2): `/health` alone does not check the token
+ * (PROTOCOL.md §1.6), so a Channel server also gets a short WebSocket probe.
+ */
+class ConnectionTester(
+    private val client: OkHttpClient,
+    private val healthProbe: HealthChecker,
+    private val handshakeTimeoutMs: Long = DEFAULT_HANDSHAKE_TIMEOUT_MS,
+) : ServerTester {
+    override suspend fun test(endpoint: ServerEndpoint): ConnectionTestResult {
+        val base = EndpointUrls.httpBase(endpoint) ?: return ConnectionTestResult.InvalidAddress
+        return when (val health = healthProbe.check(endpoint)) {
+            HealthResult.InvalidAddress -> ConnectionTestResult.InvalidAddress
+            is HealthResult.Unreachable -> ConnectionTestResult.Unreachable(health.reason)
+            is HealthResult.HttpError -> ConnectionTestResult.HttpError(health.code)
+            is HealthResult.Ok -> when (val kind = health.kind) {
+                is ServerKind.Channel -> probeWebSocket(
+                    request = Request.Builder()
+                        .url(EndpointUrls.webSocket(base))
+                        .header("Authorization", "Bearer ${endpoint.token}")
+                        .build(),
+                    onConnected = ConnectionTestResult.ChannelOk(kind.clients, kind.tts),
+                )
+                is ServerKind.Gateway -> ConnectionTestResult.GatewayDetected
+                ServerKind.Unknown -> ConnectionTestResult.UnknownServer
+            }
+        }
+    }
+
+    private suspend fun probeWebSocket(
+        request: Request,
+        onConnected: ConnectionTestResult,
+    ): ConnectionTestResult {
+        val result = CompletableDeferred<ConnectionTestResult>()
+        val socket = client.newWebSocket(
+            request,
+            object : WebSocketListener() {
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    val frame = ChannelCodec.decode(text)
+                    if (frame is ServerFrame.Status && frame.status == "connected") result.complete(onConnected)
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    val outcome = if (response?.code == 401) {
+                        ConnectionTestResult.TokenRejected
+                    } else {
+                        when (val failure = FailureClassifier.classify(t, response, opened = false)) {
+                            is ConnectionFailure.Unreachable -> ConnectionTestResult.Unreachable(failure.reason)
+                            is ConnectionFailure.HttpError -> ConnectionTestResult.HttpError(failure.code)
+                            else -> ConnectionTestResult.NoHandshake
+                        }
+                    }
+                    result.complete(outcome)
+                }
+
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    result.complete(ConnectionTestResult.NoHandshake)
+                }
+            },
+        )
+        val outcome = try {
+            withTimeoutOrNull(handshakeTimeoutMs) { result.await() } ?: ConnectionTestResult.NoHandshake
+        } catch (e: Throwable) {
+            socket.cancel()
+            throw e
+        }
+        if (outcome is ConnectionTestResult.ChannelOk) socket.close(1000, "connection test") else socket.cancel()
+        return outcome
+    }
+
+    companion object {
+        const val DEFAULT_HANDSHAKE_TIMEOUT_MS = 5_000L
+    }
+}

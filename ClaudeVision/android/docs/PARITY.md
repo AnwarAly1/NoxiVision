@@ -25,10 +25,10 @@ iOS file abbreviations: `SVM` = ViewModels/SessionViewModel.swift,
 | # | iOS behavior | iOS source | Android plan | Phase | Risk |
 | --- | --- | --- | --- | --- | --- |
 | A1 | WebSocket to `ws://host:port/ws` with `Authorization: Bearer` + `?token=` | `CC:17`, `CB:44-61` | OkHttp `WebSocket`, `Authorization` header only **Δ** | P1 | L |
-| A2 | "Connected" only after `{type:status,status:connected}` | `CB:107-115` | Same: `ConnectionState.Connected` on that frame. `onOpen` = `Handshaking` | P1 | L |
+| A2 | "Connected" only after `{type:status,status:connected}` | `CB:107-115` | Same: `ConnectionState.Connected` on that frame. Between `onOpen` and that frame the state stays `Connecting`; no frame within 10 s fails the attempt and backs off | P1 | L |
 | A3 | Ping every 30 s | `CB:253-262` | `OkHttpClient.pingInterval(30 s)`. A missed pong fails the socket, which triggers reconnect | P1 | L |
 | A4 | Reconnect: linear `min(n·2, 10)` s, "max 5" attempts (counter is reset in `connectWebSocket`, so retries never stop); a 401 is retried forever | `CB:240-251`, `CB:46` | Exponential backoff 1→2→4→8→16→30 s cap, ±20 % jitter, unlimited while the session is active; reset on `connected`; immediate retry when the network returns (`ConnectivityManager` callback); **stop on 401** **Δ** | P1 | L |
-| A5 | Health check on connect (log only) | `SVM:190-206` | `/health` on connect. Also drives Auto mode detection (PROTOCOL §3) | P1 | L |
+| A5 | Health check on connect (log only) | `SVM:190-206` | `/health` on connect. Also drives Auto mode detection (PROTOCOL §3). Until P7, a Gateway answer on that address shows a banner and disconnects | P1 | L |
 | A6 | Connection status dot (green/red) + mode icon (bolt = channel, globe = gateway) | `CV:305-361` | Same in the top bar, plus a text status: Connecting / Reconnecting in N s / Token rejected / Unreachable | P1 | L |
 | A7 | Connect from Settings toolbar or from the mic button when disconnected | `SV:62-71`, `CV:520-524` | Same. Connect is idempotent and closes any existing socket first (iOS opens a second `URLSession`) **Δ** | P1 | L |
 | A8 | Auto-connect on launch after the speech permission prompt | `CV:145-152` | Auto-connect on launch if host and token are set. Permissions are requested at the moment of use, not at launch **Δ** | P1 | L |

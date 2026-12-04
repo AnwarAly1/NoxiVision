@@ -1,0 +1,236 @@
+package com.noxideus.visionclaude.feature.settings
+
+import com.google.common.truth.Truth.assertThat
+import com.noxideus.visionclaude.core.model.AppPermission
+import com.noxideus.visionclaude.core.model.AppSettings
+import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.PermissionChecker
+import com.noxideus.visionclaude.core.model.PermissionCoordinator
+import com.noxideus.visionclaude.core.model.PermissionResult
+import com.noxideus.visionclaude.core.model.ServerEndpoint
+import com.noxideus.visionclaude.core.model.ServerSettings
+import com.noxideus.visionclaude.core.model.SessionConnection
+import com.noxideus.visionclaude.core.model.SettingsRepository
+import com.noxideus.visionclaude.core.network.ConnectionTestResult
+import com.noxideus.visionclaude.core.network.ServerTester
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SettingsViewModelTest {
+
+    private class FakeSettings(initial: AppSettings) : SettingsRepository {
+        val state = MutableStateFlow(initial)
+        val saves = mutableListOf<ServerSettings>()
+        override val settings: Flow<AppSettings> = state
+        override suspend fun current() = state.first()
+        override suspend fun updateServer(server: ServerSettings) {
+            saves += server
+            state.value = state.value.copy(server = server)
+        }
+    }
+
+    private class FakeSession : SessionConnection {
+        override val connection = MutableStateFlow<ConnectionState>(ConnectionState.Idle)
+        var connects = 0
+        var disconnects = 0
+        var reconnects = 0
+        override fun connect() { connects++ }
+        override fun disconnect() { disconnects++ }
+        override fun reconnectIfActive() { reconnects++ }
+    }
+
+    private class FakeTester : ServerTester {
+        val tested = mutableListOf<ServerEndpoint>()
+        var next = CompletableDeferred<ConnectionTestResult>()
+        override suspend fun test(endpoint: ServerEndpoint): ConnectionTestResult {
+            tested += endpoint
+            return next.await()
+        }
+    }
+
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val session = FakeSession()
+    private val tester = FakeTester()
+    private var granted = true
+    private val permissions = PermissionChecker { granted }
+    private val requester = PermissionCoordinator()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun viewModel(settings: FakeSettings = FakeSettings(SAVED)) =
+        SettingsViewModel(settings, session, tester, permissions, requester)
+
+    @Test
+    fun `loads the saved settings into the form`() = runTest(dispatcher) {
+        val vm = viewModel(FakeSettings(SAVED.copy(secretsUnreadable = true)))
+        val state = vm.state.value
+        assertThat(state.loaded).isTrue()
+        assertThat(state.host).isEqualTo("192.168.1.20")
+        assertThat(state.port).isEqualTo("18790")
+        assertThat(state.token).isEqualTo("tok")
+        assertThat(state.dirty).isFalse()
+        assertThat(state.secretsUnreadable).isTrue()
+    }
+
+    @Test
+    fun `edits mark the form dirty, reverting clears it`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onHostChange("192.168.1.21")
+        assertThat(vm.state.value.dirty).isTrue()
+        vm.onHostChange("192.168.1.20")
+        assertThat(vm.state.value.dirty).isFalse()
+        vm.onPortChange("18791")
+        assertThat(vm.state.value.dirty).isTrue()
+    }
+
+    @Test
+    fun `port field keeps digits only, at most five`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onPortChange("18a79-0123")
+        assertThat(vm.state.value.port).isEqualTo("18790")
+    }
+
+    @Test
+    fun `invalid fields are flagged and nothing is saved`() = runTest(dispatcher) {
+        val settings = FakeSettings(AppSettings())
+        val vm = viewModel(settings)
+
+        vm.save()
+        assertThat(vm.state.value.hostError).isEqualTo(FieldError.REQUIRED)
+
+        vm.onHostChange("has space")
+        vm.onPortChange("70000")
+        vm.save()
+        assertThat(vm.state.value.hostError).isEqualTo(FieldError.INVALID)
+        assertThat(vm.state.value.portError).isEqualTo(FieldError.INVALID)
+
+        vm.onHostChange("192.168.1.20")
+        vm.onPortChange("0")
+        vm.save()
+        assertThat(vm.state.value.hostError).isNull()
+        assertThat(vm.state.value.portError).isEqualTo(FieldError.INVALID)
+        assertThat(settings.saves).isEmpty()
+    }
+
+    @Test
+    fun `save trims, persists and restarts an active connection`() = runTest(dispatcher) {
+        val settings = FakeSettings(AppSettings())
+        val vm = viewModel(settings)
+        vm.onHostChange("  192.168.1.30 ")
+        vm.onTokenChange(" new-token ")
+
+        vm.save()
+
+        assertThat(settings.saves).containsExactly(ServerSettings("192.168.1.30", 18790, "new-token"))
+        assertThat(vm.state.value.dirty).isFalse()
+        assertThat(session.reconnects).isEqualTo(1)
+    }
+
+    @Test
+    fun `a pasted URL fills host and port`() = runTest(dispatcher) {
+        val settings = FakeSettings(AppSettings())
+        val vm = viewModel(settings)
+        vm.onHostChange("http://192.168.1.30:18791/")
+        vm.save()
+
+        assertThat(vm.state.value.host).isEqualTo("192.168.1.30")
+        assertThat(vm.state.value.port).isEqualTo("18791")
+        assertThat(settings.saves.single()).isEqualTo(ServerSettings("192.168.1.30", 18791, ""))
+    }
+
+    @Test
+    fun `save allows an empty token, connect and test do not`() = runTest(dispatcher) {
+        val settings = FakeSettings(AppSettings())
+        val vm = viewModel(settings)
+        vm.onHostChange("192.168.1.30")
+
+        vm.save()
+        assertThat(settings.saves).hasSize(1)
+
+        vm.connect()
+        assertThat(vm.state.value.tokenError).isEqualTo(FieldError.REQUIRED)
+        assertThat(session.connects).isEqualTo(0)
+
+        vm.testConnection()
+        assertThat(tester.tested).isEmpty()
+    }
+
+    @Test
+    fun `connect saves pending edits first`() = runTest(dispatcher) {
+        val settings = FakeSettings(SAVED)
+        val vm = viewModel(settings)
+        vm.onTokenChange("other")
+
+        vm.connect()
+
+        assertThat(settings.saves.single().token).isEqualTo("other")
+        assertThat(session.connects).isEqualTo(1)
+    }
+
+    @Test
+    fun `test uses the form values, saved or not`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onHostChange("10.0.0.5")
+
+        vm.testConnection()
+        assertThat(vm.state.value.test).isEqualTo(TestState.Running)
+        assertThat(tester.tested.single()).isEqualTo(ServerEndpoint("10.0.0.5", 18790, "tok"))
+
+        tester.next.complete(ConnectionTestResult.TokenRejected)
+        assertThat(vm.state.value.test).isEqualTo(TestState.Done(ConnectionTestResult.TokenRejected))
+    }
+
+    @Test
+    fun `test asks for the local network permission first`() = runTest(dispatcher) {
+        granted = false
+        val vm = viewModel()
+
+        vm.testConnection()
+        assertThat(requester.pending.value).isEqualTo(AppPermission.LOCAL_NETWORK)
+        assertThat(tester.tested).isEmpty()
+
+        requester.onResult(AppPermission.LOCAL_NETWORK, PermissionResult.DENIED_PERMANENTLY)
+        assertThat(vm.state.value.test).isEqualTo(TestState.PermissionDenied(permanently = true))
+        assertThat(tester.tested).isEmpty()
+    }
+
+    @Test
+    fun `editing a field clears the previous test result`() = runTest(dispatcher) {
+        val vm = viewModel()
+        tester.next.complete(ConnectionTestResult.NoHandshake)
+        vm.testConnection()
+        assertThat(vm.state.value.test).isEqualTo(TestState.Done(ConnectionTestResult.NoHandshake))
+
+        vm.onTokenChange("x")
+        assertThat(vm.state.value.test).isEqualTo(TestState.Idle)
+    }
+
+    @Test
+    fun `connection state mirrors the session, and disconnect reaches it`() = runTest(dispatcher) {
+        val vm = viewModel()
+        session.connection.value = ConnectionState.Connected
+        assertThat(vm.state.value.connection).isEqualTo(ConnectionState.Connected)
+        vm.disconnect()
+        assertThat(session.disconnects).isEqualTo(1)
+    }
+
+    private companion object {
+        val SAVED = AppSettings(server = ServerSettings("192.168.1.20", 18790, "tok"))
+    }
+}

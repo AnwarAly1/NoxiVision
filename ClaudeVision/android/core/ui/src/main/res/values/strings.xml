@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Connection status (PARITY A6, A10) -->
+    <string name="vc_status_idle">Disconnected</string>
+    <string name="vc_status_connecting">Connecting…</string>
+    <string name="vc_status_connected">Connected</string>
+    <string name="vc_status_reconnecting_in">Reconnecting in %1$d s</string>
+    <string name="vc_status_reconnecting_now">Reconnecting…</string>
+    <string name="vc_status_token_rejected">Token rejected</string>
+
+    <string name="vc_cause_timeout">No answer from the server (timeout)</string>
+    <string name="vc_cause_refused">Connection refused. Is the server running?</string>
+    <string name="vc_cause_dns">Host name not found</string>
+    <string name="vc_cause_no_route">Network unreachable</string>
+    <string name="vc_cause_unreachable">Server unreachable</string>
+    <string name="vc_cause_http">Server error (HTTP %1$d)</string>
+    <string name="vc_cause_handshake">The server did not confirm the connection</string>
+    <string name="vc_cause_dropped">Connection lost</string>
+    <string name="vc_cause_token">The server rejected the channel token</string>
+
+    <!-- Session state pill (PARITY L2, iOS SessionState raw values) -->
+    <string name="vc_turn_disconnected">Disconnected</string>
+    <string name="vc_turn_ready">Ready</string>
+    <string name="vc_turn_listening">Listening</string>
+    <string name="vc_turn_thinking">Thinking</string>
+    <string name="vc_turn_speaking">Speaking</string>
+
+    <string name="vc_action_dismiss">Dismiss</string>
+    <string name="vc_action_continue">Continue</string>
+    <string name="vc_action_not_now">Not now</string>
+</resources>

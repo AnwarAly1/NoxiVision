@@ -1,0 +1,87 @@
+package com.noxideus.visionclaude.permission
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.core.app.ActivityCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.noxideus.visionclaude.R
+import com.noxideus.visionclaude.core.model.AppPermission
+import com.noxideus.visionclaude.core.model.PermissionRequester
+import com.noxideus.visionclaude.core.model.PermissionResult
+import com.noxideus.visionclaude.core.ui.component.PermissionRationaleDialog
+import com.noxideus.visionclaude.core.ui.icon.VcIcons
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.StateFlow
+import javax.inject.Inject
+
+/** The platform permission behind an [AppPermission] on this OS version, or null if none is needed. */
+fun AppPermission.manifestPermission(): String? = when (this) {
+    AppPermission.LOCAL_NETWORK ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) Manifest.permission.ACCESS_LOCAL_NETWORK else null
+}
+
+@HiltViewModel
+class PermissionViewModel @Inject constructor(
+    private val requester: PermissionRequester,
+) : ViewModel() {
+    val pending: StateFlow<AppPermission?> = requester.pending
+
+    fun onResult(permission: AppPermission, result: PermissionResult) = requester.onResult(permission, result)
+}
+
+/**
+ * Serves [PermissionRequester] requests from anywhere in the app: rationale
+ * first, then the system prompt (ARCHITECTURE.md §9).
+ */
+@Composable
+fun PermissionHost(viewModel: PermissionViewModel = hiltViewModel()) {
+    val pending by viewModel.pending.collectAsStateWithLifecycle()
+    val activity = LocalActivity.current
+    var systemPromptShown by remember(pending) { mutableStateOf(false) }
+
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val permission = pending ?: return@rememberLauncherForActivityResult
+        val name = permission.manifestPermission()
+        val result = when {
+            granted -> PermissionResult.GRANTED
+            // After a denial, "should show rationale" is false only when the system won't ask again.
+            activity != null && name != null && !ActivityCompat.shouldShowRequestPermissionRationale(activity, name) ->
+                PermissionResult.DENIED_PERMANENTLY
+            else -> PermissionResult.DENIED
+        }
+        viewModel.onResult(permission, result)
+    }
+
+    val permission = pending ?: return
+    val name = permission.manifestPermission()
+    if (name == null) {
+        LaunchedEffect(permission) { viewModel.onResult(permission, PermissionResult.GRANTED) }
+        return
+    }
+    if (systemPromptShown) return
+
+    when (permission) {
+        AppPermission.LOCAL_NETWORK -> PermissionRationaleDialog(
+            icon = VcIcons.Lan,
+            title = stringResource(R.string.permission_local_network_title),
+            body = stringResource(R.string.permission_local_network_body),
+            onContinue = {
+                systemPromptShown = true
+                launcher.launch(name)
+            },
+            onNotNow = { viewModel.onResult(permission, PermissionResult.DENIED) },
+        )
+    }
+}

@@ -1,0 +1,15 @@
+# Gradle / Android build output
+.gradle/
+.kotlin/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Machine-specific: SDK path and DAT credentials (see docs/ARCHITECTURE.md §7.5)
+local.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store

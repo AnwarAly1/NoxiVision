@@ -1,0 +1,53 @@
+package com.noxideus.visionclaude.core.data.settings
+
+import androidx.datastore.core.CorruptionException
+import androidx.datastore.core.Serializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import java.io.InputStream
+import java.io.OutputStream
+
+/**
+ * On-disk settings (`files/datastore/settings.json`). Secrets are stored only as
+ * [com.noxideus.visionclaude.core.data.SecretCipher] blobs. Later phases add
+ * fields with defaults; unknown keys are ignored, so old and new files both load.
+ */
+@Serializable
+data class StoredSettings(
+    val version: Int = CURRENT_VERSION,
+    val server: StoredServer = StoredServer(),
+) {
+    companion object {
+        const val CURRENT_VERSION = 1
+    }
+}
+
+@Serializable
+data class StoredServer(
+    val host: String = "",
+    val port: Int = 18790,
+    /** Encrypted channel token, or null when none is set. */
+    val tokenCipher: String? = null,
+)
+
+object StoredSettingsSerializer : Serializer<StoredSettings> {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    override val defaultValue: StoredSettings = StoredSettings()
+
+    override suspend fun readFrom(input: InputStream): StoredSettings = try {
+        json.decodeFromString(StoredSettings.serializer(), input.readBytes().decodeToString())
+    } catch (e: SerializationException) {
+        throw CorruptionException("settings.json is not valid", e)
+    } catch (e: IllegalArgumentException) {
+        throw CorruptionException("settings.json is not valid", e)
+    }
+
+    override suspend fun writeTo(t: StoredSettings, output: OutputStream) {
+        output.write(json.encodeToString(StoredSettings.serializer(), t).encodeToByteArray())
+    }
+}
