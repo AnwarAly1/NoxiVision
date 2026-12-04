@@ -138,6 +138,20 @@ class SessionControllerTest {
     }
 
     @Test
+    fun `coming back to the foreground skips a pending backoff`() = runControllerTest {
+        val controller = controller()
+        transport.connection.value = ConnectionState.Connected
+        controller.onUiStarted()
+        assertThat(transport.retries).isEqualTo(0)
+        controller.onUiStopped()
+
+        // In the background Android blocked the network and the backoff grew.
+        transport.connection.value = ConnectionState.Reconnecting(5, 30_000, ConnectionFailure.Unreachable(UnreachableReason.TIMEOUT))
+        controller.onUiStarted()
+        assertThat(transport.retries).isEqualTo(1)
+    }
+
+    @Test
     fun `a gateway server on this address is reported and disconnected`() = runControllerTest {
         health.result = HealthResult.Ok(ServerKind.Gateway(12.0))
         val controller = controller()

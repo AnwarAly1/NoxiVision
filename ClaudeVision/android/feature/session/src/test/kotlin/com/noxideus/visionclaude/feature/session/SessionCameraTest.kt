@@ -50,6 +50,24 @@ class SessionCameraTest {
     }
 
     @Test
+    fun `a second UI starting before the first stops keeps the camera running`() = runCameraTest {
+        // On the S26: a launch intent created a new activity on top; the old one stopped last.
+        val controller = controller()
+        controller.onUiStarted()
+        controller.onUiStarted()
+        controller.onUiStopped()
+        assertThat(frames.running).isTrue()
+
+        controller.onUiStopped()
+        assertThat(frames.running).isFalse()
+
+        // More stops than starts never goes below zero.
+        controller.onUiStopped()
+        controller.onUiStarted()
+        assertThat(frames.running).isTrue()
+    }
+
+    @Test
     fun `new capture settings reach the running camera`() = runCameraTest {
         val controller = controller()
         controller.onUiStarted()

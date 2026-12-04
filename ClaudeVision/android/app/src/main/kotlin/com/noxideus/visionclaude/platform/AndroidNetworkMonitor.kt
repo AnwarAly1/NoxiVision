@@ -12,7 +12,7 @@ import javax.inject.Inject
 
 /**
  * Emits true each time a default network becomes available (including a switch
- * from mobile data to Wi-Fi), false when none is left.
+ * from mobile data to Wi-Fi) or this app may use it again, false when none is left.
  */
 class AndroidNetworkMonitor @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -31,6 +31,12 @@ class AndroidNetworkMonitor @Inject constructor(
 
             override fun onLost(network: Network) {
                 trySend(manager.activeNetwork != null)
+            }
+
+            // Android blocks the network for apps in the background (no foreground service until
+            // Phase 7) and unblocks it when the app comes back; the network itself never went away.
+            override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
+                if (!blocked) trySend(true)
             }
         }
         manager.registerDefaultNetworkCallback(callback)

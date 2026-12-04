@@ -158,6 +158,9 @@ class SessionController @Inject constructor(
 
     /** The app's UI is in the foreground (activity started). The camera runs only then until Phase 7. */
     private val uiVisible = MutableStateFlow(false)
+
+    /** Started UIs: a new one can start before the old one stops, so a flag alone is not enough. */
+    private var startedUis = 0
     private var cameraAutoAsked = false
     private var cameraRequestJob: Job? = null
 
@@ -225,16 +228,26 @@ class SessionController @Inject constructor(
 
     fun retryNow() = transport.retryNow()
 
-    /** The app came to the foreground: the camera may run (and access may have been granted in system settings). */
+    /**
+     * The app came to the foreground: the camera may run (and access may have been granted in
+     * system settings). A pending reconnect runs now: in the background Android blocks the
+     * network, so the backoff may have grown while nothing could get through.
+     */
     fun onUiStarted() {
+        startedUis++
         refreshCameraAccess()
         uiVisible.value = true
-        if (transport.connection.value == ConnectionState.Connected) maybeAskForCamera()
+        when (transport.connection.value) {
+            ConnectionState.Connected -> maybeAskForCamera()
+            is ConnectionState.Reconnecting -> transport.retryNow()
+            else -> Unit
+        }
     }
 
     /** The app went to the background: the camera stops and its last frame is dropped. */
     fun onUiStopped() {
-        uiVisible.value = false
+        startedUis = (startedUis - 1).coerceAtLeast(0)
+        uiVisible.value = startedUis > 0
     }
 
     /** Asks for the camera (rationale, then the system prompt). From the camera notice, or once after connecting. */

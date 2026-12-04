@@ -11,7 +11,7 @@ Native Android client with feature parity with the iOS app
 
 | Constraint | Value | Source |
 | --- | --- | --- |
-| Language / UI | Kotlin, Jetpack Compose, Material 3, single activity | Brief |
+| Language / UI | Kotlin, Jetpack Compose, Material 3, single activity (`launchMode="singleTask"`, so any launch or callback link reuses it) | Brief |
 | Architecture | MVVM + unidirectional data flow (`StateFlow`) | Brief |
 | minSdk | **29** (Android 10). The DAT 1.1.0 AARs declare `minSdkVersion="29"` (checked in the published `mwdat-core` / `mwdat-camera` manifests) | Brief, Maven Central |
 | compileSdk / targetSdk | compileSdk **37.2** (`compileSdk = 37` + `compileSdkMinor = 2`: Compose 1.13 AARs require 37.1 or later); targetSdk **37** (Android 17, stable since 2026-06-16; on the S26 Ultra since One UI 9) | developer.android.com, AAR metadata |
