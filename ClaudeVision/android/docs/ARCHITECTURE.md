@@ -453,8 +453,16 @@ Any API detail not covered by these docs is looked up through
   `frameIntervalMs` at the quality setting (`YuvImage`) and, only while the
   preview is shown, converts to ARGB into three rotating bitmaps (≤ 30 fps).
 - Verified with MockDeviceKit on the API 36 emulator: a 540×960 HEVC clip
-  decodes, previews and reaches the server as `…-rayban.jpg`. Option A
-  remains the fallback if the S26's decoders misbehave.
+  decodes, previews and reaches the server as `…-rayban.jpg`.
+- Verified on the S26 Ultra with Oakley Meta HSTN (2026-12-05). The glasses
+  send 720×1280 HEVC, which `c2.android.hevc.decoder` decodes, and a glasses
+  frame reached the channel and got a reply.
+  - Folded glasses: the app waits, then streams once they are unfolded. The
+    first start right after unfolding was refused (`NO_ELIGIBLE_DEVICE`),
+    and the 3 s retry streamed.
+  - Phone Bluetooth off for 25 s: the session ended at once as DISCONNECTED,
+    and video streamed again 5 s after Bluetooth came back.
+  - Option A stays the fallback if a decoder misbehaves.
 
 ### 7.4 Developing without glasses or Developer Mode
 
