@@ -3,6 +3,8 @@ package com.noxideus.visionclaude.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.noxideus.visionclaude.core.model.AppPermission
+import com.noxideus.visionclaude.core.model.BatteryOptimization
+import com.noxideus.visionclaude.core.model.ConnectionMode
 import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.ElevenLabsSettings
 import com.noxideus.visionclaude.core.model.ElevenLabsVoices
@@ -16,6 +18,7 @@ import com.noxideus.visionclaude.core.model.PermissionChecker
 import com.noxideus.visionclaude.core.model.PermissionRequester
 import com.noxideus.visionclaude.core.model.PermissionResult
 import com.noxideus.visionclaude.core.model.ServerSettings
+import com.noxideus.visionclaude.core.model.ServerType
 import com.noxideus.visionclaude.core.model.SessionConnection
 import com.noxideus.visionclaude.core.model.OnDeviceStatus
 import com.noxideus.visionclaude.core.model.RecognitionLanguages
@@ -55,6 +58,11 @@ data class SettingsUiState(
     val port: String = ServerSettings.DEFAULT_PORT.toString(),
     val token: String = "",
     val tokenVisible: Boolean = false,
+    /** Auto / Channel / Gateway (PARITY J10). Saved with Save, like the address. */
+    val mode: ConnectionMode = ConnectionMode.AUTO,
+    /** The optional `X-Gateway-Key` (PROTOCOL.md §2.1), stored encrypted. */
+    val gatewayKey: String = "",
+    val gatewayKeyVisible: Boolean = false,
     val hostError: FieldError? = null,
     val portError: FieldError? = null,
     val tokenError: FieldError? = null,
@@ -63,6 +71,12 @@ data class SettingsUiState(
     val secretsUnreadable: Boolean = false,
     val test: TestState = TestState.Idle,
     val connection: ConnectionState = ConnectionState.Idle,
+    /** The server the connection reached; Auto mode shows which one it found. */
+    val serverType: ServerType? = null,
+    /** Android may stop long sessions with the screen off (ARCHITECTURE.md §8). */
+    val batteryOptimized: Boolean = false,
+    /** Without it the session service runs with its notification hidden (Android 13+). */
+    val notificationsAllowed: Boolean = true,
     /** Capture settings as shown by the sliders; saved when a drag ends (PARITY J4). */
     val camera: FrameConfig = FrameConfig(),
     /** Status of the active source. */
@@ -107,6 +121,7 @@ class SettingsViewModel @Inject constructor(
     private val speechToText: SpeechToText,
     private val glasses: GlassesManager,
     private val simulatedGlasses: SimulatedGlasses,
+    private val battery: BatteryOptimization,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SettingsUiState(simulatedGlassesAvailable = simulatedGlasses.available))
@@ -130,6 +145,8 @@ class SettingsViewModel @Inject constructor(
                     host = current.server.host,
                     port = current.server.port.toString(),
                     token = current.server.token,
+                    mode = current.server.mode,
+                    gatewayKey = current.server.gatewayKey,
                     secretsUnreadable = current.secretsUnreadable,
                     camera = current.camera,
                     speech = current.speech,
@@ -145,6 +162,10 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             session.connection.collect { connection -> _state.update { it.copy(connection = connection) } }
         }
+        viewModelScope.launch {
+            session.serverType.collect { type -> _state.update { it.copy(serverType = type) } }
+        }
+        refreshBackground()
         viewModelScope.launch {
             session.frameStatus.collect { status -> _state.update { it.copy(cameraStatus = status) } }
         }
@@ -317,6 +338,20 @@ class SettingsViewModel @Inject constructor(
 
     fun onToggleTokenVisible() = _state.update { it.copy(tokenVisible = !it.tokenVisible) }
 
+    fun onModeChange(mode: ConnectionMode) = edit { it.copy(mode = mode, tokenError = null) }
+
+    fun onGatewayKeyChange(value: String) = edit { it.copy(gatewayKey = value) }
+
+    fun onToggleGatewayKeyVisible() = _state.update { it.copy(gatewayKeyVisible = !it.gatewayKeyVisible) }
+
+    /** Battery and notification access can change in system settings; read again when the screen is back. */
+    fun refreshBackground() = _state.update {
+        it.copy(
+            batteryOptimized = battery.isOptimized(),
+            notificationsAllowed = permissions.isGranted(AppPermission.NOTIFICATIONS),
+        )
+    }
+
     /** Saves host and port (token optional). Restarts an active or rejected connection. */
     fun save() {
         val server = validate(requireToken = false) ?: return
@@ -326,9 +361,9 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /** Saves if needed, then connects (needs a token). */
+    /** Saves if needed, then connects (the Channel mode needs a token; Auto finds out on Connect). */
     fun connect() {
-        val server = validate(requireToken = true) ?: return
+        val server = validate(requireToken = _state.value.mode == ConnectionMode.CHANNEL) ?: return
         viewModelScope.launch {
             if (_state.value.dirty) persist(server)
             session.connect()
@@ -337,9 +372,9 @@ class SettingsViewModel @Inject constructor(
 
     fun disconnect() = session.disconnect()
 
-    /** Runs `/health` + a WebSocket probe against the values in the form, saved or not. */
+    /** Runs `/health` + a token or key check against the values in the form, saved or not. */
     fun testConnection() {
-        val server = validate(requireToken = true) ?: return
+        val server = validate(requireToken = _state.value.mode == ConnectionMode.CHANNEL) ?: return
         testJob?.cancel()
         testJob = viewModelScope.launch {
             if (!permissions.isGranted(AppPermission.LOCAL_NETWORK)) {
@@ -363,7 +398,7 @@ class SettingsViewModel @Inject constructor(
 
     private suspend fun persist(server: ServerSettings) {
         repository.updateServer(server)
-        saved = server.copy(host = server.host.trim(), token = server.token.trim())
+        saved = server.copy(host = server.host.trim(), token = server.token.trim(), gatewayKey = server.gatewayKey.trim())
         _state.update { it.copy(dirty = isDirty(it)) }
         refreshSecretsUnreadable()
     }
@@ -381,7 +416,8 @@ class SettingsViewModel @Inject constructor(
     private fun isDirty(state: SettingsUiState): Boolean {
         val parsed = HostInput.parse(state.host)
         val port = parsed.port ?: state.port.toIntOrNull()
-        return parsed.host != saved.host || port != saved.port || state.token.trim() != saved.token
+        return parsed.host != saved.host || port != saved.port || state.token.trim() != saved.token ||
+            state.mode != saved.mode || state.gatewayKey.trim() != saved.gatewayKey
     }
 
     /** Normalizes the form (a pasted URL fills host and port) and returns the settings, or null with errors shown. */
@@ -414,6 +450,6 @@ class SettingsViewModel @Inject constructor(
             )
         }
         if (hostError != null || portError != null || tokenError != null || port == null) return null
-        return ServerSettings(host = parsed.host, port = port, token = token)
+        return ServerSettings(host = parsed.host, port = port, token = token, mode = current.mode, gatewayKey = current.gatewayKey.trim())
     }
 }

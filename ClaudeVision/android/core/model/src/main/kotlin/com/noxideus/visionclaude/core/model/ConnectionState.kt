@@ -23,7 +23,20 @@ sealed interface ConnectionState {
 
     /** HTTP 401 on the upgrade: the token is wrong. No automatic retry. */
     data object AuthFailed : ConnectionState
+
+    /** HTTP 401 from the Gateway: the gateway key is missing or wrong (PROTOCOL.md §2.1). No automatic retry. */
+    data object KeyRejected : ConnectionState
+
+    /**
+     * `/health` answered, but not as the server the connection mode asks for: [found] is the
+     * other VisionClaude server, or null for something else (PROTOCOL.md §3). No automatic retry.
+     */
+    data class WrongServer(val found: ServerType?) : ConnectionState
 }
+
+/** Stopped for a reason the user has to fix in Settings; saving them connects again. */
+val ConnectionState.needsSettingsFix: Boolean
+    get() = this == ConnectionState.AuthFailed || this == ConnectionState.KeyRejected || this is ConnectionState.WrongServer
 
 /** True while the transport is connected or trying to (re)connect. */
 val ConnectionState.isActive: Boolean

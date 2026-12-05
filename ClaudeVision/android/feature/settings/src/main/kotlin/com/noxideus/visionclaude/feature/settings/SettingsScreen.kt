@@ -45,11 +45,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.noxideus.visionclaude.core.model.ConnectionMode
 import com.noxideus.visionclaude.core.model.ElevenLabsVoices
 import com.noxideus.visionclaude.core.model.FrameConfig
 import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.OnDeviceStatus
+import com.noxideus.visionclaude.core.model.ServerType
 import com.noxideus.visionclaude.core.model.SpeechLanguageOption
 import com.noxideus.visionclaude.core.model.SpeechSettings
 import com.noxideus.visionclaude.core.model.isActive
@@ -91,6 +94,11 @@ fun SettingsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    // Back from system settings: battery and notification access may have changed.
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshBackground()
+        onPauseOrDispose { }
+    }
     SettingsContent(
         state = state,
         snackbarHostState = snackbarHostState,
@@ -100,6 +108,11 @@ fun SettingsScreen(
         onPortChange = viewModel::onPortChange,
         onTokenChange = viewModel::onTokenChange,
         onToggleTokenVisible = viewModel::onToggleTokenVisible,
+        gateway = GatewayActions(
+            onModeChange = viewModel::onModeChange,
+            onKeyChange = viewModel::onGatewayKeyChange,
+            onToggleKeyVisible = viewModel::onToggleGatewayKeyVisible,
+        ),
         onSave = viewModel::save,
         onTest = viewModel::testConnection,
         onConnect = viewModel::connect,
@@ -130,6 +143,13 @@ fun SettingsScreen(
         ),
     )
 }
+
+/** Connection mode and gateway key (PARITY J10). */
+internal class GatewayActions(
+    val onModeChange: (ConnectionMode) -> Unit,
+    val onKeyChange: (String) -> Unit,
+    val onToggleKeyVisible: () -> Unit,
+)
 
 internal class CameraActions(
     val onFrameIntervalChange: (Long) -> Unit,
@@ -162,6 +182,7 @@ internal fun SettingsContent(
     onPortChange: (String) -> Unit,
     onTokenChange: (String) -> Unit,
     onToggleTokenVisible: () -> Unit,
+    gateway: GatewayActions,
     onSave: () -> Unit,
     onTest: () -> Unit,
     onConnect: () -> Unit,
@@ -183,12 +204,13 @@ internal fun SettingsContent(
     ) { padding ->
         SettingsColumn(Modifier.padding(padding)) {
             ConnectionSection(state, onConnect, onDisconnect)
-            ServerSection(state, onHostChange, onPortChange, onTokenChange, onToggleTokenVisible, onSave, onTest)
+            ServerSection(state, onHostChange, onPortChange, onTokenChange, onToggleTokenVisible, gateway, onSave, onTest)
             modesSection()
             CameraSection(state, camera)
             GlassesSection(state, glasses)
             VoiceSection(state, voice)
             ElevenLabsSection(state, voice)
+            BackgroundSection(state)
         }
     }
 }
@@ -216,7 +238,21 @@ private fun ConnectionSection(state: SettingsUiState, onConnect: () -> Unit, onD
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ConnectionStatus(state.connection, showDetail = true, modifier = Modifier.weight(1f))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    ConnectionStatus(state.connection, showDetail = true)
+                    // Which server Auto found, or the fixed mode reached (PARITY J10).
+                    val type = state.serverType
+                    if (type != null && state.connection.isActive) {
+                        Text(
+                            text = stringResource(
+                                if (type == ServerType.GATEWAY) R.string.settings_server_is_gateway else R.string.settings_server_is_channel,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Graphite.Label3,
+                            modifier = Modifier.padding(start = 16.dp),
+                        )
+                    }
+                }
                 if (state.connection.isActive) {
                     VcButton(stringResource(R.string.settings_disconnect), onClick = onDisconnect, small = true)
                 } else {
@@ -240,10 +276,16 @@ private fun ServerSection(
     onPortChange: (String) -> Unit,
     onTokenChange: (String) -> Unit,
     onToggleTokenVisible: () -> Unit,
+    gateway: GatewayActions,
     onSave: () -> Unit,
     onTest: () -> Unit,
 ) {
     val context = LocalContext.current
+    val paste: ((String) -> Unit) -> Unit = { onText ->
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        val text = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)
+        if (!text.isNullOrBlank()) onText(text.toString().trim())
+    }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionLabel(stringResource(R.string.settings_section_server))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -267,34 +309,39 @@ private fun ServerSection(
                 modifier = Modifier.weight(0.45f),
             )
         }
-        VcTextField(
-            value = state.token,
-            onValueChange = onTokenChange,
-            label = stringResource(R.string.settings_token),
-            error = state.tokenError?.let { errorText(it, R.string.settings_error_required) },
-            singleLine = true,
-            visualTransformation = if (state.tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
-            trailingIcon = {
-                SecretFieldActions(
-                    visible = state.tokenVisible,
-                    pasteDescription = stringResource(R.string.settings_token_paste),
-                    showDescription = stringResource(R.string.settings_token_show),
-                    hideDescription = stringResource(R.string.settings_token_hide),
-                    onPaste = {
-                        val clipboard = context.getSystemService(ClipboardManager::class.java)
-                        val text = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)
-                        if (!text.isNullOrBlank()) onTokenChange(text.toString().trim())
-                    },
-                    onToggleVisible = onToggleTokenVisible,
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
+        SegmentedControl(
+            options = ConnectionMode.entries,
+            selected = state.mode,
+            onSelect = gateway.onModeChange,
+            label = { stringResource(modeLabel(it)) },
         )
+        SectionFooter(stringResource(modeHelp(state.mode)))
+        if (state.mode != ConnectionMode.GATEWAY) TokenField(state, onTokenChange, onToggleTokenVisible, paste)
+        if (state.mode != ConnectionMode.CHANNEL) {
+            VcTextField(
+                value = state.gatewayKey,
+                onValueChange = gateway.onKeyChange,
+                label = stringResource(R.string.settings_gateway_key),
+                singleLine = true,
+                visualTransformation = if (state.gatewayKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
+                trailingIcon = {
+                    SecretFieldActions(
+                        visible = state.gatewayKeyVisible,
+                        pasteDescription = stringResource(R.string.settings_gateway_key_paste),
+                        showDescription = stringResource(R.string.settings_gateway_key_show),
+                        hideDescription = stringResource(R.string.settings_gateway_key_hide),
+                        onPaste = { paste(gateway.onKeyChange) },
+                        onToggleVisible = gateway.onToggleKeyVisible,
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            SectionFooter(stringResource(R.string.settings_gateway_key_help))
+        }
         if (state.secretsUnreadable) {
             SectionFooter(stringResource(R.string.settings_secrets_unreadable), color = Graphite.Danger)
         }
-        SectionFooter(stringResource(R.string.settings_token_help))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VcButton(
                 text = stringResource(if (state.dirty || !state.loaded) R.string.settings_save else R.string.settings_saved),
@@ -311,6 +358,95 @@ private fun ServerSection(
             )
         }
         TestResultView(state.test)
+    }
+}
+
+/** The channel token (PARITY J1), with paste and show / hide. */
+@Composable
+private fun TokenField(
+    state: SettingsUiState,
+    onTokenChange: (String) -> Unit,
+    onToggleTokenVisible: () -> Unit,
+    paste: ((String) -> Unit) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        VcTextField(
+            value = state.token,
+            onValueChange = onTokenChange,
+            label = stringResource(R.string.settings_token),
+            error = state.tokenError?.let { errorText(it, R.string.settings_error_required) },
+            singleLine = true,
+            visualTransformation = if (state.tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
+            trailingIcon = {
+                SecretFieldActions(
+                    visible = state.tokenVisible,
+                    pasteDescription = stringResource(R.string.settings_token_paste),
+                    showDescription = stringResource(R.string.settings_token_show),
+                    hideDescription = stringResource(R.string.settings_token_hide),
+                    onPaste = { paste(onTokenChange) },
+                    onToggleVisible = onToggleTokenVisible,
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        SectionFooter(stringResource(R.string.settings_token_help))
+    }
+}
+
+private fun modeLabel(mode: ConnectionMode): Int = when (mode) {
+    ConnectionMode.AUTO -> R.string.settings_mode_auto
+    ConnectionMode.CHANNEL -> R.string.settings_mode_channel
+    ConnectionMode.GATEWAY -> R.string.settings_mode_gateway
+}
+
+private fun modeHelp(mode: ConnectionMode): Int = when (mode) {
+    ConnectionMode.AUTO -> R.string.settings_mode_auto_help
+    ConnectionMode.CHANNEL -> R.string.settings_mode_channel_help
+    ConnectionMode.GATEWAY -> R.string.settings_mode_gateway_help
+}
+
+/**
+ * ARCHITECTURE.md §8, PARITY L7: the session goes on with the screen off under a notification.
+ * Battery optimization can still stop it; the app explains and links to its system page, where
+ * Battery can be set to Unrestricted. It never asks for the exemption itself.
+ */
+@Composable
+private fun BackgroundSection(state: SettingsUiState) {
+    val context = LocalContext.current
+    Section(title = stringResource(R.string.settings_section_background), footer = stringResource(R.string.settings_background_help)) {
+        VcCard {
+            ListRow(
+                title = stringResource(R.string.settings_battery),
+                subtitle = stringResource(
+                    if (state.batteryOptimized) R.string.settings_battery_optimized_help else R.string.settings_battery_unrestricted_help,
+                ),
+                icon = VcIcons.Bolt,
+                trailing = {
+                    StatusValue(
+                        if (state.batteryOptimized) Graphite.Warning else Graphite.Success,
+                        stringResource(if (state.batteryOptimized) R.string.settings_battery_optimized else R.string.settings_battery_unrestricted),
+                    )
+                },
+                chevron = state.batteryOptimized,
+                chevronIcon = VcIcons.OpenInNew,
+                onClick = if (state.batteryOptimized) ({ context.openAppSettings() }) else null,
+                onClickLabel = stringResource(R.string.settings_battery_open),
+            )
+            if (!state.notificationsAllowed) {
+                RowDivider()
+                ListRow(
+                    title = stringResource(R.string.settings_notifications),
+                    subtitle = stringResource(R.string.settings_notifications_off_help),
+                    icon = VcIcons.Error,
+                    trailing = { StatusValue(Graphite.Warning, stringResource(R.string.settings_notifications_off)) },
+                    chevron = true,
+                    chevronIcon = VcIcons.OpenInNew,
+                    onClick = { context.openAppSettings() },
+                    onClickLabel = stringResource(R.string.settings_battery_open),
+                )
+            }
+        }
     }
 }
 
@@ -678,7 +814,7 @@ private fun TestResultView(test: TestState) {
         }
         is TestState.Done -> {
             val result = test.result
-            ResultLine(ok = result is ConnectionTestResult.ChannelOk, text = testResultText(result))
+            ResultLine(ok = result is ConnectionTestResult.ChannelOk || result == ConnectionTestResult.GatewayOk, text = testResultText(result))
         }
     }
 }
@@ -698,7 +834,11 @@ private fun testResultText(result: ConnectionTestResult): String = when (result)
     ConnectionTestResult.TokenRejected -> stringResource(R.string.settings_test_token)
     is ConnectionTestResult.Unreachable -> stringResource(R.string.settings_test_unreachable, stringResource(unreachableText(result.reason)))
     is ConnectionTestResult.HttpError -> stringResource(R.string.settings_test_http, result.code)
-    ConnectionTestResult.GatewayDetected -> stringResource(R.string.settings_test_gateway)
+    ConnectionTestResult.GatewayOk -> stringResource(R.string.settings_test_gateway_ok)
+    ConnectionTestResult.GatewayKeyRejected -> stringResource(R.string.settings_test_gateway_key)
+    is ConnectionTestResult.WrongServer -> stringResource(
+        if (result.found == ServerType.GATEWAY) R.string.settings_test_wrong_gateway else R.string.settings_test_wrong_channel,
+    )
     ConnectionTestResult.UnknownServer -> stringResource(R.string.settings_test_unknown)
     ConnectionTestResult.NoHandshake -> stringResource(R.string.settings_test_no_handshake)
     ConnectionTestResult.InvalidAddress -> stringResource(R.string.settings_test_invalid)

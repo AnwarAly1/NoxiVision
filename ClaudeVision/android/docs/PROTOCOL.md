@@ -193,12 +193,23 @@ or a timeout. That way it can report "server OK, token wrong" separately from
 - iOS never sends this header, so it cannot talk to a key-protected gateway.
   Android sends it when the user has set a gateway key. This uses an existing
   server feature and is not a protocol change.
+- `/health` is open, so it cannot tell whether the key is right. Android checks
+  the key with `GET /tools` (§2.5): once per Connect and on Test Connection,
+  never during the 15 s poll. `200` means accepted, `401` rejected. A rejected
+  key stops the session with "Gateway key rejected" and no retries, like a
+  wrong Channel token. With no key set, the header is left out, so the same
+  check also says whether the gateway needs one.
 
 ### 2.2 Rate limit (`middleware.ts:107-155`)
 
 30 requests per 60 s per client IP; `/health` and `/` are exempt. Every response
 carries `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` (epoch
 seconds). Over the limit: `429 {"error":"Too many requests — try again later","retryAfter":<s>}`.
+
+Android waits `retryAfter` seconds before it allows the next send. If the body
+has no `retryAfter`, it uses the `Retry-After` header, or else 60 s. The message
+that got the 429 is marked not sent, and a banner counts down the wait. The key
+check (§2.1) counts toward the limit, but it runs only once per Connect.
 
 ### 2.3 `POST /chat` (`routes/chat.ts:14-66`, `types.ts:5-20`)
 
@@ -220,6 +231,20 @@ Response `200`:
 | 401 | see §2.1 | Missing or wrong gateway key |
 | 429 | see §2.2 | Rate limited |
 | 500 | `{"error":"<message>"}` | Claude or MCP failure |
+
+Android shows each case apart (PARITY K5):
+
+| Outcome | Banner | The message |
+| --- | --- | --- |
+| 401 | Gateway key rejected; the session stops | Not sent |
+| 429 | Rate limited, with a countdown; sending is blocked until it ends | Not sent |
+| Other 4xx / 5xx | "The Gateway couldn't answer (HTTP `<code>`)" plus its `error` text (at most 160 characters) | Sent (the gateway got it) |
+| 200 that does not parse | "The Gateway sent an answer VisionClaude can't read" | Sent |
+| No answer in 120 s | The reply timeout banner | Sent |
+| Connection lost | "The message didn't reach the Gateway"; the `/health` loop reconnects | Not sent |
+
+A failure ends the wait for a reply only if it belongs to the newest message.
+Reply ids are `gw-<message id>` and never edited.
 
 - `images` holds plain base64 strings. The server labels them `image/jpeg`. iOS
   sends at most one, the latest frame, with no size threshold.
@@ -245,12 +270,17 @@ Response `200`:
 ```
 
 Gateway has no persistent connection, so "connected" means the last `/health`
-succeeded. While a session is active, Android polls `/health` every 15 s.
+succeeded. While a session is active, Android polls `/health` every 15 s. A
+failed poll moves to "Reconnecting in N s" with the same backoff as Channel
+mode. A `/health` that answers as the Channel server, or as neither server,
+stops the session with "Wrong server" (§3).
 
 ### 2.5 Gateway endpoints not used
 
-`GET/POST /config`, `GET /tools`, `GET /tools/health`, `GET /skills`,
-`POST /skills/reload`.
+`GET/POST /config`, `GET /tools/health`, `GET /skills`, `POST /skills/reload`.
+
+`GET /tools` is used only as the key check (§2.1). Its body (`{count, tools}`)
+is not read.
 
 ---
 
@@ -260,10 +290,22 @@ succeeded. While a session is active, Android polls `/health` every 15 s.
 | --- | --- |
 | `"mode": "channel"` | Channel |
 | no `mode`, numeric `uptime` | Gateway |
-| anything else, or non-200 | Unknown. Show the error and keep the manual selection |
+| anything else, or a 4xx | Unknown |
+| 5xx, or no answer | Not decided yet; retried with backoff |
 
 The connection-mode setting is **Auto** (default), **Channel** or **Gateway**.
-Auto runs this detection on every Connect.
+
+- **Auto** runs this detection on every Connect and then connects as the
+  server answered. An Unknown answer stops with "Wrong server" and no retries.
+  A 5xx or unreachable server shows "Reconnecting in N s" and detects again.
+- **Channel** opens the WebSocket at once and asks `/health` alongside, only to
+  name the server (PARITY A5). If the Gateway answers there, the session stops
+  with "Wrong server" (the Gateway runs at this address) instead of failing on
+  the WebSocket.
+- **Gateway** asks `/health` first. If the Channel server answers, or neither
+  server does, the session stops with "Wrong server".
+- Test Connection follows the same rules for the selected mode and names the
+  server it found.
 
 ---
 

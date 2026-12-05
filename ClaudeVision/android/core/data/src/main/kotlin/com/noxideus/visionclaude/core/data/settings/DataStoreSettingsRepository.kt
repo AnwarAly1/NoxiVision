@@ -3,6 +3,7 @@ package com.noxideus.visionclaude.core.data.settings
 import androidx.datastore.core.DataStore
 import com.noxideus.visionclaude.core.data.SecretCipher
 import com.noxideus.visionclaude.core.model.AppSettings
+import com.noxideus.visionclaude.core.model.ConnectionMode
 import com.noxideus.visionclaude.core.model.ElevenLabsSettings
 import com.noxideus.visionclaude.core.model.ElevenLabsVoices
 import com.noxideus.visionclaude.core.model.FrameConfig
@@ -24,18 +25,22 @@ class DataStoreSettingsRepository(
     override suspend fun current(): AppSettings = settings.first()
 
     override suspend fun updateServer(server: ServerSettings) {
-        val token = server.token.trim()
-        val tokenCipher = if (token.isEmpty()) null else cipher.encrypt(token)
+        val tokenCipher = encryptOrNull(server.token)
+        val gatewayKeyCipher = encryptOrNull(server.gatewayKey)
         dataStore.updateData { stored ->
             stored.copy(
                 server = StoredServer(
                     host = server.host.trim(),
                     port = server.port,
                     tokenCipher = tokenCipher,
+                    mode = server.mode.stored(),
+                    gatewayKeyCipher = gatewayKeyCipher,
                 ),
             )
         }
     }
+
+    private fun encryptOrNull(secret: String): String? = secret.trim().takeIf { it.isNotEmpty() }?.let(cipher::encrypt)
 
     override suspend fun updateCamera(camera: FrameConfig) {
         val valid = camera.coerced()
@@ -61,6 +66,8 @@ class DataStoreSettingsRepository(
     private fun toModel(stored: StoredSettings): AppSettings {
         val blob = stored.server.tokenCipher
         val token = blob?.let(cipher::decrypt)
+        val gatewayBlob = stored.server.gatewayKeyCipher
+        val gatewayKey = gatewayBlob?.let(cipher::decrypt)
         val keyBlob = stored.elevenLabs.keyCipher
         val key = keyBlob?.let(cipher::decrypt)
         return AppSettings(
@@ -68,11 +75,28 @@ class DataStoreSettingsRepository(
                 host = stored.server.host,
                 port = stored.server.port,
                 token = token.orEmpty(),
+                mode = connectionMode(stored.server.mode),
+                gatewayKey = gatewayKey.orEmpty(),
             ),
             camera = FrameConfig(stored.camera.frameIntervalMs, stored.camera.jpegQuality).coerced(),
             speech = SpeechSettings(stored.speech.languageTag, stored.speech.pauseThresholdMs).coerced(),
             elevenLabs = ElevenLabsSettings(apiKey = key.orEmpty(), voiceId = ElevenLabsVoices.byId(stored.elevenLabs.voiceId).id),
-            secretsUnreadable = (blob != null && token == null) || (keyBlob != null && key == null),
+            secretsUnreadable = (blob != null && token == null) ||
+                (gatewayBlob != null && gatewayKey == null) ||
+                (keyBlob != null && key == null),
         )
+    }
+
+    private fun ConnectionMode.stored(): String = when (this) {
+        ConnectionMode.AUTO -> StoredServer.MODE_AUTO
+        ConnectionMode.CHANNEL -> StoredServer.MODE_CHANNEL
+        ConnectionMode.GATEWAY -> StoredServer.MODE_GATEWAY
+    }
+
+    /** Anything unknown (a newer version's value) reads as Auto. */
+    private fun connectionMode(stored: String): ConnectionMode = when (stored) {
+        StoredServer.MODE_CHANNEL -> ConnectionMode.CHANNEL
+        StoredServer.MODE_GATEWAY -> ConnectionMode.GATEWAY
+        else -> ConnectionMode.AUTO
     }
 }

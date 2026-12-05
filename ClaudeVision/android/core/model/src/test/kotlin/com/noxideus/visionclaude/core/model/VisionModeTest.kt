@@ -81,4 +81,10 @@ class TranscriptTest {
         assertThat(result.entries.first()).isEqualTo(user)
         assertThat(result.entries.last()).isEqualTo(TranscriptEntry("android-1-1", Role.ASSISTANT, "Edited?", 5))
     }
+
+    @Test
+    fun `a gateway reply keeps the tools it used (PARITY B8)`() {
+        val result = listOf(user).upsertReply("gw-android-1-1", "Sent.", 6, listOf("slack_send", "gmail_draft"))
+        assertThat(result.entries.last().toolNames).containsExactly("slack_send", "gmail_draft").inOrder()
+    }
 }

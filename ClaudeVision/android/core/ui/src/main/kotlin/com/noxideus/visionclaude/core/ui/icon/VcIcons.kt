@@ -30,6 +30,7 @@ object VcIcons {
     val MicFilled = R.drawable.vc_ic_mic_filled
     val MicOff = R.drawable.vc_ic_mic_off
     val NetworkError = R.drawable.vc_ic_wifi_tethering_error
+    val Notifications = R.drawable.vc_ic_notifications
     val NoPhotography = R.drawable.vc_ic_no_photography
     val OpenInNew = R.drawable.vc_ic_open_in_new
     val PhotoCamera = R.drawable.vc_ic_photo_camera
@@ -40,6 +41,9 @@ object VcIcons {
     val Settings = R.drawable.vc_ic_settings
     val Smartphone = R.drawable.vc_ic_smartphone
     val Stop = R.drawable.vc_ic_stop
+
+    /** A wrench: tools Claude used (PARITY B8). The same drawable as the Mechanic mode's icon. */
+    val Tool = R.drawable.vc_mode_build
     val Sync = R.drawable.vc_ic_sync
     val Visibility = R.drawable.vc_ic_visibility
     val VisibilityOff = R.drawable.vc_ic_visibility_off

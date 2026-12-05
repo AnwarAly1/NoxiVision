@@ -39,7 +39,7 @@ class SessionVoiceTest {
 
     private fun TestScope.controller(connected: Boolean = true, uiVisible: Boolean = true): SessionController {
         val controller = SessionController(
-            transport, settings, FakeModesRepository(), permissions, requester, FakeNetworkMonitor(), FakeHealthChecker(),
+            transport, settings, FakeModesRepository(), permissions, requester, FakeNetworkMonitor(), FakeBackgroundSession(startsService = false),
             FakeFrameSource(), FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), FakeCodeReader(), stt, output, router, FakeClock(now = 1_000), backgroundScope,
         )
         if (connected) transport.connection.value = ConnectionState.Connected
@@ -308,7 +308,7 @@ class SessionVoiceTest {
     }
 
     @Test
-    fun `leaving the app closes the mic`() = runVoiceTest {
+    fun `without the session service, leaving the app closes the mic`() = runVoiceTest {
         val controller = controller()
         controller.onMicTap()
         controller.onUiStopped()
@@ -452,7 +452,7 @@ class SessionVoiceTest {
     }
 
     @Test
-    fun `the hands-free loop never prompts and needs the app on screen`() = runVoiceTest {
+    fun `the hands-free loop never prompts, and without the session service needs the app on screen`() = runVoiceTest {
         permissions.micGranted = false
         val controller = controller()
         transport.events.emit(ServerEvent.Reply("vc1", "Hello.", audioUrl = null))

@@ -1,7 +1,9 @@
 package com.noxideus.visionclaude.core.network
 
 import com.google.common.truth.Truth.assertThat
+import com.noxideus.visionclaude.core.model.ConnectionMode
 import com.noxideus.visionclaude.core.model.ServerEndpoint
+import com.noxideus.visionclaude.core.model.ServerType
 import com.noxideus.visionclaude.core.model.UnreachableReason
 import com.noxideus.visionclaude.core.network.health.HealthProbe
 import kotlinx.coroutines.runBlocking
@@ -33,7 +35,8 @@ class ConnectionTesterTest {
         server.close()
     }
 
-    private fun endpoint() = ServerEndpoint(server.hostName, server.port, "token-123")
+    private fun endpoint(mode: ConnectionMode = ConnectionMode.AUTO, key: String = "") =
+        ServerEndpoint(server.hostName, server.port, "token-123", mode, key)
 
     private fun json(body: String, code: Int = 200) =
         MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
@@ -81,11 +84,34 @@ class ConnectionTesterTest {
     }
 
     @Test
-    fun `gateway server is detected without a websocket probe`() = runBlocking {
-        server.enqueue(json("""{"status":"ok","uptime":12.5,"mcp":{"servers":[],"totalTools":0}}"""))
+    fun `gateway server has its key checked on tools, without a websocket probe`() = runBlocking {
+        server.enqueue(json(GATEWAY_HEALTH))
+        server.enqueue(json("""{"count":0,"tools":[]}"""))
 
-        assertThat(tester.test(endpoint())).isEqualTo(ConnectionTestResult.GatewayDetected)
-        assertThat(server.requestCount).isEqualTo(1)
+        assertThat(tester.test(endpoint(mode = ConnectionMode.GATEWAY, key = "gk-1"))).isEqualTo(ConnectionTestResult.GatewayOk)
+        assertThat(server.takeRequest(1, TimeUnit.SECONDS)!!.url.encodedPath).isEqualTo("/health")
+        val tools = server.takeRequest(1, TimeUnit.SECONDS)!!
+        assertThat(tools.url.encodedPath).isEqualTo("/tools")
+        assertThat(tools.headers["X-Gateway-Key"]).isEqualTo("gk-1")
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    @Test
+    fun `gateway server with a wrong key`() = runBlocking {
+        server.enqueue(json(GATEWAY_HEALTH))
+        server.enqueue(json("""{"error":"Unauthorized — provide X-Gateway-Key header"}""", code = 401))
+
+        assertThat(tester.test(endpoint(mode = ConnectionMode.AUTO, key = "nope"))).isEqualTo(ConnectionTestResult.GatewayKeyRejected)
+    }
+
+    @Test
+    fun `the mode asks for the other server`() = runBlocking {
+        server.enqueue(json(GATEWAY_HEALTH))
+        assertThat(tester.test(endpoint(mode = ConnectionMode.CHANNEL))).isEqualTo(ConnectionTestResult.WrongServer(ServerType.GATEWAY))
+
+        server.enqueue(json(CHANNEL_HEALTH))
+        assertThat(tester.test(endpoint(mode = ConnectionMode.GATEWAY))).isEqualTo(ConnectionTestResult.WrongServer(ServerType.CHANNEL))
+        assertThat(server.requestCount).isEqualTo(2)
     }
 
     @Test
@@ -116,6 +142,7 @@ class ConnectionTesterTest {
     }
 
     private companion object {
+        const val GATEWAY_HEALTH = """{"status":"ok","uptime":12.5,"mcp":{"servers":[],"totalTools":0}}"""
         const val CHANNEL_HEALTH = """{"status":"ok","mode":"channel","clients":0,"tts":false,"auth":"required"}"""
     }
 }

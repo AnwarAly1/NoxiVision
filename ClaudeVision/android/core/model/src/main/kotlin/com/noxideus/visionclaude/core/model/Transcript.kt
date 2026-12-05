@@ -21,6 +21,8 @@ data class TranscriptEntry(
     val notSent: Boolean = false,
     /** A user message sent with a camera frame. */
     val withImage: Boolean = false,
+    /** Gateway replies: the tools Claude called for this answer, shown as badges (PARITY B8). */
+    val toolNames: List<String> = emptyList(),
 )
 
 data class ReplyUpsert(val entries: List<TranscriptEntry>, val isEdit: Boolean)
@@ -31,9 +33,14 @@ data class ReplyUpsert(val entries: List<TranscriptEntry>, val isEdit: Boolean)
  * other id appends a new assistant entry. User entries are never edited, even
  * if Claude passes a user message id to `edit_message`.
  */
-fun List<TranscriptEntry>.upsertReply(id: String, text: String, nowMs: Long): ReplyUpsert {
+fun List<TranscriptEntry>.upsertReply(
+    id: String,
+    text: String,
+    nowMs: Long,
+    toolNames: List<String> = emptyList(),
+): ReplyUpsert {
     val index = indexOfFirst { it.role == Role.ASSISTANT && it.id == id }
-    if (index < 0) return ReplyUpsert(this + TranscriptEntry(id, Role.ASSISTANT, text, nowMs), isEdit = false)
+    if (index < 0) return ReplyUpsert(this + TranscriptEntry(id, Role.ASSISTANT, text, nowMs, toolNames = toolNames), isEdit = false)
     val updated = toMutableList().apply { this[index] = this[index].copy(text = text) }
     return ReplyUpsert(updated, isEdit = true)
 }

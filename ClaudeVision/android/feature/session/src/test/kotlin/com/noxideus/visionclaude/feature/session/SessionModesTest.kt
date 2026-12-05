@@ -29,7 +29,7 @@ class SessionModesTest {
     private fun TestScope.controller(modes: FakeModesRepository = FakeModesRepository(), connected: Boolean = true): SessionController {
         val controller = SessionController(
             transport, FakeSettingsRepository(CONFIGURED), modes, FakePermissionChecker(), PermissionCoordinator(),
-            FakeNetworkMonitor(), FakeHealthChecker(), FakeFrameSource(), FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), codes, FakeSpeechToText(), FakeSpeechOutput(),
+            FakeNetworkMonitor(), FakeBackgroundSession(), FakeFrameSource(), FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), codes, FakeSpeechToText(), FakeSpeechOutput(),
             FakeAudioRouter(), FakeClock(now = 1_000), backgroundScope,
         )
         if (connected) transport.connection.value = ConnectionState.Connected

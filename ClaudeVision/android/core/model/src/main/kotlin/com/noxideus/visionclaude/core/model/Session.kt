@@ -24,8 +24,14 @@ interface SessionConnection {
 
     fun disconnect()
 
-    /** If a connection is active or being retried, restart it with the saved settings. */
+    /**
+     * If a connection is active or being retried, or stopped on a setting (token, gateway key,
+     * wrong server), restart it with the saved settings.
+     */
     fun reconnectIfActive()
+
+    /** The server the current connection reached (PARITY J10: Auto mode finds out), or null. */
+    val serverType: StateFlow<ServerType?>
 
     /** Where frames come from (PARITY H12). Not saved: every launch starts with the phone, as on iOS. */
     val frameSource: StateFlow<FrameSourceType>
@@ -35,6 +41,30 @@ interface SessionConnection {
 
     /** Switches the source; the glasses may ask for the Nearby devices permission first. */
     fun selectFrameSource(type: FrameSourceType)
+}
+
+/**
+ * Keeps the session going with the screen off (ARCHITECTURE.md §8, PARITY L7): a foreground
+ * service with an ongoing notification. Android lets the camera and microphone types start only
+ * while the app is visible, so [start] is called then.
+ */
+interface BackgroundSession {
+    /** The service runs: the camera, the mic and the connection may go on while the app is not visible. */
+    val active: StateFlow<Boolean>
+
+    /**
+     * Starts the service, or, when it runs, updates its types to the permissions granted now
+     * (a camera granted later adds the camera type). Only while the app is visible.
+     */
+    fun start()
+
+    fun stop()
+}
+
+/** Battery optimization can stop long sessions with the screen off (ARCHITECTURE.md §8). */
+fun interface BatteryOptimization {
+    /** True when Android may restrict the app in the background (not "Unrestricted"). */
+    fun isOptimized(): Boolean
 }
 
 /** Emits whether the device currently has a usable network. */

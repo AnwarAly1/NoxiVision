@@ -28,7 +28,7 @@ iOS file abbreviations: `SVM` = ViewModels/SessionViewModel.swift,
 | A2 | "Connected" only after `{type:status,status:connected}` | `CB:107-115` | Same: `ConnectionState.Connected` on that frame. Between `onOpen` and that frame the state stays `Connecting`; no frame within 10 s fails the attempt and backs off | P1 | L |
 | A3 | Ping every 30 s | `CB:253-262` | `OkHttpClient.pingInterval(30 s)`. A missed pong fails the socket, which triggers reconnect | P1 | L |
 | A4 | Reconnect: linear `min(n·2, 10)` s, "max 5" attempts (counter is reset in `connectWebSocket`, so retries never stop); a 401 is retried forever | `CB:240-251`, `CB:46` | Exponential backoff 1→2→4→8→16→30 s cap, ±20 % jitter, unlimited while the session is active; reset on `connected`; immediate retry when the network returns (`ConnectivityManager` callback, including `onBlockedStatusChanged` when Android unblocks the network for the app) and when the app returns to the foreground (in the background Android blocks the network about 5 s after the app leaves the screen, so the backoff grows meanwhile; seen on the S26); **stop on 401** **Δ** | P1 | L |
-| A5 | Health check on connect (log only) | `SVM:190-206` | `/health` on connect. Also drives Auto mode detection (PROTOCOL §3). Until P7, a Gateway answer on that address shows a banner and disconnects | P1 | L |
+| A5 | Health check on connect (log only) | `SVM:190-206` | `/health` on connect. Drives Auto mode detection and names the server in the top bar, the notification and Settings (PROTOCOL §3). A server that is not the selected one stops with "Wrong server" | P1 / P7 | L |
 | A6 | Connection status dot (green/red) + mode icon (bolt = channel, globe = gateway) | `CV:305-361` | Same in the top bar, plus a text status: Connecting / Reconnecting in N s / Token rejected / Unreachable | P1 | L |
 | A7 | Connect from Settings toolbar or from the mic button when disconnected | `SV:62-71`, `CV:520-524` | Same. Connect is idempotent and closes any existing socket first (iOS opens a second `URLSession`) **Δ** | P1 | L |
 | A8 | Auto-connect on launch after the speech permission prompt | `CV:145-152` | Auto-connect on launch if host and token are set. Permissions are requested at the moment of use, not at launch **Δ** | P1 | L |
@@ -186,7 +186,7 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | L4 | Bottom bar: Reset, Mic, Source toggle (frosted) | `CV:498-584` | Same, as NoxForge's floating bar (the ground at 88 %, a hairline). No gradient scrims behind the overlay: each element sits on its own bar (L1 **Δ**). The round button is the mic (tap, or hold to talk); when disconnected it connects (or retries now); the keyboard opens from the message field | P2–P6 | L |
 | L5 | Haptics on taps and detections | throughout `CV` / `SV` | `HapticFeedback` / `View.performHapticFeedback` | P2 | L |
 | L6 | Portrait only | Info.plist | Portrait lock (with the Android 16+ large-screen caveat; the S26 Ultra is not affected) | P1 | L |
-| L7 | Background modes: audio, bluetooth, external-accessory | Info.plist | **Foreground service** (`camera \| microphone \| connectedDevice \| mediaPlayback`) with an ongoing notification + Stop action; the session survives screen-off | P7 | M |
+| L7 | Background modes: audio, bluetooth, external-accessory | Info.plist | **Foreground service** (`camera \| microphone \| connectedDevice \| mediaPlayback`) with an ongoing notification + Stop action; the session survives screen-off. If Android ends the process, a Resume notification. Settings → Background shows battery optimization and notifications (ARCHITECTURE §8) **Δ** | P7 | M |
 | L8 | Tap on the background dismisses the keyboard | `CV:132-134` | Same (`LocalFocusManager.clearFocus()`) | P2 | L |
 
 ## M. Not ported
@@ -235,3 +235,5 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | J2 | Test Connection also validates the token | `/health` alone does not check auth |
 | J9 | Encrypted secrets | Your quality rules (iOS stores them in plain UserDefaults) |
 | J10, K1–K5 | Gateway mode reachable, optional key, 120 s timeout, specific errors | On iOS, Gateway mode is dead code |
+| A5 | A server that is not the selected mode stops with "Wrong server" | iOS logs the `/health` answer and goes on |
+| L7 | Resume notification after Android ends the process; battery and notification status in Settings | Android can't restart a camera or mic service from the background; One UI's battery management ends long sessions |

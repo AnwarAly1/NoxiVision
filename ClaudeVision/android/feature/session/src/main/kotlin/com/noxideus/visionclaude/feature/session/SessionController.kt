@@ -4,6 +4,7 @@ import com.noxideus.visionclaude.core.model.AppPermission
 import com.noxideus.visionclaude.core.model.ApplicationScope
 import com.noxideus.visionclaude.core.model.AudioInterruption
 import com.noxideus.visionclaude.core.model.AudioRouter
+import com.noxideus.visionclaude.core.model.BackgroundSession
 import com.noxideus.visionclaude.core.model.BuiltInModes
 import com.noxideus.visionclaude.core.model.Clock
 import com.noxideus.visionclaude.core.model.CodeReader
@@ -36,16 +37,17 @@ import com.noxideus.visionclaude.core.model.TranscriptEntry
 import com.noxideus.visionclaude.core.model.TurnState
 import com.noxideus.visionclaude.core.model.VisionMode
 import com.noxideus.visionclaude.core.model.isActive
+import com.noxideus.visionclaude.core.model.needsSettingsFix
 import com.noxideus.visionclaude.core.model.scanMessage
 import com.noxideus.visionclaude.core.model.upsertReply
 import com.noxideus.visionclaude.core.model.wireText
-import com.noxideus.visionclaude.core.network.ClaudeTransport
+import com.noxideus.visionclaude.core.model.ServerType
 import com.noxideus.visionclaude.core.network.MessageIdFactory
 import com.noxideus.visionclaude.core.network.OutgoingMessage
+import com.noxideus.visionclaude.core.network.RequestFailure
 import com.noxideus.visionclaude.core.network.SendResult
 import com.noxideus.visionclaude.core.network.ServerEvent
-import com.noxideus.visionclaude.core.network.health.HealthChecker
-import com.noxideus.visionclaude.core.network.health.HealthResult
+import com.noxideus.visionclaude.core.network.SessionTransport
 import com.noxideus.visionclaude.core.network.health.ServerKind
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
@@ -77,11 +79,26 @@ sealed interface SessionBanner {
     /** HTTP 401 on connect (PARITY A9). */
     data object TokenRejected : SessionBanner
 
-    /** The address answers as the Gateway server, which arrives in Phase 7. */
-    data object GatewayServer : SessionBanner
+    /** The Gateway refused the gateway key (PARITY K5). */
+    data object GatewayKeyRejected : SessionBanner
+
+    /** The connection mode asks for one server and [found] answers (null: not a VisionClaude server). */
+    data class WrongServer(val found: ServerType?) : SessionBanner
 
     /** A message could not be sent because there is no confirmed connection. */
     data object NotSent : SessionBanner
+
+    /** The Gateway's rate limit (PARITY K5): nothing can be sent before [untilMs]. */
+    data class RateLimited(val untilMs: Long) : SessionBanner
+
+    /**
+     * The Gateway answered a message with HTTP [code] and its `error` text [message] (500: Claude
+     * or a tool failed). [code] null: the answer was not a chat response.
+     */
+    data class GatewayError(val code: Int?, val message: String?) : SessionBanner
+
+    /** The Gateway did not reach Claude's message in time, or never got it. */
+    data object GatewayUnreachable : SessionBanner
 
     /** No reply within [SessionController.REPLY_TIMEOUT_MS]; input is unlocked (PARITY B6). */
     data object ReplyTimeout : SessionBanner
@@ -119,6 +136,9 @@ enum class SendOutcome {
     BUSY,
 
     NOT_CONNECTED,
+
+    /** The Gateway asked to wait (429, PARITY K5); the draft is kept. */
+    RATE_LIMITED,
 }
 
 /** A code the camera read in a mode other than QR Scanner, offered to copy or send (iOS code toast, PARITY D4). */
@@ -144,7 +164,7 @@ data class SessionState(
     val banner: SessionBanner? = null,
     /** Host of the current or last connection attempt. */
     val host: String? = null,
-    /** What `/health` reported for the current connection (PARITY A5). */
+    /** What `/health` reported for the current connection (PARITY A5); Auto mode picks the server from it. */
     val serverKind: ServerKind? = null,
     val transcript: List<TranscriptEntry> = emptyList(),
     /** A message was sent and no new reply has arrived yet (iOS `isProcessing`). */
@@ -173,6 +193,8 @@ data class SessionState(
     val codeToast: CodeToast? = null,
     /** Codes read so far; each new one buzzes (PARITY D2). */
     val codesRead: Int = 0,
+    /** The Gateway's rate limit: no message before this time (PARITY K5). */
+    val sendBlockedUntilMs: Long? = null,
 )
 
 /**
@@ -184,18 +206,20 @@ data class SessionState(
  * tap-to-interrupt, and interruptions by calls or other apps (ARCHITECTURE.md §4, §5).
  * Phase 5: vision modes (the active one prefixes every message) and codes read by the camera.
  * Phase 6: the glasses as a second frame source, with their Bluetooth mic (PARITY G2–G6, H11, H12).
+ * Phase 7: the Gateway server (Auto / Channel / Gateway, PARITY J10, K1–K5, B8), and the session
+ * going on with the screen off under [BackgroundSession]'s foreground service (PARITY L7).
  *
  * Everything here runs on the main thread ([ApplicationScope] is `Dispatchers.Main.immediate`).
  */
 @Singleton
 class SessionController @Inject constructor(
-    private val transport: ClaudeTransport,
+    private val transport: SessionTransport,
     private val settings: SettingsRepository,
     private val modes: ModesRepository,
     private val permissions: PermissionChecker,
     private val permissionRequester: PermissionRequester,
     private val networkMonitor: NetworkMonitor,
-    private val healthChecker: HealthChecker,
+    private val background: BackgroundSession,
     /** The phone's camera. */
     private val phoneCamera: FrameSource,
     @param:GlassesFrames private val glassesCamera: FrameSource,
@@ -218,6 +242,9 @@ class SessionController @Inject constructor(
     val state: StateFlow<SessionState> = _state.asStateFlow()
 
     override val connection: StateFlow<ConnectionState> get() = transport.connection
+
+    private val _serverType = MutableStateFlow<ServerType?>(null)
+    override val serverType: StateFlow<ServerType?> = _serverType.asStateFlow()
 
     private val messageIds = MessageIdFactory(clock)
 
@@ -242,9 +269,13 @@ class SessionController @Inject constructor(
     private var started = false
     private var connectJob: Job? = null
     private var replyTimeoutJob: Job? = null
+    private var rateLimitJob: Job? = null
 
-    /** The app's UI is in the foreground (activity started). The camera runs only then until Phase 7. */
+    /** The app's UI is in the foreground (activity started). */
     private val uiVisible = MutableStateFlow(false)
+
+    /** Asked once per process, at a Connect tap, before the session service starts. */
+    private var notificationsAsked = false
 
     /** Started UIs: a new one can start before the old one stops, so a flag alone is not enough. */
     private var startedUis = 0
@@ -278,6 +309,20 @@ class SessionController @Inject constructor(
 
     init {
         scope.launch {
+            transport.serverKind.collect { kind ->
+                _serverType.value = when (kind) {
+                    is ServerKind.Channel -> ServerType.CHANNEL
+                    is ServerKind.Gateway -> ServerType.GATEWAY
+                    ServerKind.Unknown, null -> null
+                }
+                _state.update { it.copy(serverKind = kind) }
+            }
+        }
+        // The service stopped while the app is away: background apps get silence, so the mic closes.
+        scope.launch {
+            background.active.collect { inBackground -> if (!inBackground && !uiVisible.value) stopListening() }
+        }
+        scope.launch {
             transport.connection.collect { connection ->
                 // Replies broadcast while disconnected are lost, so stop waiting for one; nothing heard could be sent.
                 if (connection != ConnectionState.Connected) {
@@ -310,13 +355,28 @@ class SessionController @Inject constructor(
                 _state.update { it.copy(frameStatus = status) }
             }
         }
-        // One source runs while the UI is visible: the phone camera once access is granted, the
-        // glasses once their mic route settled. The other is stopped first (PARITY H12). New
-        // capture settings apply live.
+        // The session service runs while a connection is up or being retried (PARITY L7). Android
+        // lets it start, or take on a camera or mic granted since, only while the app is visible.
+        scope.launch {
+            combine(
+                transport.connection.map { it.isActive }.distinctUntilChanged(),
+                uiVisible,
+                _state.map { Triple(it.cameraAccess, it.micAccess, it.source) }.distinctUntilChanged(),
+            ) { active, visible, _ -> active to visible }
+                .collect { (active, visible) ->
+                    when {
+                        !active -> background.stop()
+                        visible -> background.start()
+                    }
+                }
+        }
+        // One source runs while the UI is visible or the session service keeps the session going:
+        // the phone camera once access is granted, the glasses once their mic route settled. The
+        // other is stopped first (PARITY H12). New capture settings apply live.
         scope.launch {
             var startedAttempt = glassesGate.value.attempt
             combine(
-                uiVisible,
+                combine(uiVisible, background.active) { visible, inBackground -> visible || inBackground },
                 _state.map { it.cameraAccess == PermissionAccess.GRANTED }.distinctUntilChanged(),
                 _frameSource,
                 glassesGate,
@@ -380,12 +440,12 @@ class SessionController @Inject constructor(
     override fun disconnect() {
         connectJob?.cancel()
         transport.disconnect()
-        _state.update { it.copy(serverKind = null) }
     }
 
+    /** After Settings were saved: also retries a connection that stopped on them (token, key, wrong server). */
     override fun reconnectIfActive() {
         val current = transport.connection.value
-        if (current.isActive || current == ConnectionState.AuthFailed) connect()
+        if (current.isActive || current.needsSettingsFix) connect()
     }
 
     fun retryNow() = transport.retryNow()
@@ -408,15 +468,18 @@ class SessionController @Inject constructor(
     }
 
     /**
-     * The app went to the background: the camera stops and its last frame is dropped. The mic
-     * closes too: Android gives background apps silence until the session service (Phase 7).
-     * A reply being read aloud goes on.
+     * The app went to the background (or the screen went off). Under the session service the
+     * session goes on: camera, mic, replies (PARITY L7). Without it the camera stops and the mic
+     * closes, since Android gives background apps silence. A reply being read aloud goes on.
      */
     fun onUiStopped() {
         startedUis = (startedUis - 1).coerceAtLeast(0)
         uiVisible.value = startedUis > 0
-        if (!uiVisible.value) stopListening()
+        if (!uiVisible.value && !background.active.value) stopListening()
     }
+
+    /** The session may use the camera and mic: the app is visible, or the session service runs. */
+    private fun sessionRunning(): Boolean = uiVisible.value || background.active.value
 
     /**
      * The mic button (PARITY E3, F7, L3): while a reply is read aloud, stop it and listen
@@ -546,6 +609,11 @@ class SessionController @Inject constructor(
             showBanner(SessionBanner.NotSent)
             return SendOutcome.NOT_CONNECTED
         }
+        val blockedUntil = current.sendBlockedUntilMs
+        if (blockedUntil != null && clock.nowMs() < blockedUntil) {
+            showBanner(SessionBanner.RateLimited(blockedUntil))
+            return SendOutcome.RATE_LIMITED
+        }
 
         val id = messageIds.next()
         // The latest frame goes with every message (PARITY C6), but only from a running camera, never a stale one.
@@ -602,7 +670,7 @@ class SessionController @Inject constructor(
                 // for a correction, the edit is Claude's whole answer (PARITY B4, B6).
                 replyTimeoutJob?.cancel()
                 val now = clock.nowMs()
-                val upsert = _state.value.transcript.upsertReply(event.id, event.text, now)
+                val upsert = _state.value.transcript.upsertReply(event.id, event.text, now, event.toolNames)
                 _state.update { s ->
                     s.copy(transcript = upsert.entries, awaitingReply = false, thinking = null).normalized()
                 }
@@ -610,6 +678,55 @@ class SessionController @Inject constructor(
                 if (!upsert.isEdit) speak(event)
             }
             is ServerEvent.Thinking -> _state.update { it.copy(thinking = event.text) }
+            is ServerEvent.RequestFailed -> onRequestFailed(event)
+        }
+    }
+
+    /**
+     * A Gateway message got no reply (PARITY K5). The wait ends; the user bubble is marked "not
+     * sent" when Claude never saw it. A 401 also stops the connection ([ConnectionState.KeyRejected]).
+     */
+    private fun onRequestFailed(event: ServerEvent.RequestFailed) {
+        val failure = event.failure
+        val neverSeen = failure is RequestFailure.KeyRejected || failure is RequestFailure.RateLimited ||
+            failure is RequestFailure.Unreachable
+        val waitingForIt = _state.value.transcript.lastOrNull { it.role == Role.USER }?.id == event.messageId
+        if (waitingForIt) replyTimeoutJob?.cancel()
+        val banner = when (failure) {
+            RequestFailure.KeyRejected -> SessionBanner.GatewayKeyRejected
+            is RequestFailure.RateLimited -> SessionBanner.RateLimited(clock.nowMs() + failure.retryAfterSeconds * 1_000L)
+            is RequestFailure.ServerError -> SessionBanner.GatewayError(failure.code, failure.message)
+            RequestFailure.InvalidResponse -> SessionBanner.GatewayError(code = null, message = null)
+            RequestFailure.Timeout -> SessionBanner.ReplyTimeout
+            is RequestFailure.Unreachable -> SessionBanner.GatewayUnreachable
+        }
+        _state.update { s ->
+            s.copy(
+                transcript = if (neverSeen) {
+                    s.transcript.map { if (it.id == event.messageId && it.role == Role.USER) it.copy(notSent = true) else it }
+                } else {
+                    s.transcript
+                },
+                awaitingReply = s.awaitingReply && !waitingForIt,
+                thinking = s.thinking.takeUnless { waitingForIt },
+                banner = banner,
+                sendBlockedUntilMs = (banner as? SessionBanner.RateLimited)?.untilMs ?: s.sendBlockedUntilMs,
+            ).normalized()
+        }
+        if (banner is SessionBanner.RateLimited) endRateLimitAt(banner.untilMs)
+    }
+
+    /** Sending opens again when the wait the Gateway asked for is over; its banner goes with it. */
+    private fun endRateLimitAt(untilMs: Long) {
+        rateLimitJob?.cancel()
+        rateLimitJob = scope.launch {
+            delay((untilMs - clock.nowMs()).coerceAtLeast(0))
+            _state.update {
+                it.copy(
+                    sendBlockedUntilMs = null,
+                    banner = it.banner.takeUnless { banner -> banner is SessionBanner.RateLimited },
+                )
+            }
         }
     }
 
@@ -651,19 +768,17 @@ class SessionController @Inject constructor(
             }
         }
 
-        val endpoint = server.toEndpoint()
-        _state.update { it.copy(banner = null, host = endpoint.host, serverKind = null) }
-        transport.connect(endpoint)
-
-        // PARITY A5: /health on connect. Also catches a Gateway server on this address.
-        val health = healthChecker.check(endpoint)
-        if (health is HealthResult.Ok) {
-            _state.update { it.copy(serverKind = health.kind) }
-            if (health.kind is ServerKind.Gateway) {
-                transport.disconnect()
-                showBanner(SessionBanner.GatewayServer)
-            }
+        // The session service starts with the connection; its notification needs this (Android 13+).
+        // The answer doesn't matter: without it the service runs, its notification hidden.
+        if (userInitiated && !notificationsAsked && !permissions.isGranted(AppPermission.NOTIFICATIONS)) {
+            notificationsAsked = true
+            permissionRequester.request(AppPermission.NOTIFICATIONS)
         }
+
+        val endpoint = server.toEndpoint()
+        _state.update { it.copy(banner = null, host = endpoint.host) }
+        // Auto mode asks /health which server this is; every mode records the answer (PARITY A5, J10).
+        transport.connect(endpoint)
     }
 
     private fun showBanner(banner: SessionBanner) = _state.update { it.copy(banner = banner) }
@@ -703,7 +818,7 @@ class SessionController @Inject constructor(
                 delay(GLASSES_AUTO_LISTEN_MS)
                 val current = _state.value
                 val idle = !current.listening && !current.awaitingReply && !current.speaking
-                if (current.connection == ConnectionState.Connected && idle && uiVisible.value &&
+                if (current.connection == ConnectionState.Connected && idle && sessionRunning() &&
                     permissions.isGranted(AppPermission.MICROPHONE)
                 ) {
                     startListening(hold = false, userInitiated = false)
@@ -963,7 +1078,7 @@ class SessionController @Inject constructor(
         scheduleAudioRelease()
         // iOS listens again after a reply when still connected (PARITY E6). Never prompts.
         val current = _state.value
-        if (current.connection == ConnectionState.Connected && !current.awaitingReply && uiVisible.value) {
+        if (current.connection == ConnectionState.Connected && !current.awaitingReply && sessionRunning()) {
             if (permissions.isGranted(AppPermission.MICROPHONE)) {
                 startListening(hold = false, delayMs = listenSettleMs(), userInitiated = false)
             }
@@ -1022,10 +1137,15 @@ class SessionController @Inject constructor(
         thinking = thinking.takeIf { connection == ConnectionState.Connected },
         banner = when {
             connection == ConnectionState.AuthFailed -> SessionBanner.TokenRejected
-            connection == ConnectionState.Connected && banner == SessionBanner.TokenRejected -> null
+            connection == ConnectionState.KeyRejected -> SessionBanner.GatewayKeyRejected
+            connection is ConnectionState.WrongServer -> SessionBanner.WrongServer(connection.found)
+            connection == ConnectionState.Connected && banner.isSettingsProblem() -> null
             else -> banner
         },
     )
+
+    private fun SessionBanner?.isSettingsProblem() =
+        this == SessionBanner.TokenRejected || this == SessionBanner.GatewayKeyRejected || this is SessionBanner.WrongServer
 
     /** The turn state follows from the connection, the mic, the wait and the voice (iOS `SessionState`). */
     private fun SessionState.normalized(): SessionState = copy(

@@ -28,7 +28,7 @@ class SessionCameraTest {
     private val frames = FakeFrameSource()
 
     private fun TestScope.controller() = SessionController(
-        transport, settings, FakeModesRepository(), permissions, requester, FakeNetworkMonitor(), FakeHealthChecker(), frames,
+        transport, settings, FakeModesRepository(), permissions, requester, FakeNetworkMonitor(), FakeBackgroundSession(), frames,
         FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), FakeCodeReader(), FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(), FakeClock(now = 1_000), backgroundScope,
     )
 

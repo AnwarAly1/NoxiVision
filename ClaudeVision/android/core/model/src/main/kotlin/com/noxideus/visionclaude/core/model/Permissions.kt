@@ -20,6 +20,12 @@ enum class AppPermission {
 
     /** `BLUETOOTH_CONNECT` (Android 12+), asked when switching to the glasses or registering them. */
     BLUETOOTH,
+
+    /**
+     * `POST_NOTIFICATIONS` (Android 13+), asked when the session service starts after a Connect
+     * tap. Without it the service still runs; only its notification is hidden.
+     */
+    NOTIFICATIONS,
 }
 
 enum class PermissionResult { GRANTED, DENIED, DENIED_PERMANENTLY }

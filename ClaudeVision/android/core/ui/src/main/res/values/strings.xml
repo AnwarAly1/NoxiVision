@@ -7,6 +7,8 @@
     <string name="vc_status_reconnecting_in">Reconnecting in %1$d s</string>
     <string name="vc_status_reconnecting_now">Reconnecting…</string>
     <string name="vc_status_token_rejected">Token rejected</string>
+    <string name="vc_status_key_rejected">Gateway key rejected</string>
+    <string name="vc_status_wrong_server">Wrong server</string>
 
     <string name="vc_cause_timeout">No answer from the server (timeout)</string>
     <string name="vc_cause_refused">Connection refused. Is the server running?</string>
@@ -17,6 +19,10 @@
     <string name="vc_cause_handshake">The server did not confirm the connection</string>
     <string name="vc_cause_dropped">Connection lost</string>
     <string name="vc_cause_token">The server rejected the channel token</string>
+    <string name="vc_cause_key">The Gateway rejected the gateway key</string>
+    <string name="vc_cause_wrong_server_gateway">The Gateway server answers here, and the mode is Channel</string>
+    <string name="vc_cause_wrong_server_channel">The channel server answers here, and the mode is Gateway</string>
+    <string name="vc_cause_wrong_server_other">This address isn\'t a VisionClaude server</string>
 
     <!-- Session state pill (PARITY L2, iOS SessionState raw values) -->
     <string name="vc_turn_disconnected">Disconnected</string>

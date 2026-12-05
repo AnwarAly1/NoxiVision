@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.noxideus.visionclaude.core.model.ConnectionFailure
 import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.ServerType
 import com.noxideus.visionclaude.core.model.UnreachableReason
 import com.noxideus.visionclaude.core.ui.R
 import com.noxideus.visionclaude.core.ui.theme.Graphite
@@ -34,7 +35,7 @@ import kotlinx.coroutines.delay
 fun ConnectionState.statusColor(): Color = when (this) {
     ConnectionState.Connected -> Graphite.Success
     is ConnectionState.Connecting, is ConnectionState.Reconnecting -> Graphite.Warning
-    ConnectionState.Idle, ConnectionState.AuthFailed -> Graphite.Danger
+    ConnectionState.Idle, ConnectionState.AuthFailed, ConnectionState.KeyRejected, is ConnectionState.WrongServer -> Graphite.Danger
 }
 
 /** Seconds left before the next attempt, counting down once per second. */
@@ -56,6 +57,8 @@ fun connectionHeadline(state: ConnectionState): String = when (state) {
     is ConnectionState.Connecting -> stringResource(R.string.vc_status_connecting)
     ConnectionState.Connected -> stringResource(R.string.vc_status_connected)
     ConnectionState.AuthFailed -> stringResource(R.string.vc_status_token_rejected)
+    ConnectionState.KeyRejected -> stringResource(R.string.vc_status_key_rejected)
+    is ConnectionState.WrongServer -> stringResource(R.string.vc_status_wrong_server)
     is ConnectionState.Reconnecting -> {
         val seconds = rememberRetryCountdown(state)
         if (seconds > 0) {
@@ -71,6 +74,14 @@ fun connectionHeadline(state: ConnectionState): String = when (state) {
 fun connectionDetail(state: ConnectionState): String? = when (state) {
     is ConnectionState.Reconnecting -> failureText(state.cause)
     ConnectionState.AuthFailed -> stringResource(R.string.vc_cause_token)
+    ConnectionState.KeyRejected -> stringResource(R.string.vc_cause_key)
+    is ConnectionState.WrongServer -> stringResource(
+        when (state.found) {
+            ServerType.CHANNEL -> R.string.vc_cause_wrong_server_channel
+            ServerType.GATEWAY -> R.string.vc_cause_wrong_server_gateway
+            null -> R.string.vc_cause_wrong_server_other
+        },
+    )
     else -> null
 }
 

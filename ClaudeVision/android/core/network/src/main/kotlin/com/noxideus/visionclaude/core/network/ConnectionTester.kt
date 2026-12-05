@@ -1,10 +1,14 @@
 package com.noxideus.visionclaude.core.network
 
 import com.noxideus.visionclaude.core.model.ConnectionFailure
+import com.noxideus.visionclaude.core.model.ConnectionMode
 import com.noxideus.visionclaude.core.model.ServerEndpoint
+import com.noxideus.visionclaude.core.model.ServerType
 import com.noxideus.visionclaude.core.model.UnreachableReason
 import com.noxideus.visionclaude.core.network.channel.ChannelCodec
 import com.noxideus.visionclaude.core.network.channel.ServerFrame
+import com.noxideus.visionclaude.core.network.gateway.GatewayKeyCheck
+import com.noxideus.visionclaude.core.network.gateway.KeyCheckResult
 import com.noxideus.visionclaude.core.network.health.HealthChecker
 import com.noxideus.visionclaude.core.network.health.HealthResult
 import com.noxideus.visionclaude.core.network.health.ServerKind
@@ -26,8 +30,14 @@ sealed interface ConnectionTestResult {
 
     data class HttpError(val code: Int) : ConnectionTestResult
 
-    /** The address answers as the Gateway server (supported from Phase 7). */
-    data object GatewayDetected : ConnectionTestResult
+    /** The Gateway answers and accepts the key (or has none set). */
+    data object GatewayOk : ConnectionTestResult
+
+    /** The Gateway refused the key: 401 on `GET /tools` (PROTOCOL.md §2.1). */
+    data object GatewayKeyRejected : ConnectionTestResult
+
+    /** [found] answers, but the connection mode asks for the other server. */
+    data class WrongServer(val found: ServerType) : ConnectionTestResult
 
     /** Something answers `/health`, but it is neither VisionClaude server. */
     data object UnknownServer : ConnectionTestResult
@@ -43,8 +53,9 @@ fun interface ServerTester {
 }
 
 /**
- * Test Connection (PARITY J2): `/health` alone does not check the token
- * (PROTOCOL.md §1.6), so a Channel server also gets a short WebSocket probe.
+ * Test Connection (PARITY J2, J10), in the endpoint's mode: `/health` alone checks
+ * neither the token nor the gateway key (PROTOCOL.md §1.6, §2.1), so a Channel server
+ * also gets a short WebSocket probe and a Gateway a `GET /tools` ([GatewayKeyCheck]).
  */
 class ConnectionTester(
     private val client: OkHttpClient,
@@ -58,14 +69,27 @@ class ConnectionTester(
             is HealthResult.Unreachable -> ConnectionTestResult.Unreachable(health.reason)
             is HealthResult.HttpError -> ConnectionTestResult.HttpError(health.code)
             is HealthResult.Ok -> when (val kind = health.kind) {
-                is ServerKind.Channel -> probeWebSocket(
-                    request = Request.Builder()
-                        .url(EndpointUrls.webSocket(base))
-                        .header("Authorization", "Bearer ${endpoint.token}")
-                        .build(),
-                    onConnected = ConnectionTestResult.ChannelOk(kind.clients, kind.tts),
-                )
-                is ServerKind.Gateway -> ConnectionTestResult.GatewayDetected
+                is ServerKind.Channel -> if (endpoint.mode == ConnectionMode.GATEWAY) {
+                    ConnectionTestResult.WrongServer(ServerType.CHANNEL)
+                } else {
+                    probeWebSocket(
+                        request = Request.Builder()
+                            .url(EndpointUrls.webSocket(base))
+                            .header("Authorization", "Bearer ${endpoint.token}")
+                            .build(),
+                        onConnected = ConnectionTestResult.ChannelOk(kind.clients, kind.tts),
+                    )
+                }
+                is ServerKind.Gateway -> if (endpoint.mode == ConnectionMode.CHANNEL) {
+                    ConnectionTestResult.WrongServer(ServerType.GATEWAY)
+                } else {
+                    when (val key = GatewayKeyCheck.check(client, base, endpoint.gatewayKey)) {
+                        KeyCheckResult.Accepted -> ConnectionTestResult.GatewayOk
+                        KeyCheckResult.Rejected -> ConnectionTestResult.GatewayKeyRejected
+                        is KeyCheckResult.HttpError -> ConnectionTestResult.HttpError(key.code)
+                        is KeyCheckResult.Unreachable -> ConnectionTestResult.Unreachable(key.reason)
+                    }
+                }
                 ServerKind.Unknown -> ConnectionTestResult.UnknownServer
             }
         }

@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.noxideus.visionclaude.core.model.Role
@@ -111,6 +113,44 @@ private fun MessageBubble(entry: TranscriptEntry) {
                     color = Graphite.Danger,
                 )
             }
+            if (entry.toolNames.isNotEmpty()) ToolBadges(entry.toolNames)
         }
     }
 }
+
+/** iOS TranscriptView (PARITY B8): a wrench, the first two tool names, then "+N" for the rest. */
+@Composable
+private fun ToolBadges(names: List<String>) {
+    val shown = names.take(SHOWN_TOOLS)
+    val more = names.size - shown.size
+    val description = stringResource(R.string.session_tools_used, names.joinToString())
+    Row(
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            painter = painterResource(VcIcons.Tool),
+            contentDescription = null,
+            tint = Graphite.AccentText,
+            modifier = Modifier.size(12.dp),
+        )
+        shown.forEach { name ->
+            Text(
+                text = name,
+                style = MaterialTheme.typography.labelSmall,
+                color = Graphite.AccentText,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(Radius.Xs))
+                    .background(Graphite.AccentSoft)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+        if (more > 0) {
+            Text(text = "+$more", style = MaterialTheme.typography.labelSmall, color = Graphite.Label3)
+        }
+    }
+}
+
+private const val SHOWN_TOOLS = 2

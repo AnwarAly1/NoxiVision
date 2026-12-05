@@ -2,19 +2,25 @@ package com.noxideus.visionclaude.di
 
 import android.util.Log
 import com.noxideus.visionclaude.core.model.ApplicationScope
+import com.noxideus.visionclaude.core.model.BackgroundSession
+import com.noxideus.visionclaude.core.model.BatteryOptimization
 import com.noxideus.visionclaude.core.model.Clock
 import com.noxideus.visionclaude.core.model.NetworkMonitor
 import com.noxideus.visionclaude.core.model.PermissionChecker
 import com.noxideus.visionclaude.core.model.PermissionCoordinator
 import com.noxideus.visionclaude.core.model.PermissionRequester
-import com.noxideus.visionclaude.core.network.ClaudeTransport
 import com.noxideus.visionclaude.core.network.ConnectionTester
+import com.noxideus.visionclaude.core.network.RoutingTransport
 import com.noxideus.visionclaude.core.network.ServerTester
+import com.noxideus.visionclaude.core.network.SessionTransport
 import com.noxideus.visionclaude.core.network.channel.ChannelTransport
+import com.noxideus.visionclaude.core.network.gateway.GatewayTransport
 import com.noxideus.visionclaude.core.network.health.HealthChecker
 import com.noxideus.visionclaude.core.network.health.HealthProbe
+import com.noxideus.visionclaude.platform.AndroidBatteryOptimization
 import com.noxideus.visionclaude.platform.AndroidNetworkMonitor
 import com.noxideus.visionclaude.platform.AndroidPermissionChecker
+import com.noxideus.visionclaude.service.SessionServiceLauncher
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -45,16 +51,23 @@ object AppModule {
         .pingInterval(30, TimeUnit.SECONDS) // iOS pings every 30 s (PARITY A3)
         .build()
 
+    /** Channel or Gateway, picked on each Connect (PROTOCOL.md §3). Logs never show the token or key (ServerEndpoint redacts them). */
     @Provides
     @Singleton
-    fun claudeTransport(
+    fun sessionTransport(
         client: OkHttpClient,
+        healthChecker: HealthChecker,
         @ApplicationScope scope: CoroutineScope,
-    ): ClaudeTransport = ChannelTransport(
-        client = client,
-        scope = scope,
-        log = { Log.d(LOG_TAG, it) }, // never logs the token (ServerEndpoint redacts it)
-    )
+    ): SessionTransport {
+        val log: (String) -> Unit = { Log.d(LOG_TAG, it) }
+        return RoutingTransport(
+            channel = ChannelTransport(client = client, scope = scope, log = log),
+            gateway = GatewayTransport(client = client, health = healthChecker, scope = scope, log = log),
+            health = healthChecker,
+            scope = scope,
+            log = log,
+        )
+    }
 
     @Provides
     @Singleton
@@ -83,4 +96,10 @@ abstract class PlatformModule {
 
     @Binds
     abstract fun networkMonitor(impl: AndroidNetworkMonitor): NetworkMonitor
+
+    @Binds
+    abstract fun backgroundSession(impl: SessionServiceLauncher): BackgroundSession
+
+    @Binds
+    abstract fun batteryOptimization(impl: AndroidBatteryOptimization): BatteryOptimization
 }

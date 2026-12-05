@@ -25,6 +25,12 @@ object EndpointUrls {
 
     fun upload(base: HttpUrl): HttpUrl = base.newBuilder().addPathSegment("upload").build()
 
+    /** Gateway `POST /chat` (PROTOCOL.md §2.3). */
+    fun chat(base: HttpUrl): HttpUrl = base.newBuilder().addPathSegment("chat").build()
+
+    /** Gateway `GET /tools`: needs the key when one is set, so it tells whether the key is right. */
+    fun tools(base: HttpUrl): HttpUrl = base.newBuilder().addPathSegment("tools").build()
+
     /** Resolves a server path such as `/files/tts-1.mp3` (PROTOCOL.md §1.2 rule 3). */
     fun resolve(base: HttpUrl, path: String): String? = base.resolve(path)?.toString()
 }

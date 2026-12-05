@@ -5,13 +5,15 @@ import com.noxideus.visionclaude.core.model.AppPermission
 import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.AppSettings
 import com.noxideus.visionclaude.core.model.ConnectionFailure
+import com.noxideus.visionclaude.core.model.ConnectionMode
 import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.PermissionCoordinator
 import com.noxideus.visionclaude.core.model.PermissionResult
 import com.noxideus.visionclaude.core.model.ServerEndpoint
+import com.noxideus.visionclaude.core.model.ServerSettings
+import com.noxideus.visionclaude.core.model.ServerType
 import com.noxideus.visionclaude.core.model.TurnState
 import com.noxideus.visionclaude.core.model.UnreachableReason
-import com.noxideus.visionclaude.core.network.health.HealthResult
 import com.noxideus.visionclaude.core.network.health.ServerKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.TestScope
@@ -26,12 +28,12 @@ class SessionControllerTest {
     private val permissions = FakePermissionChecker()
     private val requester = PermissionCoordinator()
     private val network = FakeNetworkMonitor()
-    private val health = FakeHealthChecker()
+    private val background = FakeBackgroundSession()
     private val clock = FakeClock()
 
     private fun TestScope.controller(settings: AppSettings = CONFIGURED, scope: CoroutineScope = backgroundScope) =
         SessionController(
-            transport, FakeSettingsRepository(settings), FakeModesRepository(), permissions, requester, network, health,
+            transport, FakeSettingsRepository(settings), FakeModesRepository(), permissions, requester, network, background,
             FakeFrameSource(), FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), FakeCodeReader(), FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(), clock, scope,
         )
 
@@ -45,7 +47,6 @@ class SessionControllerTest {
 
         assertThat(transport.connects).containsExactly(ServerEndpoint("192.168.1.20", 18790, "tok"))
         assertThat(controller.state.value.host).isEqualTo("192.168.1.20")
-        assertThat(health.checked).hasSize(1)
     }
 
     @Test
@@ -156,31 +157,65 @@ class SessionControllerTest {
     }
 
     @Test
-    fun `a gateway server on this address is reported and disconnected`() = runControllerTest {
-        health.result = HealthResult.Ok(ServerKind.Gateway(12.0))
-        val controller = controller()
+    fun `connect passes the mode and the gateway key to the transport`() = runControllerTest {
+        val settings = AppSettings(
+            server = ServerSettings(host = "192.168.1.20", port = 18790, token = "", mode = ConnectionMode.GATEWAY, gatewayKey = " gk "),
+        )
+        val controller = controller(settings)
         controller.connect()
 
-        assertThat(transport.disconnects).isEqualTo(1)
-        assertThat(controller.state.value.banner).isEqualTo(SessionBanner.GatewayServer)
-        assertThat(controller.state.value.serverKind).isEqualTo(ServerKind.Gateway(12.0))
+        assertThat(transport.connects.single())
+            .isEqualTo(ServerEndpoint("192.168.1.20", 18790, "", ConnectionMode.GATEWAY, "gk"))
+        assertThat(controller.state.value.banner).isNull()
     }
 
     @Test
-    fun `health on connect records the channel server details`() = runControllerTest {
-        val controller = controller()
-        controller.connect()
-        assertThat(controller.state.value.serverKind).isEqualTo(ServerKind.Channel(0, true, true))
-    }
+    fun `channel mode without a token asks for setup, auto and gateway modes do not`() = runControllerTest {
+        val noToken = ServerSettings(host = "192.168.1.20", port = 18790, token = "")
+        controller(AppSettings(server = noToken.copy(mode = ConnectionMode.CHANNEL))).connect()
+        assertThat(transport.connects).isEmpty()
 
-    @Test
-    fun `health failure does not stop the connection attempt`() = runControllerTest {
-        health.result = HealthResult.Unreachable(UnreachableReason.REFUSED)
-        val controller = controller()
-        controller.connect()
+        controller(AppSettings(server = noToken.copy(mode = ConnectionMode.AUTO))).connect()
         assertThat(transport.connects).hasSize(1)
-        assertThat(transport.disconnects).isEqualTo(0)
-        assertThat(controller.state.value.serverKind).isNull()
+    }
+
+    @Test
+    fun `the server kind comes from the transport, and settings see which server it is`() = runControllerTest {
+        val controller = controller()
+        transport.serverKind.value = ServerKind.Gateway(12.0)
+        assertThat(controller.state.value.serverKind).isEqualTo(ServerKind.Gateway(12.0))
+        assertThat(controller.serverType.value).isEqualTo(ServerType.GATEWAY)
+
+        transport.serverKind.value = ServerKind.Channel(0, true, true)
+        assertThat(controller.serverType.value).isEqualTo(ServerType.CHANNEL)
+
+        transport.serverKind.value = null
+        assertThat(controller.serverType.value).isNull()
+    }
+
+    @Test
+    fun `a rejected key or the wrong server shows its banner, and a connection clears it`() = runControllerTest {
+        val controller = controller()
+
+        transport.connection.value = ConnectionState.KeyRejected
+        assertThat(controller.state.value.banner).isEqualTo(SessionBanner.GatewayKeyRejected)
+
+        transport.connection.value = ConnectionState.WrongServer(ServerType.GATEWAY)
+        assertThat(controller.state.value.banner).isEqualTo(SessionBanner.WrongServer(ServerType.GATEWAY))
+        assertThat(controller.state.value.turn).isEqualTo(TurnState.DISCONNECTED)
+
+        transport.connection.value = ConnectionState.Connected
+        assertThat(controller.state.value.banner).isNull()
+    }
+
+    @Test
+    fun `reconnectIfActive also retries a connection stopped on a setting`() = runControllerTest {
+        val controller = controller()
+        transport.connection.value = ConnectionState.KeyRejected
+        controller.reconnectIfActive()
+        transport.connection.value = ConnectionState.WrongServer(found = null)
+        controller.reconnectIfActive()
+        assertThat(transport.connects).hasSize(2)
     }
 
     @Test

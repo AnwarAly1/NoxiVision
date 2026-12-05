@@ -49,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,6 +79,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.noxideus.visionclaude.core.model.ServerType
 import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.SttError
@@ -850,8 +852,30 @@ private fun SessionBannerView(banner: SessionBanner, actions: SessionActions, mo
                     stringResource(R.string.session_banner_action_try_again) to actions.onConnect
                 }
         SessionBanner.TokenRejected -> stringResource(R.string.session_banner_token) to openSettings
-        SessionBanner.GatewayServer -> stringResource(R.string.session_banner_gateway) to openSettings
+        SessionBanner.GatewayKeyRejected -> stringResource(R.string.session_banner_gateway_key) to openSettings
+        is SessionBanner.WrongServer -> stringResource(
+            when (banner.found) {
+                ServerType.CHANNEL -> R.string.session_banner_wrong_server_channel
+                ServerType.GATEWAY -> R.string.session_banner_wrong_server_gateway
+                null -> R.string.session_banner_wrong_server_other
+            },
+        ) to openSettings
         SessionBanner.NotSent -> stringResource(R.string.session_banner_not_sent) to null
+        is SessionBanner.RateLimited -> {
+            val seconds = rememberSecondsUntil(banner.untilMs)
+            if (seconds > 0) {
+                pluralStringResource(R.plurals.session_banner_rate_limited, seconds, seconds)
+            } else {
+                stringResource(R.string.session_banner_rate_limit_over)
+            } to null
+        }
+        is SessionBanner.GatewayError -> when {
+            banner.code == null -> stringResource(R.string.session_banner_gateway_invalid)
+            banner.message != null ->
+                stringResource(R.string.session_banner_gateway_error_message, banner.code, banner.message.take(GATEWAY_ERROR_CHARS))
+            else -> stringResource(R.string.session_banner_gateway_error, banner.code)
+        } to null
+        SessionBanner.GatewayUnreachable -> stringResource(R.string.session_banner_gateway_unreachable) to null
         SessionBanner.ReplyTimeout -> stringResource(R.string.session_banner_reply_timeout) to null
         is SessionBanner.MicDenied ->
             if (banner.permanently) {
@@ -890,6 +914,23 @@ private fun SessionBannerView(banner: SessionBanner, actions: SessionActions, mo
         modifier = modifier,
     )
 }
+
+/** Whole seconds left until [untilMs], counting down once per second. */
+@Composable
+private fun rememberSecondsUntil(untilMs: Long): Int {
+    fun left() = ((untilMs - System.currentTimeMillis() + 999) / 1000).toInt().coerceAtLeast(0)
+    var seconds by remember(untilMs) { mutableIntStateOf(left()) }
+    LaunchedEffect(untilMs) {
+        while (seconds > 0) {
+            delay(1_000)
+            seconds = left()
+        }
+    }
+    return seconds
+}
+
+/** A Gateway error text can be a whole stack trace; the banner keeps the start. */
+private const val GATEWAY_ERROR_CHARS = 160
 
 /** PARITY E7: the end of "Mic: …". */
 private fun sttErrorText(error: SttError): Int = when (error) {

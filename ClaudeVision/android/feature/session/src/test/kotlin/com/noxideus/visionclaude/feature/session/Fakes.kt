@@ -33,12 +33,11 @@ import com.noxideus.visionclaude.core.model.SpeechSettings
 import com.noxideus.visionclaude.core.model.SpeechToText
 import com.noxideus.visionclaude.core.model.SttEvent
 import com.noxideus.visionclaude.core.model.ElevenLabsSettings
-import com.noxideus.visionclaude.core.network.ClaudeTransport
+import com.noxideus.visionclaude.core.model.BackgroundSession
 import com.noxideus.visionclaude.core.network.OutgoingMessage
 import com.noxideus.visionclaude.core.network.SendResult
 import com.noxideus.visionclaude.core.network.ServerEvent
-import com.noxideus.visionclaude.core.network.health.HealthChecker
-import com.noxideus.visionclaude.core.network.health.HealthResult
+import com.noxideus.visionclaude.core.network.SessionTransport
 import com.noxideus.visionclaude.core.network.health.ServerKind
 import com.noxideus.visionclaude.media.camera.CameraPreviewHost
 import com.noxideus.visionclaude.wearables.GlassesPreviewFrame
@@ -48,8 +47,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 
-class FakeTransport : ClaudeTransport {
+class FakeTransport : SessionTransport {
     override val connection = MutableStateFlow<ConnectionState>(ConnectionState.Idle)
+    override val serverKind = MutableStateFlow<ServerKind?>(null)
     override val events = MutableSharedFlow<ServerEvent>(extraBufferCapacity = 16)
     val connects = mutableListOf<ServerEndpoint>()
     var disconnects = 0
@@ -106,19 +106,21 @@ class FakeSettingsRepository(initial: AppSettings = AppSettings()) : SettingsRep
 
 /**
  * [granted] is the local network permission; [cameraGranted] the camera; [micGranted] the
- * microphone; [bluetoothGranted] Nearby devices.
+ * microphone; [bluetoothGranted] Nearby devices; [notificationsGranted] notifications.
  */
 class FakePermissionChecker(
     var granted: Boolean = true,
     var cameraGranted: Boolean = true,
     var micGranted: Boolean = true,
     var bluetoothGranted: Boolean = true,
+    var notificationsGranted: Boolean = true,
 ) : PermissionChecker {
     override fun isGranted(permission: AppPermission) = when (permission) {
         AppPermission.LOCAL_NETWORK -> granted
         AppPermission.CAMERA -> cameraGranted
         AppPermission.MICROPHONE -> micGranted
         AppPermission.BLUETOOTH -> bluetoothGranted
+        AppPermission.NOTIFICATIONS -> notificationsGranted
     }
 }
 
@@ -261,11 +263,20 @@ class FakeNetworkMonitor : NetworkMonitor {
     override val isOnline = MutableSharedFlow<Boolean>(extraBufferCapacity = 4)
 }
 
-class FakeHealthChecker(var result: HealthResult = HealthResult.Ok(ServerKind.Channel(0, true, true))) : HealthChecker {
-    val checked = mutableListOf<ServerEndpoint>()
-    override suspend fun check(endpoint: ServerEndpoint): HealthResult {
-        checked += endpoint
-        return result
+/** The session service: [start] makes it [active] at once, as if Android started it. */
+class FakeBackgroundSession(var startsService: Boolean = true) : BackgroundSession {
+    override val active = MutableStateFlow(false)
+    var starts = 0
+    var stops = 0
+
+    override fun start() {
+        starts++
+        if (startsService) active.value = true
+    }
+
+    override fun stop() {
+        stops++
+        active.value = false
     }
 }
 

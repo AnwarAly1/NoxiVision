@@ -4,16 +4,50 @@ import com.noxideus.visionclaude.core.model.Clock
 import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.ServerEndpoint
+import com.noxideus.visionclaude.core.model.UnreachableReason
+import com.noxideus.visionclaude.core.network.health.ServerKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.atomic.AtomicLong
 
-/** Events the server pushes to the client (PROTOCOL.md §1.2). */
+/** Events from the server (PROTOCOL.md §1.2, §2.3). */
 sealed interface ServerEvent {
-    /** New reply, or an edit of an earlier one with the same [id]. [audioUrl] is absolute. */
-    data class Reply(val id: String, val text: String, val audioUrl: String?) : ServerEvent
+    /**
+     * New reply, or an edit of an earlier one with the same [id]. [audioUrl] is absolute.
+     * [toolNames]: the tools a Gateway reply used, in order (PARITY B8); Channel replies have none.
+     */
+    data class Reply(
+        val id: String,
+        val text: String,
+        val audioUrl: String?,
+        val toolNames: List<String> = emptyList(),
+    ) : ServerEvent
 
     data class Thinking(val text: String) : ServerEvent
+
+    /** Gateway: the `POST /chat` for message [messageId] got no reply (PARITY K5). */
+    data class RequestFailed(val messageId: String, val failure: RequestFailure) : ServerEvent
+}
+
+/** Why a Gateway request got no reply (PROTOCOL.md §2.3, PARITY K5). */
+sealed interface RequestFailure {
+    /** 401: the gateway key is missing or wrong. The connection stops too. */
+    data object KeyRejected : RequestFailure
+
+    /** 429: wait [retryAfterSeconds] before the next message (PROTOCOL.md §2.2). */
+    data class RateLimited(val retryAfterSeconds: Int) : RequestFailure
+
+    /** Any other HTTP error, with the server's `error` text when it sent one (500: Claude or a tool failed). */
+    data class ServerError(val code: Int, val message: String?) : RequestFailure
+
+    /** 200, but the body is not a chat response. */
+    data object InvalidResponse : RequestFailure
+
+    /** No answer within the timeout (120 s, PARITY K1). The server may still finish the turn. */
+    data object Timeout : RequestFailure
+
+    /** The request never reached the server. */
+    data class Unreachable(val reason: UnreachableReason) : RequestFailure
 }
 
 /**
@@ -70,14 +104,25 @@ interface ClaudeTransport {
     /**
      * Sends [message] over the current connection, only once it is confirmed
      * (`connected`). Channel mode: a JPEG over 100 000 bytes goes to `POST /upload`,
-     * falling back to the WebSocket if the upload fails (PROTOCOL.md §1.3).
+     * falling back to the WebSocket if the upload fails (PROTOCOL.md §1.3). Gateway
+     * mode: returns once the request is on its way; the answer, or why there is none,
+     * comes as an event (PROTOCOL.md §2.3).
      */
     suspend fun send(message: OutgoingMessage): SendResult
 
     /**
      * Forgets the server-side conversation (PARITY B9). Gateway mode drops its
-     * `conversation_id` (Phase 7). In Channel mode the context lives in the Claude
-     * Code session, so there is nothing to reset.
+     * `conversation_id`. In Channel mode the context lives in the Claude Code
+     * session, so there is nothing to reset.
      */
     fun resetConversation()
+}
+
+/**
+ * The session's connection: Channel or Gateway, picked on each [connect] from the endpoint's
+ * mode, asking `/health` in Auto mode (PROTOCOL.md §3).
+ */
+interface SessionTransport : ClaudeTransport {
+    /** What `/health` said for the current connection (PARITY A5), or null before it answered. */
+    val serverKind: StateFlow<ServerKind?>
 }

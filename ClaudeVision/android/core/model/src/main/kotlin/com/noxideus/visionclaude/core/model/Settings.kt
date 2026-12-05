@@ -2,19 +2,34 @@ package com.noxideus.visionclaude.core.model
 
 import kotlinx.coroutines.flow.Flow
 
-/** Where the server is and how to authenticate (PARITY J1). */
+/**
+ * Which server the app talks to (PROTOCOL.md §3, PARITY J10). [AUTO] asks `/health` on every
+ * Connect; the other two skip the question.
+ */
+enum class ConnectionMode { AUTO, CHANNEL, GATEWAY }
+
+/** The two VisionClaude servers: `channel/server.ts` and the `server/` Gateway. */
+enum class ServerType { CHANNEL, GATEWAY }
+
+/**
+ * Where the server is and how to authenticate (PARITY J1, J10). [token] is the Channel token;
+ * [gatewayKey] the optional `X-Gateway-Key` (PROTOCOL.md §2.1).
+ */
 data class ServerSettings(
     val host: String = "",
     val port: Int = DEFAULT_PORT,
     val token: String = "",
+    val mode: ConnectionMode = ConnectionMode.AUTO,
+    val gatewayKey: String = "",
 ) {
+    /** Host and port are set; a token too when only the Channel server will do (a Gateway needs none). */
     val isComplete: Boolean
-        get() = host.isNotBlank() && token.isNotBlank() && port in PORT_RANGE
+        get() = host.isNotBlank() && port in PORT_RANGE && (mode != ConnectionMode.CHANNEL || token.isNotBlank())
 
-    fun toEndpoint(): ServerEndpoint = ServerEndpoint(host.trim(), port, token.trim())
+    fun toEndpoint(): ServerEndpoint = ServerEndpoint(host.trim(), port, token.trim(), mode, gatewayKey.trim())
 
     override fun toString(): String =
-        "ServerSettings(host=$host, port=$port, token=${if (token.isEmpty()) "<empty>" else "<redacted>"})"
+        "ServerSettings(host=$host, port=$port, token=${token.redacted()}, mode=$mode, gatewayKey=${gatewayKey.redacted()})"
 
     companion object {
         const val DEFAULT_PORT = 18790
@@ -22,10 +37,19 @@ data class ServerSettings(
     }
 }
 
-/** A resolved server address plus credentials. [toString] never prints the token. */
-data class ServerEndpoint(val host: String, val port: Int, val token: String) {
-    override fun toString(): String = "ServerEndpoint(host=$host, port=$port, token=<redacted>)"
+/** A resolved server address plus credentials and mode. [toString] never prints a secret. */
+data class ServerEndpoint(
+    val host: String,
+    val port: Int,
+    val token: String,
+    val mode: ConnectionMode = ConnectionMode.AUTO,
+    val gatewayKey: String = "",
+) {
+    override fun toString(): String =
+        "ServerEndpoint(host=$host, port=$port, token=<redacted>, mode=$mode, gatewayKey=${gatewayKey.redacted()})"
 }
+
+private fun String.redacted(): String = if (isEmpty()) "<empty>" else "<redacted>"
 
 data class AppSettings(
     val server: ServerSettings = ServerSettings(),
@@ -42,6 +66,7 @@ data class AppSettings(
 interface SettingsRepository {
     val settings: Flow<AppSettings>
     suspend fun current(): AppSettings
+    /** The token and the gateway key are stored encrypted; an empty one removes it. */
     suspend fun updateServer(server: ServerSettings)
     suspend fun updateCamera(camera: FrameConfig)
     suspend fun updateSpeech(speech: SpeechSettings)

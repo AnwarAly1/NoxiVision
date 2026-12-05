@@ -12,6 +12,9 @@ import com.noxideus.visionclaude.core.model.GlassesInfo
 import com.noxideus.visionclaude.core.model.GlassesManager
 import com.noxideus.visionclaude.core.model.GlassesRegistration
 import com.noxideus.visionclaude.core.model.PermissionChecker
+import com.noxideus.visionclaude.core.model.BatteryOptimization
+import com.noxideus.visionclaude.core.model.ConnectionMode
+import com.noxideus.visionclaude.core.model.ServerType
 import com.noxideus.visionclaude.core.model.PermissionCoordinator
 import com.noxideus.visionclaude.core.model.PermissionResult
 import com.noxideus.visionclaude.core.model.ServerEndpoint
@@ -96,6 +99,7 @@ class SettingsViewModelTest {
         override val connection = MutableStateFlow<ConnectionState>(ConnectionState.Idle)
         override val frameSource = MutableStateFlow(FrameSourceType.PHONE)
         override val frameStatus = MutableStateFlow<FrameSourceStatus>(FrameSourceStatus.Disconnected)
+        override val serverType = MutableStateFlow<ServerType?>(null)
         var connects = 0
         var disconnects = 0
         var reconnects = 0
@@ -145,7 +149,16 @@ class SettingsViewModelTest {
     private val tester = FakeTester()
     private var granted = true
     private var bluetoothGranted = true
-    private val permissions = PermissionChecker { if (it == AppPermission.BLUETOOTH) bluetoothGranted else granted }
+    private var notificationsGranted = true
+    private var batteryOptimized = false
+    private val permissions = PermissionChecker {
+        when (it) {
+            AppPermission.BLUETOOTH -> bluetoothGranted
+            AppPermission.NOTIFICATIONS -> notificationsGranted
+            else -> granted
+        }
+    }
+    private val battery = BatteryOptimization { batteryOptimized }
     private val requester = PermissionCoordinator()
     private val speech = FakeSpeech()
     private val glasses = FakeGlasses()
@@ -158,7 +171,7 @@ class SettingsViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(settings: FakeSettings = FakeSettings(SAVED)) =
-        SettingsViewModel(settings, session, tester, permissions, requester, speech, glasses, simulated)
+        SettingsViewModel(settings, session, tester, permissions, requester, speech, glasses, simulated, battery)
 
     @Test
     fun `loads the saved settings into the form`() = runTest(dispatcher) {
@@ -239,10 +252,11 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `save allows an empty token, connect and test do not`() = runTest(dispatcher) {
+    fun `save allows an empty token, connect and test in Channel mode do not`() = runTest(dispatcher) {
         val settings = FakeSettings(AppSettings())
         val vm = viewModel(settings)
         vm.onHostChange("192.168.1.30")
+        vm.onModeChange(ConnectionMode.CHANNEL)
 
         vm.save()
         assertThat(settings.saves).hasSize(1)
@@ -253,6 +267,65 @@ class SettingsViewModelTest {
 
         vm.testConnection()
         assertThat(tester.tested).isEmpty()
+    }
+
+    @Test
+    fun `Auto and Gateway modes connect without a token`() = runTest(dispatcher) {
+        val settings = FakeSettings(AppSettings())
+        val vm = viewModel(settings)
+        vm.onHostChange("192.168.1.30")
+
+        vm.connect()
+        assertThat(vm.state.value.tokenError).isNull()
+        assertThat(session.connects).isEqualTo(1)
+
+        vm.onModeChange(ConnectionMode.GATEWAY)
+        vm.testConnection()
+        assertThat(tester.tested.single().mode).isEqualTo(ConnectionMode.GATEWAY)
+    }
+
+    @Test
+    fun `mode and gateway key load, mark the form dirty, and are saved trimmed`() = runTest(dispatcher) {
+        val settings = FakeSettings(SAVED.copy(server = SAVED.server.copy(mode = ConnectionMode.GATEWAY, gatewayKey = "gk-1")))
+        val vm = viewModel(settings)
+        assertThat(vm.state.value.mode).isEqualTo(ConnectionMode.GATEWAY)
+        assertThat(vm.state.value.gatewayKey).isEqualTo("gk-1")
+        assertThat(vm.state.value.dirty).isFalse()
+
+        vm.onModeChange(ConnectionMode.AUTO)
+        assertThat(vm.state.value.dirty).isTrue()
+        vm.onModeChange(ConnectionMode.GATEWAY)
+        assertThat(vm.state.value.dirty).isFalse()
+
+        vm.onGatewayKeyChange("  gk-2 ")
+        assertThat(vm.state.value.dirty).isTrue()
+        vm.save()
+
+        assertThat(settings.saves.last().gatewayKey).isEqualTo("gk-2")
+        assertThat(settings.saves.last().mode).isEqualTo(ConnectionMode.GATEWAY)
+        assertThat(vm.state.value.dirty).isFalse()
+        assertThat(session.reconnects).isEqualTo(1)
+    }
+
+    @Test
+    fun `the server type follows the session`() = runTest(dispatcher) {
+        val vm = viewModel()
+        session.serverType.value = ServerType.GATEWAY
+        assertThat(vm.state.value.serverType).isEqualTo(ServerType.GATEWAY)
+    }
+
+    @Test
+    fun `battery optimization and notification access are read again on request`() = runTest(dispatcher) {
+        val vm = viewModel()
+        assertThat(vm.state.value.batteryOptimized).isFalse()
+        assertThat(vm.state.value.notificationsAllowed).isTrue()
+
+        batteryOptimized = true
+        notificationsGranted = false
+        vm.refreshBackground()
+
+        assertThat(vm.state.value.batteryOptimized).isTrue()
+        assertThat(vm.state.value.notificationsAllowed).isFalse()
     }
 
     @Test
@@ -543,7 +616,7 @@ class SettingsViewModelTest {
         assertThat(simulated.enabled.value).isTrue()
         assertThat(vm.state.value.simulatedGlassesEnabled).isTrue()
 
-        val release = SettingsViewModel(FakeSettings(SAVED), session, tester, permissions, requester, speech, glasses, FakeSimulatedGlasses(available = false))
+        val release = SettingsViewModel(FakeSettings(SAVED), session, tester, permissions, requester, speech, glasses, FakeSimulatedGlasses(available = false), battery)
         assertThat(release.state.value.simulatedGlassesAvailable).isFalse()
     }
 

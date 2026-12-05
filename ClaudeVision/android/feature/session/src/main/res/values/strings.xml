@@ -25,6 +25,7 @@
     <string name="session_role_claude">Claude</string>
     <string name="session_not_sent">Not sent</string>
     <string name="session_with_image">Sent with a camera frame</string>
+    <string name="session_tools_used">Tools used: %1$s</string>
 
     <string name="session_camera_status">Camera: %1$s</string>
     <string name="session_camera_off_title">Claude can\'t see</string>
@@ -39,11 +40,23 @@
     <string name="session_source_use_phone">use the phone camera</string>
     <string name="session_source_use_glasses">use the glasses</string>
 
-    <string name="session_banner_setup">Set the computer address and channel token in Settings.</string>
+    <string name="session_banner_setup">Set the computer address in Settings, and the channel token if you use the channel server.</string>
     <string name="session_banner_lan_needed">VisionClaude needs local network access to reach your computer.</string>
     <string name="session_banner_lan_denied">Local network access was denied, so VisionClaude can\'t reach your computer.</string>
     <string name="session_banner_token">Token rejected. Copy the channel token from the dashboard on your computer.</string>
-    <string name="session_banner_gateway">This address is a Gateway server. This version connects to the channel server only.</string>
+    <string name="session_banner_gateway_key">The Gateway rejected the gateway key. Check it in Settings.</string>
+    <string name="session_banner_wrong_server_gateway">The Gateway server runs at this address, but the connection mode is Channel. Choose Auto or Gateway in Settings.</string>
+    <string name="session_banner_wrong_server_channel">The channel server runs at this address, but the connection mode is Gateway. Choose Auto or Channel in Settings.</string>
+    <string name="session_banner_wrong_server_other">Something answers at this address, but it isn\'t a VisionClaude server. Check the address and port in Settings.</string>
+    <plurals name="session_banner_rate_limited">
+        <item quantity="one">Too many messages for the Gateway. You can send again in %1$d second.</item>
+        <item quantity="other">Too many messages for the Gateway. You can send again in %1$d seconds.</item>
+    </plurals>
+    <string name="session_banner_rate_limit_over">You can send again.</string>
+    <string name="session_banner_gateway_error">The Gateway couldn\'t answer (HTTP %1$d).</string>
+    <string name="session_banner_gateway_error_message">The Gateway couldn\'t answer (HTTP %1$d): %2$s</string>
+    <string name="session_banner_gateway_invalid">The Gateway sent an answer VisionClaude can\'t read.</string>
+    <string name="session_banner_gateway_unreachable">The message didn\'t reach the Gateway. Check that the computer is on and the server is running.</string>
     <string name="session_banner_not_sent">Not connected. The message was not sent.</string>
     <string name="session_banner_reply_timeout">No reply after 2 minutes. You can send another message; a late reply still shows up.</string>
     <string name="session_banner_mic_denied">Microphone access was denied, so Claude can\'t hear you. You can still type.</string>

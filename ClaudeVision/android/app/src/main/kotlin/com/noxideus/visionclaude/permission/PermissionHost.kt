@@ -34,6 +34,8 @@ fun AppPermission.manifestPermission(): String? = when (this) {
     AppPermission.MICROPHONE -> Manifest.permission.RECORD_AUDIO
     AppPermission.BLUETOOTH ->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Manifest.permission.BLUETOOTH_CONNECT else null
+    AppPermission.NOTIFICATIONS ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.POST_NOTIFICATIONS else null
 }
 
 @HiltViewModel
@@ -81,6 +83,7 @@ fun PermissionHost(viewModel: PermissionViewModel = hiltViewModel()) {
         AppPermission.CAMERA -> Triple(VcIcons.PhotoCamera, R.string.permission_camera_title, R.string.permission_camera_body)
         AppPermission.MICROPHONE -> Triple(VcIcons.Mic, R.string.permission_microphone_title, R.string.permission_microphone_body)
         AppPermission.BLUETOOTH -> Triple(VcIcons.Bluetooth, R.string.permission_bluetooth_title, R.string.permission_bluetooth_body)
+        AppPermission.NOTIFICATIONS -> Triple(VcIcons.Notifications, R.string.permission_notifications_title, R.string.permission_notifications_body)
     }
     PermissionRationaleDialog(
         icon = icon,

@@ -5,6 +5,7 @@ import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import com.google.common.truth.Truth.assertThat
 import com.noxideus.visionclaude.core.data.SecretCipher
 import com.noxideus.visionclaude.core.model.AppSettings
+import com.noxideus.visionclaude.core.model.ConnectionMode
 import com.noxideus.visionclaude.core.model.ElevenLabsSettings
 import com.noxideus.visionclaude.core.model.FrameConfig
 import com.noxideus.visionclaude.core.model.ServerSettings
@@ -140,6 +141,45 @@ class DataStoreSettingsRepositoryTest {
         assertThat(settings.server.token).isEmpty()
         assertThat(settings.server.host).isEqualTo("mac.local")
         assertThat(settings.secretsUnreadable).isTrue()
+    }
+
+    @Test
+    fun `connection mode and gateway key are saved, the key encrypted`() = runBlocking {
+        val file = File(folder.root, "settings.json")
+        val repo = repository(file, FakeCipher())
+
+        repo.updateServer(ServerSettings("mac.local", 18790, token = "", mode = ConnectionMode.GATEWAY, gatewayKey = " gk-secret "))
+
+        val raw = file.readText()
+        assertThat(raw).doesNotContain("gk-secret")
+        assertThat(raw).contains("\"mode\":\"gateway\"")
+        assertThat(repo.current().server).isEqualTo(ServerSettings("mac.local", 18790, "", ConnectionMode.GATEWAY, "gk-secret"))
+    }
+
+    @Test
+    fun `a Phase 6 file loads as Auto, and an unknown mode too`() = runBlocking {
+        val old = File(folder.root, "old.json").apply {
+            writeText("""{"version":1,"server":{"host":"mac.local","port":18790,"tokenCipher":"enc:cba"}}""")
+        }
+        assertThat(repository(old, FakeCipher()).current().server)
+            .isEqualTo(ServerSettings("mac.local", 18790, "abc", ConnectionMode.AUTO, ""))
+
+        val newer = File(folder.root, "newer.json").apply {
+            writeText("""{"version":1,"server":{"host":"mac.local","port":18790,"mode":"carrier-pigeon"}}""")
+        }
+        assertThat(repository(newer, FakeCipher()).current().server.mode).isEqualTo(ConnectionMode.AUTO)
+    }
+
+    @Test
+    fun `an undecryptable gateway key reads as empty and is flagged`() = runBlocking {
+        val cipher = FakeCipher()
+        val repo = repository(File(folder.root, "settings.json"), cipher)
+        repo.updateServer(ServerSettings("mac.local", 18790, "", ConnectionMode.GATEWAY, "gk"))
+
+        cipher.failDecrypt = true
+
+        assertThat(repo.current().server.gatewayKey).isEmpty()
+        assertThat(repo.current().secretsUnreadable).isTrue()
     }
 
     @Test

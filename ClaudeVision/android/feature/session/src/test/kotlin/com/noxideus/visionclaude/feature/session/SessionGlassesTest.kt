@@ -36,7 +36,7 @@ class SessionGlassesTest {
     private fun TestScope.controller(connected: Boolean = true): SessionController {
         val controller = SessionController(
             transport, FakeSettingsRepository(CONFIGURED), FakeModesRepository(), permissions, requester, FakeNetworkMonitor(),
-            FakeHealthChecker(), phone, glassesFrames, glasses, FakeCodeReader(), stt, FakeSpeechOutput(), router,
+            FakeBackgroundSession(startsService = false), phone, glassesFrames, glasses, FakeCodeReader(), stt, FakeSpeechOutput(), router,
             FakeClock(now = 1_000), backgroundScope,
         )
         if (connected) transport.connection.value = ConnectionState.Connected
@@ -78,7 +78,7 @@ class SessionGlassesTest {
     }
 
     @Test
-    fun `the glasses run only while the UI is visible`() = runGlassesTest {
+    fun `without the session service, the glasses run only while the UI is visible`() = runGlassesTest {
         val controller = controller()
         controller.selectFrameSource(FrameSourceType.GLASSES)
         advanceTimeBy(GLASSES_ROUTE_SETTLE_MS + 1)

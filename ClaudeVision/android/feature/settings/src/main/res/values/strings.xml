@@ -7,7 +7,7 @@
     <string name="settings_connect">Connect</string>
     <string name="settings_disconnect">Disconnect</string>
 
-    <string name="settings_section_server">Channel server</string>
+    <string name="settings_section_server">Server</string>
 
     <string name="settings_section_camera">Camera</string>
     <string name="settings_camera_phone">Phone camera</string>
@@ -83,6 +83,30 @@
     <string name="settings_token_show">Show token</string>
     <string name="settings_token_hide">Hide token</string>
     <string name="settings_token_paste">Paste token</string>
+    <string name="settings_mode_auto">Auto</string>
+    <string name="settings_mode_channel">Channel</string>
+    <string name="settings_mode_gateway">Gateway</string>
+    <string name="settings_mode_auto_help">Auto asks the server which one it is on every Connect: the channel server (your Claude Code session) or the Gateway server.</string>
+    <string name="settings_mode_channel_help">Only the channel server, which runs inside your Claude Code session.</string>
+    <string name="settings_mode_gateway_help">Only the Gateway server, which calls the Claude API itself. Replies are read by this phone.</string>
+    <string name="settings_gateway_key">Gateway key (optional)</string>
+    <string name="settings_gateway_key_paste">Paste gateway key</string>
+    <string name="settings_gateway_key_show">Show gateway key</string>
+    <string name="settings_gateway_key_hide">Hide gateway key</string>
+    <string name="settings_gateway_key_help">Only if the Gateway sets GATEWAY_API_KEY in its .env file. Sent as X-Gateway-Key and stored encrypted on this phone.</string>
+    <string name="settings_server_is_channel">Channel server</string>
+    <string name="settings_server_is_gateway">Gateway server</string>
+    <string name="settings_section_background">Background</string>
+    <string name="settings_background_help">While connected, the session goes on with the screen off or in another app. A notification shows it and can stop it.</string>
+    <string name="settings_battery">Battery</string>
+    <string name="settings_battery_optimized">Optimized</string>
+    <string name="settings_battery_unrestricted">Unrestricted</string>
+    <string name="settings_battery_optimized_help">Android may stop long sessions with the screen off. Tap, then set Battery to Unrestricted.</string>
+    <string name="settings_battery_unrestricted_help">Android lets long sessions run with the screen off.</string>
+    <string name="settings_battery_open">Open app settings</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_off">Off</string>
+    <string name="settings_notifications_off_help">The session still runs in the background, without its notification to see or stop it.</string>
     <string name="settings_token_help">The token is shown on the dashboard at http://localhost:18790 on your computer and in the server log. It is stored encrypted on this phone.</string>
     <string name="settings_secrets_unreadable">A saved secret (the channel token or the ElevenLabs key) could not be decrypted. Enter it again.</string>
 
@@ -102,7 +126,10 @@
     <string name="settings_test_token">The server rejected this token. Copy it from the dashboard on your computer.</string>
     <string name="settings_test_unreachable">Can\'t reach the server: %1$s. Check that the phone and the computer are on the same Wi-Fi and that the server is running.</string>
     <string name="settings_test_http">The server answered with HTTP %1$d.</string>
-    <string name="settings_test_gateway">This address is a Gateway server. This version connects to the channel server only.</string>
+    <string name="settings_test_gateway_ok">OK: Gateway server reached and the key accepted (or none is set).</string>
+    <string name="settings_test_gateway_key">The Gateway rejected this key. Use the GATEWAY_API_KEY value from the server\'s .env file.</string>
+    <string name="settings_test_wrong_gateway">The Gateway server answers here, but the mode is Channel. Choose Auto or Gateway.</string>
+    <string name="settings_test_wrong_channel">The channel server answers here, but the mode is Gateway. Choose Auto or Channel.</string>
     <string name="settings_test_unknown">Something answered, but it is not a VisionClaude server. Check the port.</string>
     <string name="settings_test_no_handshake">The server is up but did not confirm the WebSocket connection.</string>
     <string name="settings_test_invalid">That address is not valid.</string>

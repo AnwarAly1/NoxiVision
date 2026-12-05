@@ -32,7 +32,20 @@ data class StoredServer(
     val port: Int = 18790,
     /** Encrypted channel token, or null when none is set. */
     val tokenCipher: String? = null,
-)
+    /**
+     * Phase 7: `auto`, `channel` or `gateway`. A string, not an enum, so a value this version
+     * does not know reads as `auto` instead of making the whole file unreadable.
+     */
+    val mode: String = MODE_AUTO,
+    /** Phase 7: the encrypted `X-Gateway-Key`, or null when none is set. */
+    val gatewayKeyCipher: String? = null,
+) {
+    companion object {
+        const val MODE_AUTO = "auto"
+        const val MODE_CHANNEL = "channel"
+        const val MODE_GATEWAY = "gateway"
+    }
+}
 
 /** Phase 3. Missing in older files, which then load the defaults. */
 @Serializable

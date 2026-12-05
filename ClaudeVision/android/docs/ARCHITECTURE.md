@@ -261,8 +261,17 @@ interface ClaudeTransport {
   back to WS) and the backoff. Failures are classified as `AuthFailed` (401),
   `Unreachable` (connect timeout, refused, DNS) or `Dropped`.
 - `GatewayTransport`: `POST /chat` with a 120 s call timeout, the optional
-  `X-Gateway-Key`, a 15 s `/health` poll for "connected", and 429 handling with
-  `retryAfter`.
+  `X-Gateway-Key` (checked once per Connect with `GET /tools`), a 15 s
+  `/health` poll for "connected", and 429 handling with `retryAfter`. Failed
+  requests come out as `ServerEvent.RequestFailed(messageId, failure)`; the
+  session turns each into a banner (PROTOCOL §2.3). It keeps
+  `conversation_id` per host and port, and drops it on Reset or a new address.
+- `RoutingTransport` is the one `SessionTransport` the app uses. It runs the
+  Auto detection (PROTOCOL §3), picks the Channel or Gateway transport, and
+  forwards its connection state and events. It also says which server is
+  connected (`serverKind`), for the top bar, the notification and Settings.
+- Two states stop a session on a setting, with no retries: `KeyRejected` and
+  `WrongServer(found)`, next to the Channel mode's `AuthFailed`.
 - `Endpoint` carries `baseUrl`, token, mode and gateway key. The client is
   plain HTTP: a `network_security_config` base-config allows cleartext, because
   the host is any user-entered LAN IP or hostname. Debug logging redacts
@@ -461,10 +470,23 @@ placeholders, as in Meta's sample. The iOS Info.plist App ID and token are
 
 ## 8. Background execution (screen off)
 
-- **`SessionService`** is a foreground service, started when the user taps
-  Connect (the app is in the foreground, as Android 14+ requires for camera and
-  microphone types). Its ongoing notification shows state and has a Stop
-  action.
+- **`SessionService`** is a foreground service. It runs while a session is
+  active (Connecting, Connected or Reconnecting) and starts only while the app
+  is visible, as Android 14+ requires for the camera and microphone types. A
+  session started from the background (the network coming back) does not
+  start it. Its ongoing notification shows the state ("Connected to the
+  Gateway server", "Listening · Glasses") and has a Stop action that
+  disconnects. The session itself stays in `SessionController`; the service
+  only keeps the process in the foreground. `SessionServiceLauncher`
+  (`BackgroundSession`) starts and stops it. Because stopping a service
+  before it calls `startForeground` crashes the app, the launcher keeps a
+  `wanted` flag that the service reads once it is up.
+- While the service runs, leaving the app or turning the screen off keeps the
+  camera, the mic and the hands-free loop going. Without it (refused by
+  Android, or no session), leaving the app stops the camera and closes the
+  mic, as before. Swiping the app away from Recents ends the session.
+- A permission granted later (the camera after a prompt) restarts the service
+  with the new type.
 - FGS types are declared as `camera|microphone|connectedDevice|mediaPlayback`.
   Each `startForeground` call passes only the types whose runtime permission is
   granted. Meta's sample uses `connectedDevice` for background glasses
@@ -475,12 +497,16 @@ placeholders, as in Meta's sample. The iOS Info.plist App ID and token are
   visible.
 - **Glasses:** the HEVC path (§7.3) is used because it is the documented
   background-capable path.
-- If the process dies, the mic and camera service is not restarted
-  automatically (Android forbids starting those FGS types from the
-  background). The notification offers "Resume".
-- One UI battery management can kill long sessions. The app detects
-  battery optimization and links to the system setting with an explanation.
-  It does not request the restricted exemption permission.
+- If the process dies, Android restarts the service with no intent
+  (`START_STICKY`). Camera and microphone types can't start from the
+  background, so the service posts a "Session ended" notification with
+  Resume, and stops. Resume opens the app, which connects again (PARITY A8).
+- One UI battery management can kill long sessions. Settings → Background
+  shows whether the app is battery-optimized (`PowerManager
+  .isIgnoringBatteryOptimizations`) and opens the app's system settings to
+  change it, with an explanation. The app does not request the
+  `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` exemption. The same section says
+  when notifications are off.
 
 ## 9. Permissions (requested when first needed, each with a rationale screen)
 
@@ -490,7 +516,7 @@ placeholders, as in Meta's sample. The iOS Info.plist App ID and token are
 | `CAMERA` | First connection while the app is in the foreground (iOS starts the camera then), once per process; or the "Allow camera" button | The Graphite ground with a "Claude can't see" notice and an Allow camera / Open app settings button. Text and voice still work without frames |
 | `RECORD_AUDIO` | First mic tap | Mic disabled with a CTA. Text input works |
 | `BLUETOOTH_CONNECT` (API 31+) | Switching to glasses, or Connect Glasses | Glasses unavailable |
-| `POST_NOTIFICATIONS` (API 33+) | Starting the session service | Service still runs; notification is hidden |
+| `POST_NOTIFICATIONS` (API 33+) | The first Connect tap, once per process (never at the launch auto-connect) | Service still runs; notification is hidden; Settings → Background says so |
 | Normal (manifest only) | `INTERNET`, `MODIFY_AUDIO_SETTINGS`, `FOREGROUND_SERVICE` + `_CAMERA` / `_MICROPHONE` / `_CONNECTED_DEVICE` / `_MEDIA_PLAYBACK`, `BLUETOOTH` (`maxSdkVersion 30`) | n/a |
 | Glasses camera (inside Meta AI) | Starting the glasses stream | Source error: "Grant camera access in the Meta AI app" |
 
