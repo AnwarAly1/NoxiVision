@@ -10,9 +10,12 @@ import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.FrameError
 import com.noxideus.visionclaude.core.model.FrameSourceStatus
 import com.noxideus.visionclaude.core.model.FrameSourceType
+import com.noxideus.visionclaude.core.model.ServerType
 import com.noxideus.visionclaude.core.model.TranscriptEntry
 import com.noxideus.visionclaude.core.model.TurnState
 import com.noxideus.visionclaude.core.model.VisionMode
+import com.noxideus.visionclaude.core.model.isActive
+import com.noxideus.visionclaude.core.network.health.ServerKind
 import com.noxideus.visionclaude.media.camera.CameraPreviewHost
 import com.noxideus.visionclaude.wearables.GlassesPreviewHost
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -68,6 +71,8 @@ enum class NoticeAction {
 
 data class SessionUiState(
     val connection: ConnectionState = ConnectionState.Idle,
+    /** The server last found at the address; null until one answers (PARITY A6). */
+    val serverType: ServerType? = null,
     val turn: TurnState = TurnState.DISCONNECTED,
     val banner: SessionBanner? = null,
     val configured: Boolean = false,
@@ -183,11 +188,17 @@ class SessionViewModel @Inject constructor(
 
         fun toUiState(state: SessionState): SessionUiState {
             val connection = state.connection
-            val disconnected = connection == ConnectionState.Idle || connection == ConnectionState.AuthFailed
+            // Idle, or stopped on a setting (token, gateway key, wrong server): Connect starts again.
+            val disconnected = !connection.isActive
             val frameStatus = state.frameStatus
             val glasses = state.source == FrameSourceType.GLASSES
             return SessionUiState(
                 connection = connection,
+                serverType = when (state.serverKind) {
+                    is ServerKind.Channel -> ServerType.CHANNEL
+                    is ServerKind.Gateway -> ServerType.GATEWAY
+                    ServerKind.Unknown, null -> null
+                },
                 turn = state.turn,
                 banner = state.banner,
                 configured = state.configured,

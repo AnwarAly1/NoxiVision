@@ -21,6 +21,8 @@ object VcIcons {
     val Download = R.drawable.vc_ic_download
     val Error = R.drawable.vc_ic_error
     val Eyeglasses = R.drawable.vc_ic_eyeglasses
+    /** Material Symbols "public"; also a mode glyph. */
+    val Globe = R.drawable.vc_mode_public
     val GraphicEq = R.drawable.vc_ic_graphic_eq
     val Lan = R.drawable.vc_ic_lan
     val Link = R.drawable.vc_ic_link

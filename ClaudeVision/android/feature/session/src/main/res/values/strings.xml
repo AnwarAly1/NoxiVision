@@ -2,6 +2,7 @@
 <resources>
     <string name="session_open_settings">Settings</string>
     <string name="session_mode_channel">Channel mode</string>
+    <string name="session_mode_gateway">Gateway mode</string>
 
     <string name="session_welcome_title">Connect to your computer</string>
     <string name="session_welcome_body">VisionClaude talks to the channel server running next to Claude Code on your computer. Enter its address and channel token in Settings.</string>

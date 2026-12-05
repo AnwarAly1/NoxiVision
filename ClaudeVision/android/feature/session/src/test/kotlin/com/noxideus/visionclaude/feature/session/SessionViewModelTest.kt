@@ -10,7 +10,9 @@ import com.noxideus.visionclaude.core.model.FrameSourceStatus
 import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.PermissionCoordinator
 import com.noxideus.visionclaude.core.model.PermissionResult
+import com.noxideus.visionclaude.core.model.ServerType
 import com.noxideus.visionclaude.core.network.ServerEvent
+import com.noxideus.visionclaude.core.network.health.ServerKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -97,6 +99,32 @@ class SessionViewModelTest {
         transport.connection.value = ConnectionState.AuthFailed
         assertThat(vm.uiState.value.mainButton).isEqualTo(MainButton.CONNECT)
         assertThat(vm.uiState.value.banner).isEqualTo(SessionBanner.TokenRejected)
+    }
+
+    @Test
+    fun `a session stopped on the gateway key or the wrong server offers Connect`() = runTest(dispatcher) {
+        val vm = viewModel()
+        for (stopped in listOf(ConnectionState.KeyRejected, ConnectionState.WrongServer(ServerType.CHANNEL), ConnectionState.WrongServer(null))) {
+            transport.connection.value = ConnectionState.Connected
+            transport.connection.value = stopped
+            assertThat(vm.uiState.value.mainButton).isEqualTo(MainButton.CONNECT)
+            assertThat(vm.uiState.value.canConnect).isTrue()
+        }
+    }
+
+    @Test
+    fun `the top bar knows which server answered`() = runTest(dispatcher) {
+        val vm = viewModel()
+        assertThat(vm.uiState.value.serverType).isNull()
+
+        transport.serverKind.value = ServerKind.Gateway(uptimeSeconds = 12.0)
+        assertThat(vm.uiState.value.serverType).isEqualTo(ServerType.GATEWAY)
+
+        transport.serverKind.value = ServerKind.Channel(clients = 1, tts = false, authRequired = true)
+        assertThat(vm.uiState.value.serverType).isEqualTo(ServerType.CHANNEL)
+
+        transport.serverKind.value = ServerKind.Unknown
+        assertThat(vm.uiState.value.serverType).isNull()
     }
 
     @Test

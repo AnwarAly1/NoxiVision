@@ -370,9 +370,11 @@ private fun TopBar(state: SessionUiState, onOpenSettings: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ConnectionStatus(state.connection, showDetail = false, headlineStyle = MaterialTheme.typography.labelMedium)
+                // iOS: a bolt for the channel server, a globe for the Gateway (PARITY A6).
+                val gateway = state.serverType == ServerType.GATEWAY
                 Icon(
-                    painter = painterResource(VcIcons.Bolt),
-                    contentDescription = stringResource(R.string.session_mode_channel),
+                    painter = painterResource(if (gateway) VcIcons.Globe else VcIcons.Bolt),
+                    contentDescription = stringResource(if (gateway) R.string.session_mode_gateway else R.string.session_mode_channel),
                     tint = Graphite.Label2,
                     modifier = Modifier.size(14.dp),
                 )
