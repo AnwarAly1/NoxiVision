@@ -68,8 +68,9 @@ class AndroidAudioRouter @Inject constructor(
 
     private val retries = mutableListOf<Runnable>()
 
+    /** Same usage as the reply players (AndroidSpeechOutput): the media volume. */
     private val attributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+        .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 

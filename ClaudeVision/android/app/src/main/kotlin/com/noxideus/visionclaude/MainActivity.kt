@@ -1,6 +1,7 @@
 package com.noxideus.visionclaude
 
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -38,6 +39,8 @@ class MainActivity : ComponentActivity() {
         glasses.handleIntent(this, intent)
         // PARITY C9: the screen stays on while the app is open (iOS isIdleTimerDisabled).
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // The volume keys set the media volume, which replies play at, even between replies.
+        volumeControlStream = AudioManager.STREAM_MUSIC
         // The camera runs while the app is in the foreground, Settings included, as under the iOS settings sheet.
         lifecycle.addObserver(
             object : DefaultLifecycleObserver {
