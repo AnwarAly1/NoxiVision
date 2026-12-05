@@ -186,7 +186,7 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | L4 | Bottom bar: Reset, Mic, Source toggle (frosted) | `CV:498-584` | Same, as NoxForge's floating bar (the ground at 88 %, a hairline). No gradient scrims behind the overlay: each element sits on its own bar (L1 **Δ**). The round button is the mic (tap, or hold to talk); when disconnected it connects (or retries now); the keyboard opens from the message field | P2–P6 | L |
 | L5 | Haptics on taps and detections | throughout `CV` / `SV` | `HapticFeedback` / `View.performHapticFeedback` | P2 | L |
 | L6 | Portrait only | Info.plist | Portrait lock (with the Android 16+ large-screen caveat; the S26 Ultra is not affected) | P1 | L |
-| L7 | Background modes: audio, bluetooth, external-accessory | Info.plist | **Foreground service** (`camera \| microphone \| connectedDevice \| mediaPlayback`) with an ongoing notification + Stop action; the session survives screen-off. If Android ends the process, a Resume notification. Settings → Background shows battery optimization and notifications (ARCHITECTURE §8) **Δ** | P7 | M |
+| L7 | Background modes: audio, bluetooth, external-accessory | Info.plist | **Foreground service** (`camera \| microphone \| connectedDevice \| mediaPlayback`) with an ongoing notification + Stop action, public on the lock screen (ARCHITECTURE §8 for where it shows); the session survives screen-off. If Android ends the process, a Resume notification. Settings → Background shows battery optimization and notifications (ARCHITECTURE §8) **Δ** | P7 | M |
 | L8 | Tap on the background dismisses the keyboard | `CV:132-134` | Same (`LocalFocusManager.clearFocus()`) | P2 | L |
 
 ## M. Not ported

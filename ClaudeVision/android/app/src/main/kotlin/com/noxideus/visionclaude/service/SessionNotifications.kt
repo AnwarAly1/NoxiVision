@@ -49,6 +49,9 @@ internal object SessionNotifications {
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            // Nothing private in it (the state and the camera source), so the lock screen shows it
+            // in full even when it hides notification contents (ARCHITECTURE.md §8).
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .addAction(
                 VcIcons.Stop,
                 context.getString(R.string.notification_action_stop),
@@ -86,6 +89,8 @@ internal object SessionNotifications {
     }
 
     fun cancelResume(context: Context) = NotificationManagerCompat.from(context).cancel(RESUME_ID)
+
+    fun cancelOngoing(context: Context) = NotificationManagerCompat.from(context).cancel(ONGOING_ID)
 
     private fun allowed(context: Context): Boolean =
         (

@@ -476,7 +476,16 @@ placeholders, as in Meta's sample. The iOS Info.plist App ID and token are
   session started from the background (the network coming back) does not
   start it. Its ongoing notification shows the state ("Connected to the
   Gateway server", "Listening · Glasses") and has a Stop action that
-  disconnects. The session itself stays in `SessionController`; the service
+  disconnects. It holds nothing private, so it is public: on the lock screen
+  it shows in full even when the lock screen hides notification contents.
+  Where it appears there depends on the phone. Stock Android hides silent
+  (low-importance) notifications from the lock screen unless "Show silent
+  notifications" is on; when shown, Stop works without unlocking (emulator,
+  API 36). One UI shows it, but won't expand a lock-screen notification
+  without an unlock, so Stop needs one (S26). Updates stop once the session ends, and the service
+  removes the notification itself when it is destroyed. Otherwise an update
+  that reaches Android just after the stop comes back as an ongoing
+  notification that can't be swiped away (seen on the S26). The session itself stays in `SessionController`; the service
   only keeps the process in the foreground. `SessionServiceLauncher`
   (`BackgroundSession`) starts and stops it. Because stopping a service
   before it calls `startForeground` crashes the app, the launcher keeps a

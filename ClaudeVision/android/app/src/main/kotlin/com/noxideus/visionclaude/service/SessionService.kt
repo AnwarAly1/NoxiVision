@@ -13,6 +13,7 @@ import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.PermissionChecker
 import com.noxideus.visionclaude.core.model.TurnState
+import com.noxideus.visionclaude.core.model.isActive
 import com.noxideus.visionclaude.core.network.health.ServerKind
 import com.noxideus.visionclaude.feature.session.SessionController
 import com.noxideus.visionclaude.feature.session.SessionState
@@ -25,6 +26,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -92,6 +94,10 @@ class SessionService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        // An update posted just before the stop can reach Android after it removed the service's
+        // notification, and would come back as an ongoing one nobody can swipe away. Android
+        // runs this cancel after any update still queued.
+        SessionNotifications.cancelOngoing(this)
         launcher.onRunning(false)
         Log.d(TAG, "session service: stopped")
         super.onDestroy()
@@ -139,6 +145,8 @@ class SessionService : Service() {
         if (observing?.isActive == true) return
         observing = scope.launch {
             session.get().state
+                // Once the session ends, the service stops; "Disconnected" would only race that.
+                .filter { it.connection.isActive }
                 .map(::notice)
                 .distinctUntilChanged()
                 .drop(1) // goForeground posted the current one
