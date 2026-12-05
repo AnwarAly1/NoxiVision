@@ -1,35 +1,21 @@
 package com.noxideus.visionclaude.feature.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -37,16 +23,22 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.noxideus.visionclaude.core.model.VisionMode
+import com.noxideus.visionclaude.core.ui.component.IconTile
+import com.noxideus.visionclaude.core.ui.component.ListRow
+import com.noxideus.visionclaude.core.ui.component.RowDivider
+import com.noxideus.visionclaude.core.ui.component.RowInsetTile
+import com.noxideus.visionclaude.core.ui.component.Section
+import com.noxideus.visionclaude.core.ui.component.VcCard
+import com.noxideus.visionclaude.core.ui.component.VcSwitch
 import com.noxideus.visionclaude.core.ui.icon.VcIcons
 import com.noxideus.visionclaude.core.ui.icon.iconRes
 import com.noxideus.visionclaude.core.ui.icon.uiColor
-import com.noxideus.visionclaude.core.ui.theme.AnthropicOrange
-import com.noxideus.visionclaude.core.ui.theme.StatusColors
+import com.noxideus.visionclaude.core.ui.theme.Graphite
+import com.noxideus.visionclaude.core.ui.theme.Radius
 
 /**
  * iOS Vision Modes section (SettingsView.swift:189-290, PARITY I5–I8): the active mode, a
@@ -75,100 +67,66 @@ internal fun ModesSection(
         if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete() else viewModel.deletionSettled(mode)
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            stringResource(R.string.settings_section_modes),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+    Section(title = stringResource(R.string.settings_section_modes), footer = stringResource(R.string.settings_modes_help)) {
+        VcCard {
             ActiveModeRow(state.active)
             state.builtIn.forEach { row ->
-                ModeDivider()
+                RowDivider(RowInsetTile)
                 BuiltInModeRowView(row, onShownChange = { viewModel.setShown(row.mode.id, it) })
             }
             state.custom.forEach { mode ->
-                ModeDivider()
+                RowDivider(RowInsetTile)
                 CustomModeRow(
                     mode = mode,
                     onEdit = { onOpenEditor(mode.id) },
                     onDelete = { viewModel.delete(mode) },
                 )
             }
-            ModeDivider()
-            AddModeRow(onClick = { onOpenEditor(null) }, enabled = state.loaded)
-        }
-        Text(
-            stringResource(R.string.settings_modes_help),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun ModeDivider() {
-    HorizontalDivider(modifier = Modifier.padding(start = 60.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-}
-
-/** iOS: the mode's icon on a tile of its color at 15 %. */
-@Composable
-internal fun ModeIconTile(mode: VisionMode, size: Dp, iconSize: Dp, cornerRadius: Dp) {
-    ModeIconTile(mode.iconRes, mode.uiColor, size, iconSize, cornerRadius)
-}
-
-@Composable
-internal fun ModeIconTile(icon: Int, color: Color, size: Dp, iconSize: Dp, cornerRadius: Dp) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(cornerRadius))
-            .background(color.copy(alpha = 0.15f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(iconSize))
-    }
-}
-
-@Composable
-private fun ActiveModeRow(active: VisionMode) {
-    Row(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        ModeIconTile(active, size = 36.dp, iconSize = 20.dp, cornerRadius = 8.dp)
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.settings_modes_active, active.name), style = MaterialTheme.typography.titleMedium)
-            Text(
-                active.systemPrompt,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            RowDivider(RowInsetTile)
+            ListRow(
+                title = stringResource(R.string.settings_modes_add),
+                leading = { IconTile(VcIcons.AddCircle, tint = Graphite.Ink) },
+                chevron = true,
+                onClick = { onOpenEditor(null) },
+                enabled = state.loaded,
             )
         }
     }
 }
 
+/**
+ * A mode's glyph on a neutral tile (NoxForge's settings tiles are never tinted). The glyph keeps
+ * the colour the person chose for the mode, the one place that colour shows.
+ */
+@Composable
+internal fun ModeIconTile(mode: VisionMode, size: Dp = 32.dp, iconSize: Dp = 18.dp) {
+    ModeIconTile(mode.iconRes, mode.uiColor, size, iconSize)
+}
+
+@Composable
+internal fun ModeIconTile(icon: Int, color: Color, size: Dp = 32.dp, iconSize: Dp = 18.dp) {
+    IconTile(icon = icon, tint = color, size = size, iconSize = iconSize, radius = if (size > 32.dp) Radius.Tile else Radius.Sm)
+}
+
+@Composable
+private fun ActiveModeRow(active: VisionMode) {
+    ListRow(
+        title = stringResource(R.string.settings_modes_active, active.name),
+        subtitle = active.systemPrompt,
+        subtitleMaxLines = 1,
+        leading = { ModeIconTile(active) },
+    )
+}
+
 @Composable
 private fun BuiltInModeRowView(row: BuiltInModeRow, onShownChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Switch) { onShownChange(!row.shown) }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        ModeIconTile(row.mode, size = 30.dp, iconSize = 16.dp, cornerRadius = 6.dp)
-        Text(row.mode.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+    ListRow(
+        title = row.mode.name,
+        leading = { ModeIconTile(row.mode) },
         // The row handles the tap, so TalkBack reads one switch with the mode's name.
-        Switch(checked = row.shown, onCheckedChange = null)
-    }
+        trailing = { VcSwitch(checked = row.shown, onCheckedChange = null) },
+        modifier = Modifier.toggleable(value = row.shown, role = Role.Switch, onValueChange = onShownChange),
+    )
 }
 
 @Composable
@@ -180,22 +138,27 @@ private fun CustomModeRow(mode: VisionMode, onEdit: () -> Unit, onDelete: () -> 
         enableDismissFromStartToEnd = false,
         onDismiss = { onDelete() },
         backgroundContent = {
+            // ← Delete, NoxForge's swipe meaning: danger behind the row, the glyph on it.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(StatusColors.Red)
+                    .background(Graphite.Danger)
                     .padding(horizontal = 20.dp),
                 contentAlignment = Alignment.CenterEnd,
             ) {
-                Icon(painterResource(VcIcons.Delete), contentDescription = null, tint = Color.White)
+                Icon(painterResource(VcIcons.Delete), contentDescription = null, tint = Graphite.OnAccent)
             }
         },
     ) {
-        Row(
+        ListRow(
+            title = mode.name,
+            subtitle = stringResource(R.string.settings_modes_custom),
+            leading = { ModeIconTile(mode) },
+            chevron = true,
+            onClick = onEdit,
+            onClickLabel = stringResource(R.string.settings_modes_edit),
             modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .clickable(onClickLabel = stringResource(R.string.settings_modes_edit), onClick = onEdit)
+                .background(Graphite.Surface)
                 .semantics {
                     customActions = listOf(
                         CustomAccessibilityAction(deleteLabel) {
@@ -203,47 +166,7 @@ private fun CustomModeRow(mode: VisionMode, onEdit: () -> Unit, onDelete: () -> 
                             true
                         },
                     )
-                }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            ModeIconTile(mode, size = 30.dp, iconSize = 16.dp, cornerRadius = 6.dp)
-            Column(Modifier.weight(1f)) {
-                Text(mode.name, style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.settings_modes_custom),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Icon(
-                painterResource(VcIcons.ChevronRight),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AddModeRow(onClick: () -> Unit, enabled: Boolean) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        ModeIconTile(VcIcons.AddCircle, AnthropicOrange, size = 30.dp, iconSize = 18.dp, cornerRadius = 6.dp)
-        Text(stringResource(R.string.settings_modes_add), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Icon(
-            painterResource(VcIcons.ChevronRight),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
+                },
         )
     }
 }

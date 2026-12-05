@@ -12,9 +12,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,7 +26,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -32,18 +34,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,10 +53,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -76,30 +70,31 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.SttError
+import com.noxideus.visionclaude.core.ui.component.ButtonStyle
 import com.noxideus.visionclaude.core.ui.component.ConnectionStatus
 import com.noxideus.visionclaude.core.ui.component.ErrorBanner
+import com.noxideus.visionclaude.core.ui.component.RoundIconButton
 import com.noxideus.visionclaude.core.ui.component.TurnStatePill
+import com.noxideus.visionclaude.core.ui.component.VcButton
+import com.noxideus.visionclaude.core.ui.component.fieldColors
 import com.noxideus.visionclaude.core.ui.component.frameErrorText
 import com.noxideus.visionclaude.core.ui.component.frameStatusLabel
 import com.noxideus.visionclaude.core.ui.component.statusColor
 import com.noxideus.visionclaude.core.ui.icon.VcIcons
 import com.noxideus.visionclaude.core.ui.openAppSettings
-import com.noxideus.visionclaude.core.ui.theme.AnthropicOrange
-import com.noxideus.visionclaude.core.ui.theme.StatusColors
+import com.noxideus.visionclaude.core.ui.theme.Graphite
+import com.noxideus.visionclaude.core.ui.theme.Radius
 import com.noxideus.visionclaude.media.camera.CameraPreview
 import com.noxideus.visionclaude.wearables.GlassesPreview
 import kotlinx.coroutines.delay
@@ -111,11 +106,11 @@ fun SessionScreen(
     viewModel: SessionViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    // PARITY C2: edge-to-edge camera under the UI; black without camera access, as on iOS.
+    // PARITY C2: edge-to-edge camera under the UI; the Graphite ground without camera access.
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(Graphite.Ground),
     ) {
         if (state.showCameraPreview) {
             CameraPreview(host = viewModel.previewHost, modifier = Modifier.fillMaxSize())
@@ -205,21 +200,7 @@ internal fun SessionContent(state: SessionUiState, draft: String, actions: Sessi
             .pointerInput(Unit) { detectTapGestures(onTap = { focusManager.clearFocus() }) },
     ) {
         val transcriptMaxHeight = maxHeight * TRANSCRIPT_MAX_FRACTION
-        // iOS: a soft bottom gradient under the transcript and controls, a top one behind the status bar.
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(maxHeight * BOTTOM_GRADIENT_FRACTION)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f), Color.Black.copy(alpha = 0.85f)))),
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(TOP_GRADIENT_HEIGHT)
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent))),
-        )
+        // No gradient scrims (NoxForge bans them): everything over the camera sits on its own bar.
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -373,21 +354,24 @@ private fun TopBar(state: SessionUiState, onOpenSettings: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+            color = Graphite.Bar,
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .heightIn(min = 36.dp)
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ConnectionStatus(state.connection, showDetail = false)
+                ConnectionStatus(state.connection, showDetail = false, headlineStyle = MaterialTheme.typography.labelMedium)
                 Icon(
                     painter = painterResource(VcIcons.Bolt),
                     contentDescription = stringResource(R.string.session_mode_channel),
+                    tint = Graphite.Label2,
                     modifier = Modifier.size(14.dp),
                 )
                 // iOS: the frame source icon, colored by its status (PARITY C8).
@@ -405,9 +389,13 @@ private fun TopBar(state: SessionUiState, onOpenSettings: () -> Unit) {
         }
         TurnStatePill(state.turn)
         Spacer(Modifier.weight(1f))
-        IconButton(onClick = onOpenSettings) {
-            Icon(painterResource(VcIcons.Settings), contentDescription = stringResource(R.string.session_open_settings))
-        }
+        RoundIconButton(
+            icon = VcIcons.Settings,
+            contentDescription = stringResource(R.string.session_open_settings),
+            onClick = onOpenSettings,
+            container = Graphite.Bar,
+            pressedContainer = Graphite.Surface2,
+        )
     }
 }
 
@@ -415,21 +403,24 @@ private fun TopBar(state: SessionUiState, onOpenSettings: () -> Unit) {
 @Composable
 private fun ThinkingHint(text: String, modifier: Modifier = Modifier) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Graphite.Bar)
+            .heightIn(min = 36.dp)
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(
             painter = painterResource(VcIcons.Psychology),
             contentDescription = null,
-            tint = StatusColors.Yellow,
+            tint = Graphite.Label2,
             modifier = Modifier.size(14.dp),
         )
         Text(
             text = text,
-            style = MaterialTheme.typography.bodySmall,
-            fontStyle = FontStyle.Italic,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelMedium,
+            color = Graphite.Label2,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -442,11 +433,11 @@ private fun CenterContent(state: SessionUiState, actions: SessionActions) {
     val connected = state.connection == ConnectionState.Connected
     if (connected && state.cameraNotice == null) return
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = Color.Black.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(Radius.Card),
+        color = Graphite.Bar,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -463,16 +454,16 @@ private fun CenterContent(state: SessionUiState, actions: SessionActions) {
 private fun WelcomeContent(actions: SessionActions) {
     Text(
         text = stringResource(R.string.session_welcome_title),
-        style = MaterialTheme.typography.headlineSmall,
+        style = MaterialTheme.typography.titleLarge,
         textAlign = TextAlign.Center,
     )
     Text(
         text = stringResource(R.string.session_welcome_body),
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = Graphite.Label2,
         textAlign = TextAlign.Center,
     )
-    Button(onClick = actions.onOpenSettings) { Text(stringResource(R.string.session_action_open_settings)) }
+    VcButton(stringResource(R.string.session_action_open_settings), onClick = actions.onOpenSettings, style = ButtonStyle.PRIMARY, small = true)
 }
 
 @Composable
@@ -481,15 +472,15 @@ private fun ConnectionContent(state: SessionUiState, actions: SessionActions) {
         Text(
             text = stringResource(R.string.session_server, it),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = Graphite.Label2,
         )
     }
     ConnectionStatus(state.connection, showDetail = true)
     if (state.canConnect) {
-        TextButton(onClick = actions.onConnect) { Text(stringResource(R.string.session_action_connect)) }
+        VcButton(stringResource(R.string.session_action_connect), onClick = actions.onConnect, style = ButtonStyle.PRIMARY, small = true)
     }
     if (state.canRetryNow) {
-        TextButton(onClick = actions.onRetryNow) { Text(stringResource(R.string.session_action_retry_now)) }
+        VcButton(stringResource(R.string.session_action_retry_now), onClick = actions.onRetryNow, small = true)
     }
 }
 
@@ -500,7 +491,7 @@ private fun CameraNoticeContent(notice: CameraNotice, actions: SessionActions) {
     Icon(
         painter = painterResource(VcIcons.NoPhotography),
         contentDescription = null,
-        tint = Color.White.copy(alpha = 0.7f),
+        tint = Graphite.Label2,
         modifier = Modifier.size(36.dp),
     )
     when (notice) {
@@ -513,13 +504,18 @@ private fun CameraNoticeContent(notice: CameraNotice, actions: SessionActions) {
             Text(
                 text = stringResource(if (notice.permanently) R.string.session_camera_off_body_settings else R.string.session_camera_off_body),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Graphite.Label2,
                 textAlign = TextAlign.Center,
             )
             if (notice.permanently) {
-                Button(onClick = { context.openAppSettings() }) { Text(stringResource(R.string.session_banner_action_app_settings)) }
+                VcButton(
+                    stringResource(R.string.session_banner_action_app_settings),
+                    onClick = { context.openAppSettings() },
+                    style = ButtonStyle.PRIMARY,
+                    small = true,
+                )
             } else {
-                Button(onClick = actions.onRequestCamera) { Text(stringResource(R.string.session_camera_allow)) }
+                VcButton(stringResource(R.string.session_camera_allow), onClick = actions.onRequestCamera, style = ButtonStyle.PRIMARY, small = true)
             }
         }
         is CameraNotice.Unavailable -> {
@@ -529,8 +525,18 @@ private fun CameraNoticeContent(notice: CameraNotice, actions: SessionActions) {
                 textAlign = TextAlign.Center,
             )
             when (notice.action) {
-                NoticeAction.RETRY -> Button(onClick = actions.onRetrySource) { Text(stringResource(R.string.session_banner_action_try_again)) }
-                NoticeAction.OPEN_SETTINGS -> Button(onClick = actions.onOpenSettings) { Text(stringResource(R.string.session_action_open_settings)) }
+                NoticeAction.RETRY -> VcButton(
+                    stringResource(R.string.session_banner_action_try_again),
+                    onClick = actions.onRetrySource,
+                    style = ButtonStyle.PRIMARY,
+                    small = true,
+                )
+                NoticeAction.OPEN_SETTINGS -> VcButton(
+                    stringResource(R.string.session_action_open_settings),
+                    onClick = actions.onOpenSettings,
+                    style = ButtonStyle.PRIMARY,
+                    small = true,
+                )
                 null -> Unit
             }
         }
@@ -542,24 +548,24 @@ private fun CameraNoticeContent(notice: CameraNotice, actions: SessionActions) {
 private fun LiveTranscript(text: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+        shape = RoundedCornerShape(Radius.Card),
+        color = Graphite.Bar,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(
                 painter = painterResource(VcIcons.GraphicEq),
                 contentDescription = null,
-                tint = AnthropicOrange,
-                modifier = Modifier.size(16.dp),
+                tint = Graphite.Danger,
+                modifier = Modifier.size(18.dp),
             )
             Text(
                 text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Graphite.Ink,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -577,13 +583,18 @@ private fun MessageInput(
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
+    // `.field` over the camera: a surface step, a pill on one line, an ink ring while typing.
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(MESSAGE_FIELD_RADIUS)
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = Color.White.copy(alpha = 0.10f),
+        shape = shape,
+        color = Graphite.Surface2.copy(alpha = 0.94f),
+        border = if (focused) BorderStroke(1.5.dp, Graphite.Ink) else null,
     ) {
         Row(
-            modifier = Modifier.padding(end = 6.dp),
+            modifier = Modifier.padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextField(
@@ -592,38 +603,32 @@ private fun MessageInput(
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(focusRequester),
-                placeholder = { Text(stringResource(R.string.session_input_placeholder)) },
+                textStyle = MaterialTheme.typography.bodyLarge,
+                placeholder = { Text(stringResource(R.string.session_input_placeholder), style = MaterialTheme.typography.bodyLarge) },
                 maxLines = 4,
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = ImeAction.Send,
                 ),
                 keyboardActions = KeyboardActions(onSend = { if (sendEnabled && draft.isNotBlank()) onSend() }),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                    cursorColor = AnthropicOrange,
-                ),
+                interactionSource = interactions,
+                colors = fieldColors(Color.Transparent),
             )
             AnimatedVisibility(
                 visible = draft.isNotBlank(),
                 enter = fadeIn() + scaleIn(),
                 exit = fadeOut() + scaleOut(),
             ) {
-                FilledIconButton(
+                RoundIconButton(
+                    icon = VcIcons.ArrowUpward,
+                    contentDescription = stringResource(R.string.session_action_send),
                     onClick = onSend,
                     enabled = sendEnabled,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = AnthropicOrange,
-                        contentColor = Color.White,
-                    ),
-                ) {
-                    Icon(painterResource(VcIcons.ArrowUpward), contentDescription = stringResource(R.string.session_action_send))
-                }
+                    size = 40.dp,
+                    container = Graphite.Accent,
+                    pressedContainer = Graphite.AccentPressed,
+                    tint = Graphite.OnAccent,
+                )
             }
         }
     }
@@ -642,13 +647,15 @@ private fun BottomBar(
     onHoldEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // NoxForge's floating tab bar: the ground at .88, a hairline, the round main button in the middle.
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = Color.White.copy(alpha = 0.08f),
+        shape = RoundedCornerShape(BOTTOM_BAR_RADIUS),
+        color = Graphite.Bar,
+        border = BorderStroke(1.dp, Graphite.Line),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BarButton(
@@ -684,31 +691,31 @@ private fun BarButton(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Radius.Md))
             .clickable(onClickLabel = onClickLabel, onClick = onClick)
-            .padding(vertical = 6.dp),
+            .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(
             painter = painterResource(icon),
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.65f),
-            modifier = Modifier.size(22.dp),
+            tint = Graphite.Label2,
+            modifier = Modifier.size(24.dp),
         )
         Text(
             text = label,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Medium,
-            color = Color.White.copy(alpha = 0.65f),
+            style = MaterialTheme.typography.labelSmall,
+            color = Graphite.Label2,
         )
     }
 }
 
 /**
- * iOS mic button (PARITY L3): orange when connected, red with a pulse ring while listening,
- * blue stop while speaking, spinner while waiting, gray otherwise. A tap does what the state
- * says; holding it while connected talks until release (PARITY E3).
+ * iOS mic button (PARITY L3 Δ), in NoxForge's terms: the accent when it starts something (talk,
+ * connect, retry, set up), danger with a pulse ring while the mic is live, a surface step with
+ * a stop or a spinner while Claude speaks or is awaited. A tap does what the state says; holding
+ * it while connected talks until release (PARITY E3).
  */
 @Composable
 private fun MainRoundButton(
@@ -719,11 +726,11 @@ private fun MainRoundButton(
     onHoldEnd: () -> Unit,
 ) {
     val color = when (button) {
-        MainButton.TALK, MainButton.CANCEL -> AnthropicOrange
-        MainButton.LISTENING -> StatusColors.Red
-        MainButton.SPEAKING -> StatusColors.Blue
-        else -> IOS_GRAY
+        MainButton.TALK, MainButton.SETUP, MainButton.CONNECT, MainButton.RETRY -> Graphite.Accent
+        MainButton.LISTENING -> Graphite.Danger
+        MainButton.SPEAKING, MainButton.CANCEL, MainButton.CONNECTING -> Graphite.Surface3
     }
+    val content = if (color == Graphite.Surface3) Graphite.Ink else Graphite.OnAccent
     val description = stringResource(
         when (button) {
             MainButton.SETUP -> R.string.session_action_open_settings
@@ -742,13 +749,12 @@ private fun MainRoundButton(
     val currentOnHoldStart by rememberUpdatedState(onHoldStart)
     val currentOnHoldEnd by rememberUpdatedState(onHoldEnd)
     Box(contentAlignment = Alignment.Center) {
-        if (button == MainButton.LISTENING) PulseRing(StatusColors.Red)
+        if (button == MainButton.LISTENING) PulseRing(Graphite.Danger)
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .shadow(12.dp, CircleShape, ambientColor = color, spotColor = color)
                 .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(color, color.copy(alpha = 0.8f))))
+                .background(color)
                 .pointerInput(Unit) {
                     var holding = false
                     detectTapGestures(
@@ -784,7 +790,7 @@ private fun MainRoundButton(
         ) {
             when (button) {
                 MainButton.CONNECTING, MainButton.CANCEL -> CircularProgressIndicator(
-                    color = Color.White,
+                    color = content,
                     strokeWidth = 3.dp,
                     modifier = Modifier.size(28.dp),
                 )
@@ -800,7 +806,7 @@ private fun MainRoundButton(
                         },
                     ),
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = content,
                     modifier = Modifier.size(30.dp),
                 )
             }
@@ -913,13 +919,13 @@ private const val QUICK_ACTIONS_FADE_OUT_MS = 500
 /** Share of the screen height the transcript may use, as on iOS (PARITY B7). */
 private const val TRANSCRIPT_MAX_FRACTION = 0.35f
 
-/** iOS gradients: 55 % of the screen at the bottom, 140 pt at the top. */
-private const val BOTTOM_GRADIENT_FRACTION = 0.55f
-private val TOP_GRADIENT_HEIGHT = 140.dp
+/** Half the height of a one-line message field: a pill until it grows. */
+private val MESSAGE_FIELD_RADIUS = 28.dp
+
+/** NoxForge's floating tab bar corner. */
+private val BOTTOM_BAR_RADIUS = 32.dp
 
 /** iOS: an 82 pt ring around the 72 pt button. */
 private val PULSE_RING_RADIUS = 41.dp
 private const val PULSE_MS = 1_200
 
-/** iOS `Color.gray`. */
-private val IOS_GRAY = Color(0xFF8E8E93)

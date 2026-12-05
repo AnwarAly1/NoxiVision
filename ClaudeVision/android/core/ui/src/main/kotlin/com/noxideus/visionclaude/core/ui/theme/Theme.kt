@@ -1,46 +1,102 @@
 package com.noxideus.visionclaude.core.ui.theme
 
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.invalidateDraw
+import kotlinx.coroutines.launch
 
-/** iOS `Color.anthropicOrange` (ContentView.swift:7). */
-val AnthropicOrange = Color(0xFFE87B35)
-
-/** iOS dark-mode system colors used by the state pill and status dot (ContentView.swift). */
-object StatusColors {
-    val Red = Color(0xFFFF453A)
-    val Green = Color(0xFF30D158)
-    val Yellow = Color(0xFFFFD60A)
-    val Blue = Color(0xFF0A84FF)
-    /** Android-only: connecting / reconnecting (iOS has no such state). */
-    val Amber = Color(0xFFFF9F0A)
-}
-
-private val DarkScheme = darkColorScheme(
-    primary = AnthropicOrange,
-    onPrimary = Color.Black,
-    secondary = AnthropicOrange,
-    onSecondary = Color.Black,
-    background = Color(0xFF000000),
-    onBackground = Color.White,
-    surface = Color(0xFF121212),
-    onSurface = Color.White,
-    surfaceVariant = Color(0xFF1E1E1E),
-    onSurfaceVariant = Color(0xFFB8B8B8),
-    surfaceContainer = Color(0xFF1A1A1A),
-    surfaceContainerHigh = Color(0xFF222222),
-    surfaceContainerHighest = Color(0xFF2A2A2A),
-    error = StatusColors.Red,
-    onError = Color.White,
-    errorContainer = Color(0xFF5C1A16),
-    onErrorContainer = Color(0xFFFFDAD6),
-    outline = Color(0xFF5A5A5A),
+private val GraphiteScheme = darkColorScheme(
+    primary = Graphite.Accent,
+    onPrimary = Graphite.OnAccent,
+    primaryContainer = Graphite.Surface3,
+    onPrimaryContainer = Graphite.Ink,
+    inversePrimary = Graphite.AccentText,
+    secondary = Graphite.Accent,
+    onSecondary = Graphite.OnAccent,
+    secondaryContainer = Graphite.Surface3,
+    onSecondaryContainer = Graphite.Ink,
+    tertiary = Graphite.Accent,
+    onTertiary = Graphite.OnAccent,
+    tertiaryContainer = Graphite.Surface3,
+    onTertiaryContainer = Graphite.Ink,
+    background = Graphite.Ground,
+    onBackground = Graphite.Ink,
+    surface = Graphite.Ground,
+    onSurface = Graphite.Ink,
+    surfaceVariant = Graphite.Surface2,
+    onSurfaceVariant = Graphite.Label2,
+    surfaceTint = Graphite.Ground,
+    // A snackbar is a toast: a surface step, not an inverted block.
+    inverseSurface = Graphite.Surface3,
+    inverseOnSurface = Graphite.Ink,
+    error = Graphite.Danger,
+    onError = Graphite.OnAccent,
+    errorContainer = Graphite.Surface2,
+    onErrorContainer = Graphite.Ink,
+    outline = Graphite.Label3,
+    outlineVariant = Graphite.Separator,
+    surfaceBright = Graphite.Surface3,
+    surfaceDim = Graphite.Ground,
+    surfaceContainerLowest = Graphite.Ground,
+    surfaceContainerLow = Graphite.Elevated,
+    surfaceContainer = Graphite.Surface,
+    surfaceContainerHigh = Graphite.Elevated,
+    surfaceContainerHighest = Graphite.Surface3,
 )
 
-/** Dark theme only, like iOS (PARITY L1). */
+/**
+ * NoxForge's Graphite, dark only (PARITY L1 Δ): IBM Plex Sans, the 6 / 10 / 14 / 16 / 22 radius
+ * scale, and a press that answers with a surface step instead of a ripple.
+ */
 @Composable
 fun VisionClaudeTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = DarkScheme, content = content)
+    MaterialTheme(colorScheme = GraphiteScheme, typography = VcTypography, shapes = VcShapes) {
+        CompositionLocalProvider(LocalIndication provides PressWash, content = content)
+    }
 }
+
+/**
+ * NoxForge has no ripple: a pressed row steps up a surface (`.lrow.tap:active`). Here, a wash of
+ * the ink over whatever was pressed, for as long as it is held. Motion only in answer to a touch.
+ */
+private object PressWash : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = PressWashNode(interactionSource)
+
+    override fun equals(other: Any?): Boolean = other === this
+
+    override fun hashCode(): Int = javaClass.hashCode()
+}
+
+private class PressWashNode(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
+    private var presses = 0
+
+    override fun onAttach() {
+        coroutineScope.launch {
+            source.interactions.collect { interaction ->
+                val before = presses
+                when (interaction) {
+                    is PressInteraction.Press -> presses++
+                    is PressInteraction.Release, is PressInteraction.Cancel -> presses = (presses - 1).coerceAtLeast(0)
+                }
+                if ((before > 0) != (presses > 0)) invalidateDraw()
+            }
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        if (presses > 0) drawRect(Graphite.Ink.copy(alpha = PRESS_WASH_ALPHA))
+    }
+}
+
+private const val PRESS_WASH_ALPHA = 0.07f

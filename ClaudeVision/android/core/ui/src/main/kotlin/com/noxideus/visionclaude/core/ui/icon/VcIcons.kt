@@ -12,6 +12,7 @@ object VcIcons {
     val Bolt = R.drawable.vc_ic_bolt
     val Check = R.drawable.vc_ic_check
     val CheckCircle = R.drawable.vc_ic_check_circle
+    val ChevronLeft = R.drawable.vc_ic_chevron_left
     val ChevronRight = R.drawable.vc_ic_chevron_right
     val Close = R.drawable.vc_ic_close
     val ContentCopy = R.drawable.vc_ic_content_copy

@@ -20,19 +20,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.noxideus.visionclaude.core.model.ConnectionFailure
 import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.UnreachableReason
 import com.noxideus.visionclaude.core.ui.R
-import com.noxideus.visionclaude.core.ui.theme.StatusColors
+import com.noxideus.visionclaude.core.ui.theme.Graphite
 import kotlinx.coroutines.delay
 
+/** NoxForge semantic colours: success when up, warning while trying, danger when down. */
 fun ConnectionState.statusColor(): Color = when (this) {
-    ConnectionState.Connected -> StatusColors.Green
-    is ConnectionState.Connecting, is ConnectionState.Reconnecting -> StatusColors.Amber
-    ConnectionState.Idle, ConnectionState.AuthFailed -> StatusColors.Red
+    ConnectionState.Connected -> Graphite.Success
+    is ConnectionState.Connecting, is ConnectionState.Reconnecting -> Graphite.Warning
+    ConnectionState.Idle, ConnectionState.AuthFailed -> Graphite.Danger
 }
 
 /** Seconds left before the next attempt, counting down once per second. */
@@ -105,6 +107,7 @@ fun ConnectionStatus(
     state: ConnectionState,
     modifier: Modifier = Modifier,
     showDetail: Boolean = true,
+    headlineStyle: TextStyle = MaterialTheme.typography.bodyLarge,
 ) {
     Row(
         modifier = modifier,
@@ -115,8 +118,8 @@ fun ConnectionStatus(
         Column {
             Text(
                 text = connectionHeadline(state),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = headlineStyle,
+                color = Graphite.Ink,
                 maxLines = 1,
             )
             val detail = if (showDetail) connectionDetail(state) else null
@@ -124,7 +127,7 @@ fun ConnectionStatus(
                 Text(
                     text = detail,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Graphite.Label3,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

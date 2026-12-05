@@ -1,14 +1,14 @@
 package com.noxideus.visionclaude.feature.session
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -16,15 +16,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -34,14 +35,19 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.noxideus.visionclaude.core.model.VisionMode
+import com.noxideus.visionclaude.core.ui.component.PressDepth
+import com.noxideus.visionclaude.core.ui.component.VcChip
+import com.noxideus.visionclaude.core.ui.component.rememberPressScale
 import com.noxideus.visionclaude.core.ui.icon.iconRes
 import com.noxideus.visionclaude.core.ui.icon.uiColor
+import com.noxideus.visionclaude.core.ui.theme.Graphite
 
 /**
  * iOS mode selector (ContentView.swift:194-245, PARITY I2): one pill per visible mode in a
- * horizontal row; the active one is filled with its color and scrolled to the middle.
+ * horizontal row, scrolled so the active one sits in the middle. NoxForge chips: the active
+ * mode takes the accent; the others sit on the camera's bar with the glyph in the mode's own
+ * colour, which the person chose for it.
  */
 @Composable
 internal fun ModeSelector(
@@ -78,31 +84,39 @@ internal fun ModeSelector(
 
 @Composable
 private fun ModePill(mode: VisionMode, isActive: Boolean, onClick: () -> Unit) {
-    val color = mode.uiColor
     val description = stringResource(R.string.session_mode_pill, mode.name)
+    val source = remember { MutableInteractionSource() }
+    val scale by rememberPressScale(source, PressDepth.SMALL)
     Row(
         modifier = Modifier
-            .then(if (isActive) Modifier.shadow(6.dp, CircleShape, ambientColor = color, spotColor = color) else Modifier)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(CircleShape)
-            .background(if (isActive) color.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.1f))
-            .then(if (isActive) Modifier.border(BorderStroke(1.5.dp, color), CircleShape) else Modifier)
-            .clickable(onClick = onClick)
+            .background(if (isActive) Graphite.Accent else Graphite.Bar)
+            .clickable(interactionSource = source, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 role = Role.Tab
                 selected = isActive
                 contentDescription = description
             }
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .heightIn(min = 36.dp)
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        val content = if (isActive) Color.White else Color.White.copy(alpha = 0.75f)
-        Icon(painterResource(mode.iconRes), contentDescription = null, tint = content, modifier = Modifier.size(13.dp))
+        Icon(
+            painterResource(mode.iconRes),
+            contentDescription = null,
+            tint = if (isActive) Graphite.OnAccent else mode.uiColor,
+            modifier = Modifier.size(14.dp),
+        )
         Text(
             text = mode.name,
-            color = content,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (isActive) Graphite.OnAccent else Graphite.Ink,
             maxLines = 1,
             softWrap = false,
         )
@@ -122,22 +136,7 @@ internal fun QuickActionBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(mode.quickActions) { action ->
-            Surface(
-                onClick = { onAction(action) },
-                shape = CircleShape,
-                color = mode.uiColor.copy(alpha = 0.3f),
-                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.15f)),
-            ) {
-                Text(
-                    text = action,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    color = Color.White.copy(alpha = 0.9f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+            VcChip(text = action, onClick = { onAction(action) }, container = Graphite.Bar)
         }
     }
 }

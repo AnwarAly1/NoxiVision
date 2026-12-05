@@ -46,6 +46,7 @@ Compose BOM 2026.12.00, OkHttp 5.5.1, kotlinx.serialization 1.13.0, coroutines
 | Audio routing | `AudioManager.setCommunicationDevice` (API 31+), `startBluetoothSco` (API 29–30) | §6.5 |
 | Navigation | Navigation Compose, type-safe routes | Session · Settings · Mode editor · Glasses setup |
 | Icons | Material Symbols imported as vector drawables, about 61 icons | Avoids `material-icons-extended` |
+| Look | NoxForge's design system: the Graphite theme (dark), IBM Plex Sans 400 / 500 / 600 bundled as TTF (SIL OFL 1.1, licence in `core/ui/src/main/assets/licenses/`), its type, radius and spacing scales and components | §3 `core:ui`; PARITY Δ L1 |
 | Build | Gradle Kotlin DSL, version catalog, convention plugins in `build-logic/` | |
 | Tests | JUnit 4, kotlinx-coroutines-test, Turbine, Truth; fakes rather than mocks | §12 |
 
@@ -62,8 +63,10 @@ ClaudeVision/android/
 │                             (/chat), HealthProbe, ElevenLabsClient, Backoff
 ├── core/data/                Android. DataStore serializers, Keystore SecretCipher, SettingsRepository,
 │                             ModesRepository
-├── core/ui/                  Android + Compose. Theme, status colors, Material Symbols vectors, shared
-│                             components (connection status, banners, rationale dialog, turn-state pill)
+├── core/ui/                  Android + Compose. NoxForge Graphite theme (Color, Type, Shape, press wash),
+│                             IBM Plex Sans, Material Symbols vectors, shared components (card, section,
+│                             list row, pill buttons, round icon button, segmented control, switch,
+│                             slider, field, dialog, connection status, toast banner, turn-state pill)
 ├── media/camera/             Android (created in Phase 3, CameraX 1.7.0). PhoneCameraSource, FrameThrottle, JpegEncoder,
 │                             CameraPreview composable; BarcodeReader (ML Kit, Phase 5)
 ├── media/audio/              Android (created in Phase 4). AndroidSpeechToText + MicFeed (the app's mic for the
@@ -484,7 +487,7 @@ placeholders, as in Meta's sample. The iOS Info.plist App ID and token are
 | Permission | Asked when | If denied |
 | --- | --- | --- |
 | `ACCESS_LOCAL_NETWORK` (Android 17+, needed because targetSdk = 37; same `NEARBY_DEVICES` group as Bluetooth) | First **Connect** | Explain that TCP to the computer would time out. Link to settings |
-| `CAMERA` | First connection while the app is in the foreground (iOS starts the camera then), once per process; or the "Allow camera" button | Black background with a "Claude can't see" notice and an Allow camera / Open app settings button. Text and voice still work without frames |
+| `CAMERA` | First connection while the app is in the foreground (iOS starts the camera then), once per process; or the "Allow camera" button | The Graphite ground with a "Claude can't see" notice and an Allow camera / Open app settings button. Text and voice still work without frames |
 | `RECORD_AUDIO` | First mic tap | Mic disabled with a CTA. Text input works |
 | `BLUETOOTH_CONNECT` (API 31+) | Switching to glasses, or Connect Glasses | Glasses unavailable |
 | `POST_NOTIFICATIONS` (API 33+) | Starting the session service | Service still runs; notification is hidden |

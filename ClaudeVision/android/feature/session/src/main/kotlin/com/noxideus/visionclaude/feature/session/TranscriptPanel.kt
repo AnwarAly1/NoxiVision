@@ -14,27 +14,28 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.noxideus.visionclaude.core.model.Role
 import com.noxideus.visionclaude.core.model.TranscriptEntry
 import com.noxideus.visionclaude.core.ui.icon.VcIcons
-import com.noxideus.visionclaude.core.ui.theme.StatusColors
+import com.noxideus.visionclaude.core.ui.theme.Graphite
+import com.noxideus.visionclaude.core.ui.theme.Radius
 
 /**
  * The conversation (iOS TranscriptView, PARITY B7): user bubbles on the right,
  * Claude on the left, newest at the bottom. Reply edits change a bubble in place.
+ * NoxForge: one bar over the camera, bubbles as surface steps (yours one step higher),
+ * names in sentence case.
  */
 @Composable
 internal fun TranscriptPanel(entries: List<TranscriptEntry>, modifier: Modifier = Modifier) {
@@ -47,8 +48,8 @@ internal fun TranscriptPanel(entries: List<TranscriptEntry>, modifier: Modifier 
         state = listState,
         reverseLayout = true,
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.Black.copy(alpha = 0.3f)),
+            .clip(RoundedCornerShape(Radius.Card))
+            .background(Graphite.Bar),
         contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
     ) {
@@ -60,9 +61,9 @@ internal fun TranscriptPanel(entries: List<TranscriptEntry>, modifier: Modifier 
 private fun MessageBubble(entry: TranscriptEntry) {
     val isUser = entry.role == Role.USER
     val shape = if (isUser) {
-        RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 4.dp)
+        RoundedCornerShape(topStart = Radius.Md, topEnd = Radius.Md, bottomStart = Radius.Md, bottomEnd = Radius.Xs)
     } else {
-        RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 4.dp, bottomEnd = 16.dp)
+        RoundedCornerShape(topStart = Radius.Md, topEnd = Radius.Md, bottomStart = Radius.Xs, bottomEnd = Radius.Md)
     }
     Row(
         modifier = Modifier
@@ -74,7 +75,7 @@ private fun MessageBubble(entry: TranscriptEntry) {
             modifier = Modifier
                 .padding(start = if (isUser) 60.dp else 0.dp, end = if (isUser) 0.dp else 60.dp)
                 .clip(shape)
-                .background(if (isUser) StatusColors.Blue.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.1f))
+                .background(if (isUser) Graphite.Surface3 else Graphite.Surface)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -85,30 +86,29 @@ private fun MessageBubble(entry: TranscriptEntry) {
                     Icon(
                         painter = painterResource(VcIcons.PhotoCamera),
                         contentDescription = stringResource(R.string.session_with_image),
-                        tint = StatusColors.Blue,
-                        modifier = Modifier.size(11.dp),
+                        tint = Graphite.Label2,
+                        modifier = Modifier.size(13.dp),
                     )
                 }
                 Text(
-                    text = stringResource(if (isUser) R.string.session_role_you else R.string.session_role_claude).uppercase(),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isUser) StatusColors.Blue else StatusColors.Amber,
+                    text = stringResource(if (isUser) R.string.session_role_you else R.string.session_role_claude),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Graphite.Label2,
                 )
             }
             SelectionContainer {
                 Text(
                     text = entry.text,
-                    fontSize = 14.sp,
-                    color = Color.White,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Graphite.Ink,
                     textAlign = if (isUser) TextAlign.End else TextAlign.Start,
                 )
             }
             if (entry.notSent) {
                 Text(
                     text = stringResource(R.string.session_not_sent),
-                    fontSize = 11.sp,
-                    color = StatusColors.Red,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Graphite.Danger,
                 )
             }
         }

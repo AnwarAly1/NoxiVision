@@ -2,6 +2,7 @@ package com.noxideus.visionclaude.core.ui.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -15,21 +16,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.noxideus.visionclaude.core.model.TurnState
 import com.noxideus.visionclaude.core.ui.R
 import com.noxideus.visionclaude.core.ui.icon.VcIcons
-import com.noxideus.visionclaude.core.ui.theme.AnthropicOrange
-import com.noxideus.visionclaude.core.ui.theme.StatusColors
+import com.noxideus.visionclaude.core.ui.theme.Graphite
 
-/** iOS `stateColor` (ContentView.swift). */
+/**
+ * iOS `stateColor` (ContentView.swift) in NoxForge's palette: status in its semantic colour, a
+ * live microphone in danger, Claude's own activity in the ink and the accent. The icon and the
+ * word always carry the state too, so colour is never alone.
+ */
 fun TurnState.color(): Color = when (this) {
-    TurnState.DISCONNECTED -> StatusColors.Red
-    TurnState.READY -> StatusColors.Green
-    TurnState.LISTENING -> AnthropicOrange
-    TurnState.THINKING -> StatusColors.Yellow
-    TurnState.SPEAKING -> StatusColors.Blue
+    TurnState.DISCONNECTED -> Graphite.Danger
+    TurnState.READY -> Graphite.Success
+    TurnState.LISTENING -> Graphite.Danger
+    TurnState.THINKING -> Graphite.Label2
+    TurnState.SPEAKING -> Graphite.Accent
 }
 
 @Composable
@@ -57,12 +60,14 @@ fun TurnStatePill(state: TurnState, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+        color = Graphite.Bar,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier
+                .heightIn(min = 36.dp)
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(
                 painter = painterResource(state.icon()),
@@ -73,8 +78,7 @@ fun TurnStatePill(state: TurnState, modifier: Modifier = Modifier) {
             Text(
                 text = state.label(),
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
+                color = Graphite.Ink,
                 maxLines = 1,
             )
         }

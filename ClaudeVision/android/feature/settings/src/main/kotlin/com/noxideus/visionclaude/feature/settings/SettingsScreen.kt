@@ -1,48 +1,31 @@
 package com.noxideus.visionclaude.feature.settings
 
 import android.content.ClipboardManager
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -71,14 +54,29 @@ import com.noxideus.visionclaude.core.model.SpeechLanguageOption
 import com.noxideus.visionclaude.core.model.SpeechSettings
 import com.noxideus.visionclaude.core.model.isActive
 import com.noxideus.visionclaude.core.network.ConnectionTestResult
+import com.noxideus.visionclaude.core.ui.component.ButtonStyle
 import com.noxideus.visionclaude.core.ui.component.ConnectionStatus
+import com.noxideus.visionclaude.core.ui.component.ListRow
+import com.noxideus.visionclaude.core.ui.component.RowDivider
+import com.noxideus.visionclaude.core.ui.component.RowInsetGlyph
+import com.noxideus.visionclaude.core.ui.component.ScreenHeader
+import com.noxideus.visionclaude.core.ui.component.Section
+import com.noxideus.visionclaude.core.ui.component.SectionFooter
+import com.noxideus.visionclaude.core.ui.component.SectionLabel
+import com.noxideus.visionclaude.core.ui.component.SegmentedControl
+import com.noxideus.visionclaude.core.ui.component.Spacing
+import com.noxideus.visionclaude.core.ui.component.StatusDot
+import com.noxideus.visionclaude.core.ui.component.VcButton
+import com.noxideus.visionclaude.core.ui.component.VcCard
+import com.noxideus.visionclaude.core.ui.component.VcDialog
+import com.noxideus.visionclaude.core.ui.component.VcSlider
+import com.noxideus.visionclaude.core.ui.component.VcTextField
 import com.noxideus.visionclaude.core.ui.component.frameStatusLabel
 import com.noxideus.visionclaude.core.ui.component.statusColor
 import com.noxideus.visionclaude.core.ui.component.unreachableText
 import com.noxideus.visionclaude.core.ui.icon.VcIcons
 import com.noxideus.visionclaude.core.ui.openAppSettings
-import com.noxideus.visionclaude.core.ui.theme.AnthropicOrange
-import com.noxideus.visionclaude.core.ui.theme.StatusColors
+import com.noxideus.visionclaude.core.ui.theme.Graphite
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -153,7 +151,6 @@ internal class VoiceActions(
     val onVoiceSelected: (String) -> Unit,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsContent(
     state: SettingsUiState,
@@ -174,42 +171,19 @@ internal fun SettingsContent(
     voice: VoiceActions,
 ) {
     Scaffold(
+        containerColor = Graphite.Ground,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(VcIcons.ArrowBack), contentDescription = stringResource(R.string.settings_back))
-                    }
-                },
+            ScreenHeader(
+                title = stringResource(R.string.settings_title),
+                onBack = onBack,
+                backDescription = stringResource(R.string.settings_back),
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            ConnectionCard(state, onConnect, onDisconnect)
-            ServerSection(state, onHostChange, onPortChange, onTokenChange, onToggleTokenVisible)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onSave, enabled = state.loaded && state.dirty, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(if (state.dirty || !state.loaded) R.string.settings_save else R.string.settings_saved))
-                }
-                OutlinedButton(
-                    onClick = onTest,
-                    enabled = state.loaded && state.test != TestState.Running,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(if (state.test == TestState.Running) R.string.settings_testing else R.string.settings_test))
-                }
-            }
-            TestResultView(state.test)
+        SettingsColumn(Modifier.padding(padding)) {
+            ConnectionSection(state, onConnect, onDisconnect)
+            ServerSection(state, onHostChange, onPortChange, onTokenChange, onToggleTokenVisible, onSave, onTest)
             modesSection()
             CameraSection(state, camera)
             GlassesSection(state, glasses)
@@ -219,28 +193,40 @@ internal fun SettingsContent(
     }
 }
 
+/** A settings page's scrolling column: the 16 dp gutter, 24 dp between sections. */
 @Composable
-internal fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+internal fun SettingsColumn(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(start = Spacing.Gutter, end = Spacing.Gutter, top = 8.dp, bottom = 48.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.Section),
+        content = content,
+    )
 }
 
 @Composable
-private fun ConnectionCard(state: SettingsUiState, onConnect: () -> Unit, onDisconnect: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(stringResource(R.string.settings_section_connection))
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
+private fun ConnectionSection(state: SettingsUiState, onConnect: () -> Unit, onDisconnect: () -> Unit) {
+    Section(title = stringResource(R.string.settings_section_connection)) {
+        VcCard {
             Row(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ConnectionStatus(state.connection, showDetail = true, modifier = Modifier.weight(1f))
                 if (state.connection.isActive) {
-                    OutlinedButton(onClick = onDisconnect) { Text(stringResource(R.string.settings_disconnect)) }
+                    VcButton(stringResource(R.string.settings_disconnect), onClick = onDisconnect, small = true)
                 } else {
-                    Button(onClick = onConnect, enabled = state.loaded) { Text(stringResource(R.string.settings_connect)) }
+                    VcButton(
+                        stringResource(R.string.settings_connect),
+                        onClick = onConnect,
+                        style = ButtonStyle.PRIMARY,
+                        small = true,
+                        enabled = state.loaded,
+                    )
                 }
             }
         }
@@ -254,73 +240,100 @@ private fun ServerSection(
     onPortChange: (String) -> Unit,
     onTokenChange: (String) -> Unit,
     onToggleTokenVisible: () -> Unit,
+    onSave: () -> Unit,
+    onTest: () -> Unit,
 ) {
     val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(stringResource(R.string.settings_section_server))
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionLabel(stringResource(R.string.settings_section_server))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            VcTextField(
                 value = state.host,
                 onValueChange = onHostChange,
-                label = { Text(stringResource(R.string.settings_host)) },
-                placeholder = { Text(stringResource(R.string.settings_host_placeholder)) },
-                isError = state.hostError != null,
-                supportingText = state.hostError?.let { { Text(errorText(it, R.string.settings_error_host_invalid)) } },
+                label = stringResource(R.string.settings_host),
+                placeholder = stringResource(R.string.settings_host_placeholder),
+                error = state.hostError?.let { errorText(it, R.string.settings_error_host_invalid) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next, autoCorrectEnabled = false),
                 modifier = Modifier.weight(1f),
             )
-            OutlinedTextField(
+            VcTextField(
                 value = state.port,
                 onValueChange = onPortChange,
-                label = { Text(stringResource(R.string.settings_port)) },
-                isError = state.portError != null,
-                supportingText = state.portError?.let { { Text(errorText(it, R.string.settings_error_port_invalid)) } },
+                label = stringResource(R.string.settings_port),
+                error = state.portError?.let { errorText(it, R.string.settings_error_port_invalid) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                 modifier = Modifier.weight(0.45f),
             )
         }
-        OutlinedTextField(
+        VcTextField(
             value = state.token,
             onValueChange = onTokenChange,
-            label = { Text(stringResource(R.string.settings_token)) },
-            isError = state.tokenError != null,
-            supportingText = state.tokenError?.let { { Text(errorText(it, R.string.settings_error_required)) } },
+            label = stringResource(R.string.settings_token),
+            error = state.tokenError?.let { errorText(it, R.string.settings_error_required) },
             singleLine = true,
             visualTransformation = if (state.tokenVisible) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
             trailingIcon = {
-                Row {
-                    IconButton(onClick = {
+                SecretFieldActions(
+                    visible = state.tokenVisible,
+                    pasteDescription = stringResource(R.string.settings_token_paste),
+                    showDescription = stringResource(R.string.settings_token_show),
+                    hideDescription = stringResource(R.string.settings_token_hide),
+                    onPaste = {
                         val clipboard = context.getSystemService(ClipboardManager::class.java)
                         val text = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)
                         if (!text.isNullOrBlank()) onTokenChange(text.toString().trim())
-                    }) {
-                        Icon(painterResource(VcIcons.ContentPaste), contentDescription = stringResource(R.string.settings_token_paste))
-                    }
-                    IconButton(onClick = onToggleTokenVisible) {
-                        Icon(
-                            painterResource(if (state.tokenVisible) VcIcons.VisibilityOff else VcIcons.Visibility),
-                            contentDescription = stringResource(if (state.tokenVisible) R.string.settings_token_hide else R.string.settings_token_show),
-                        )
-                    }
-                }
+                    },
+                    onToggleVisible = onToggleTokenVisible,
+                )
             },
             modifier = Modifier.fillMaxWidth(),
         )
         if (state.secretsUnreadable) {
-            Text(
-                stringResource(R.string.settings_secrets_unreadable),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+            SectionFooter(stringResource(R.string.settings_secrets_unreadable), color = Graphite.Danger)
+        }
+        SectionFooter(stringResource(R.string.settings_token_help))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            VcButton(
+                text = stringResource(if (state.dirty || !state.loaded) R.string.settings_save else R.string.settings_saved),
+                onClick = onSave,
+                style = ButtonStyle.PRIMARY,
+                enabled = state.loaded && state.dirty,
+                modifier = Modifier.weight(1f),
+            )
+            VcButton(
+                text = stringResource(if (state.test == TestState.Running) R.string.settings_testing else R.string.settings_test),
+                onClick = onTest,
+                enabled = state.loaded && state.test != TestState.Running,
+                modifier = Modifier.weight(1f),
             )
         }
-        Text(
-            stringResource(R.string.settings_token_help),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        TestResultView(state.test)
+    }
+}
+
+/** Paste and show / hide, at the end of a secret field. */
+@Composable
+private fun SecretFieldActions(
+    visible: Boolean,
+    pasteDescription: String,
+    showDescription: String,
+    hideDescription: String,
+    onPaste: () -> Unit,
+    onToggleVisible: () -> Unit,
+) {
+    Row {
+        IconButton(onClick = onPaste) {
+            Icon(painterResource(VcIcons.ContentPaste), contentDescription = pasteDescription)
+        }
+        IconButton(onClick = onToggleVisible) {
+            Icon(
+                painterResource(if (visible) VcIcons.VisibilityOff else VcIcons.Visibility),
+                contentDescription = if (visible) hideDescription else showDescription,
+            )
+        }
     }
 }
 
@@ -328,63 +341,29 @@ private fun ServerSection(
  * PARITY H12, J4: source picker, the active source's status, frame interval 0.5–5.0 s (step 0.5),
  * JPEG quality 10–100 % (step 5). Both sources use the same interval and quality.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CameraSection(state: SettingsUiState, actions: CameraActions) {
     val camera = state.camera
-    val sources = FrameSourceType.entries
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(stringResource(R.string.settings_section_camera))
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            sources.forEachIndexed { index, source ->
-                SegmentedButton(
-                    selected = state.source == source,
-                    onClick = { actions.onSourceSelected(source) },
-                    shape = SegmentedButtonDefaults.itemShape(index, sources.size),
-                    icon = {
-                        Icon(
-                            painterResource(if (source == FrameSourceType.GLASSES) VcIcons.Eyeglasses else VcIcons.Smartphone),
-                            contentDescription = null,
-                            modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
-                        )
-                    },
-                ) {
-                    Text(stringResource(if (source == FrameSourceType.GLASSES) R.string.settings_source_glasses else R.string.settings_source_phone))
-                }
-            }
-        }
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val glassesActive = state.source == FrameSourceType.GLASSES
-                    Icon(
-                        painterResource(if (glassesActive) VcIcons.Eyeglasses else VcIcons.PhotoCamera),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        stringResource(if (glassesActive) R.string.settings_camera_glasses else R.string.settings_camera_phone),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier
-                            .padding(start = 12.dp)
-                            .weight(1f),
-                    )
-                    Box(
-                        Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(state.cameraStatus.statusColor()),
-                    )
-                    Text(
-                        frameStatusLabel(state.cameraStatus),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 6.dp),
-                    )
-                }
+    val glassesActive = state.source == FrameSourceType.GLASSES
+    Section(title = stringResource(R.string.settings_section_camera), footer = stringResource(R.string.settings_camera_help)) {
+        SegmentedControl(
+            options = FrameSourceType.entries,
+            selected = state.source,
+            onSelect = actions.onSourceSelected,
+            label = { stringResource(if (it == FrameSourceType.GLASSES) R.string.settings_source_glasses else R.string.settings_source_phone) },
+            icon = { if (it == FrameSourceType.GLASSES) VcIcons.Eyeglasses else VcIcons.Smartphone },
+        )
+        VcCard {
+            ListRow(
+                title = stringResource(if (glassesActive) R.string.settings_camera_glasses else R.string.settings_camera_phone),
+                icon = if (glassesActive) VcIcons.Eyeglasses else VcIcons.PhotoCamera,
+                trailing = { StatusValue(state.cameraStatus.statusColor(), frameStatusLabel(state.cameraStatus)) },
+            )
+            RowDivider()
+            Column(
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 SliderSetting(
                     label = stringResource(R.string.settings_camera_interval),
                     value = stringResource(R.string.settings_camera_interval_value, camera.frameIntervalMs / 1000.0),
@@ -409,11 +388,15 @@ private fun CameraSection(state: SettingsUiState, actions: CameraActions) {
                 )
             }
         }
-        Text(
-            stringResource(R.string.settings_camera_help),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    }
+}
+
+/** A status at the end of a row: its dot in the semantic colour, then the word in label 2. */
+@Composable
+private fun StatusValue(color: Color, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        StatusDot(color)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = Graphite.Label2)
     }
 }
 
@@ -422,54 +405,39 @@ private fun CameraSection(state: SettingsUiState, actions: CameraActions) {
 private fun VoiceSection(state: SettingsUiState, actions: VoiceActions) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val selected = state.languages.firstOrNull { it.tag == state.speech.languageTag }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(stringResource(R.string.settings_section_voice))
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!state.speechAvailable) {
-                    Text(
-                        stringResource(R.string.settings_speech_unavailable),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Button) {
-                            actions.onOpenLanguages()
-                            picking = true
-                        },
-                ) {
-                    Icon(painterResource(VcIcons.Mic), contentDescription = null, modifier = Modifier.size(20.dp))
-                    Column(
-                        modifier = Modifier
-                            .padding(start = 12.dp)
-                            .weight(1f),
-                    ) {
-                        Text(stringResource(R.string.settings_speech_language), style = MaterialTheme.typography.bodyLarge)
-                        selected?.let { option ->
-                            languageStatus(option)?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                    Text(
-                        languageName(state.speech.languageTag),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (selected?.onDevice == OnDeviceStatus.DOWNLOADABLE) {
-                    OutlinedButton(onClick = { actions.onDownloadLanguage(selected.tag) }) {
-                        Icon(painterResource(VcIcons.Download), contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(stringResource(R.string.settings_language_download), modifier = Modifier.padding(start = 8.dp))
-                    }
-                }
+    Section(title = stringResource(R.string.settings_section_voice)) {
+        VcCard {
+            if (!state.speechAvailable) {
+                Text(
+                    stringResource(R.string.settings_speech_unavailable),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Graphite.Danger,
+                    modifier = Modifier.padding(16.dp),
+                )
+                RowDivider()
+            }
+            ListRow(
+                title = stringResource(R.string.settings_speech_language),
+                subtitle = selected?.let { languageStatus(it) },
+                icon = VcIcons.Mic,
+                value = languageName(state.speech.languageTag),
+                chevron = true,
+                onClick = {
+                    actions.onOpenLanguages()
+                    picking = true
+                },
+            )
+            if (selected?.onDevice == OnDeviceStatus.DOWNLOADABLE) {
+                VcButton(
+                    text = stringResource(R.string.settings_language_download),
+                    onClick = { actions.onDownloadLanguage(selected.tag) },
+                    icon = VcIcons.Download,
+                    small = true,
+                    modifier = Modifier.padding(start = RowInsetGlyph, bottom = 12.dp),
+                )
+            }
+            RowDivider()
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
                 SliderSetting(
                     label = stringResource(R.string.settings_pause),
                     value = stringResource(R.string.settings_pause_value, state.speech.pauseThresholdMs / 1000.0),
@@ -483,27 +451,16 @@ private fun VoiceSection(state: SettingsUiState, actions: VoiceActions) {
                     onChange = { actions.onPauseChange(it.roundToLong()) },
                     onChangeFinished = actions.onPauseChangeFinished,
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(VcIcons.VolumeUp), contentDescription = null, modifier = Modifier.size(20.dp))
-                    Text(
-                        stringResource(R.string.settings_reply_voice),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier
-                            .padding(start = 12.dp)
-                            .weight(1f),
-                    )
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-                        Text(
-                            stringResource(if (state.elevenLabsEnabled) R.string.settings_reply_voice_elevenlabs else R.string.settings_reply_voice_system),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
-                }
             }
+            RowDivider()
+            ListRow(
+                title = stringResource(R.string.settings_reply_voice),
+                icon = VcIcons.VolumeUp,
+                value = stringResource(if (state.elevenLabsEnabled) R.string.settings_reply_voice_elevenlabs else R.string.settings_reply_voice_system),
+            )
         }
-        HelpText(stringResource(R.string.settings_voice_help))
-        HelpText(stringResource(R.string.settings_voice_server_note))
+        SectionFooter(stringResource(R.string.settings_voice_help))
+        SectionFooter(stringResource(R.string.settings_voice_server_note))
     }
     if (picking) {
         ChoiceDialog(
@@ -522,12 +479,16 @@ private fun VoiceSection(state: SettingsUiState, actions: VoiceActions) {
                 Text(
                     listOfNotNull(option.tag, languageStatus(option)).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Graphite.Label3,
                 )
             }
             if (option.onDevice == OnDeviceStatus.DOWNLOADABLE) {
                 IconButton(onClick = { actions.onDownloadLanguage(option.tag) }) {
-                    Icon(painterResource(VcIcons.Download), contentDescription = stringResource(R.string.settings_language_download))
+                    Icon(
+                        painterResource(VcIcons.Download),
+                        contentDescription = stringResource(R.string.settings_language_download),
+                        tint = Graphite.Label2,
+                    )
                 }
             }
         }
@@ -539,70 +500,60 @@ private fun VoiceSection(state: SettingsUiState, actions: VoiceActions) {
 private fun ElevenLabsSection(state: SettingsUiState, actions: VoiceActions) {
     val context = LocalContext.current
     var picking by rememberSaveable { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(stringResource(R.string.settings_section_elevenlabs))
-        OutlinedTextField(
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionLabel(stringResource(R.string.settings_section_elevenlabs))
+        VcTextField(
             value = state.elevenLabsKey,
             onValueChange = actions.onKeyChange,
-            label = { Text(stringResource(R.string.settings_elevenlabs_key)) },
+            label = stringResource(R.string.settings_elevenlabs_key),
             singleLine = true,
             visualTransformation = if (state.elevenLabsKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false),
             trailingIcon = {
-                Row {
-                    IconButton(onClick = {
+                SecretFieldActions(
+                    visible = state.elevenLabsKeyVisible,
+                    pasteDescription = stringResource(R.string.settings_elevenlabs_key_paste),
+                    showDescription = stringResource(R.string.settings_elevenlabs_key_show),
+                    hideDescription = stringResource(R.string.settings_elevenlabs_key_hide),
+                    onPaste = {
                         val clipboard = context.getSystemService(ClipboardManager::class.java)
                         val text = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)
                         if (!text.isNullOrBlank()) actions.onKeyChange(text.toString().trim())
-                    }) {
-                        Icon(painterResource(VcIcons.ContentPaste), contentDescription = stringResource(R.string.settings_elevenlabs_key_paste))
-                    }
-                    IconButton(onClick = actions.onToggleKeyVisible) {
-                        Icon(
-                            painterResource(if (state.elevenLabsKeyVisible) VcIcons.VisibilityOff else VcIcons.Visibility),
-                            contentDescription = stringResource(
-                                if (state.elevenLabsKeyVisible) R.string.settings_elevenlabs_key_hide else R.string.settings_elevenlabs_key_show,
-                            ),
-                        )
-                    }
-                }
+                    },
+                    onToggleVisible = actions.onToggleKeyVisible,
+                )
             },
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = actions.onSaveKey, enabled = state.loaded && state.elevenLabsDirty, modifier = Modifier.weight(1f)) {
-                Text(stringResource(if (state.elevenLabsDirty || !state.elevenLabsEnabled) R.string.settings_save else R.string.settings_saved))
-            }
-            OutlinedButton(onClick = actions.onRemoveKey, enabled = state.elevenLabsEnabled, modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.settings_elevenlabs_remove))
-            }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            VcButton(
+                text = stringResource(if (state.elevenLabsDirty || !state.elevenLabsEnabled) R.string.settings_save else R.string.settings_saved),
+                onClick = actions.onSaveKey,
+                style = ButtonStyle.PRIMARY,
+                enabled = state.loaded && state.elevenLabsDirty,
+                modifier = Modifier.weight(1f),
+            )
+            VcButton(
+                text = stringResource(R.string.settings_elevenlabs_remove),
+                onClick = actions.onRemoveKey,
+                style = ButtonStyle.DANGER,
+                enabled = state.elevenLabsEnabled,
+                modifier = Modifier.weight(1f),
+            )
         }
         if (state.elevenLabsEnabled) {
             val voice = ElevenLabsVoices.byId(state.elevenLabsVoiceId)
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Button) { picking = true }
-                        .padding(16.dp),
-                ) {
-                    Icon(painterResource(VcIcons.GraphicEq), contentDescription = null, modifier = Modifier.size(20.dp))
-                    Text(
-                        stringResource(R.string.settings_elevenlabs_voice),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier
-                            .padding(start = 12.dp)
-                            .weight(1f),
-                    )
-                    Text(voice.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            VcCard {
+                ListRow(
+                    title = stringResource(R.string.settings_elevenlabs_voice),
+                    icon = VcIcons.GraphicEq,
+                    value = voice.name,
+                    chevron = true,
+                    onClick = { picking = true },
+                )
             }
         }
-        HelpText(stringResource(R.string.settings_elevenlabs_help))
+        SectionFooter(stringResource(R.string.settings_elevenlabs_help))
     }
     if (picking) {
         ChoiceDialog(
@@ -617,13 +568,13 @@ private fun ElevenLabsSection(state: SettingsUiState, actions: VoiceActions) {
         ) { voice ->
             Column(Modifier.weight(1f)) {
                 Text(voice.name, style = MaterialTheme.typography.bodyLarge)
-                Text(voice.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(voice.description, style = MaterialTheme.typography.bodySmall, color = Graphite.Label3)
             }
         }
     }
 }
 
-/** A scrollable single-choice list in a dialog; a tap on a row picks it. */
+/** A scrollable single-choice list in a dialog; a tap on a row picks it, a check marks the choice. */
 @Composable
 private fun <T> ChoiceDialog(
     title: String,
@@ -632,55 +583,41 @@ private fun <T> ChoiceDialog(
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
     footer: String? = null,
-    row: @Composable androidx.compose.foundation.layout.RowScope.(T) -> Unit,
+    row: @Composable RowScope.(T) -> Unit,
 ) {
-    AlertDialog(
+    VcDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
+        title = title,
+        content = {
             Column(
                 modifier = Modifier
-                    .heightIn(max = 440.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .heightIn(max = 400.dp)
+                    .verticalScroll(rememberScrollState())
+                    .selectableGroup(),
             ) {
                 options.forEach { option ->
+                    val isSelected = selected(option)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .selectable(selected = selected(option), role = Role.RadioButton) { onSelect(option) }
-                            .padding(vertical = 6.dp),
+                            .heightIn(min = 54.dp)
+                            .selectable(selected = isSelected, role = Role.RadioButton) { onSelect(option) }
+                            .padding(vertical = 8.dp),
                     ) {
-                        RadioButton(
-                            selected = selected(option),
-                            onClick = null,
-                            colors = RadioButtonDefaults.colors(selectedColor = AnthropicOrange),
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .padding(start = 12.dp)
-                                .weight(1f),
-                        ) { row(option) }
+                        row(option)
+                        if (isSelected) {
+                            Icon(painterResource(VcIcons.Check), contentDescription = null, tint = Graphite.Accent, modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
-                footer?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
+                footer?.let { SectionFooter(it, modifier = Modifier.padding(top = 8.dp)) }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_dialog_close)) } },
-    )
-}
-
-@Composable
-internal fun HelpText(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    ) {
+        VcButton(stringResource(R.string.settings_dialog_close), onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+    }
 }
 
 /** "Arabic (Morocco)" in the phone's language. */
@@ -709,16 +646,9 @@ private fun SliderSetting(
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.bodyLarge, color = Graphite.Label2)
         }
-        Slider(
-            value = position,
-            onValueChange = onChange,
-            valueRange = range,
-            steps = steps,
-            onValueChangeFinished = onChangeFinished,
-            colors = SliderDefaults.colors(thumbColor = AnthropicOrange, activeTrackColor = AnthropicOrange),
-        )
+        VcSlider(value = position, onValueChange = onChange, valueRange = range, steps = steps, onValueChangeFinished = onChangeFinished)
     }
 }
 
@@ -737,13 +667,13 @@ private fun TestResultView(test: TestState) {
     when (test) {
         TestState.Idle -> Unit
         TestState.Running -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            Text(stringResource(R.string.settings_testing), style = MaterialTheme.typography.bodyMedium)
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Graphite.Ink)
+            Text(stringResource(R.string.settings_testing), style = MaterialTheme.typography.bodyMedium, color = Graphite.Label2)
         }
-        is TestState.PermissionDenied -> Column {
+        is TestState.PermissionDenied -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ResultLine(ok = false, text = stringResource(R.string.settings_test_permission))
             if (test.permanently) {
-                TextButton(onClick = { context.openAppSettings() }) { Text(stringResource(R.string.settings_test_permission_open)) }
+                VcButton(stringResource(R.string.settings_test_permission_open), onClick = { context.openAppSettings() }, small = true)
             }
         }
         is TestState.Done -> {
@@ -780,9 +710,9 @@ private fun ResultLine(ok: Boolean, text: String) {
         Icon(
             painter = painterResource(if (ok) VcIcons.CheckCircle else VcIcons.Error),
             contentDescription = null,
-            tint = if (ok) StatusColors.Green else StatusColors.Red,
+            tint = if (ok) Graphite.Success else Graphite.Danger,
             modifier = Modifier.size(20.dp),
         )
-        Text(text, style = MaterialTheme.typography.bodyMedium)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = Graphite.Ink)
     }
 }

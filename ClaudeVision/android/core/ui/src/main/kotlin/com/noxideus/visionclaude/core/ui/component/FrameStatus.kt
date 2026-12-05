@@ -7,14 +7,14 @@ import androidx.compose.ui.res.stringResource
 import com.noxideus.visionclaude.core.model.FrameError
 import com.noxideus.visionclaude.core.model.FrameSourceStatus
 import com.noxideus.visionclaude.core.ui.R
-import com.noxideus.visionclaude.core.ui.theme.StatusColors
+import com.noxideus.visionclaude.core.ui.theme.Graphite
 
-/** iOS `frameSourceColor`: green connected, yellow connecting, red error, dim white otherwise. */
+/** iOS `frameSourceColor` in NoxForge's semantic colours: success, warning, danger, else label 3. */
 fun FrameSourceStatus.statusColor(): Color = when (this) {
-    FrameSourceStatus.Connected -> StatusColors.Green
-    FrameSourceStatus.Connecting -> StatusColors.Yellow
-    is FrameSourceStatus.Error -> StatusColors.Red
-    FrameSourceStatus.Disconnected -> Color.White.copy(alpha = 0.5f)
+    FrameSourceStatus.Connected -> Graphite.Success
+    FrameSourceStatus.Connecting -> Graphite.Warning
+    is FrameSourceStatus.Error -> Graphite.Danger
+    FrameSourceStatus.Disconnected -> Graphite.Label3
 }
 
 /** iOS `FrameSourceStatus.label` (PARITY C8). */
