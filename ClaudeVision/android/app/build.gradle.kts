@@ -22,6 +22,12 @@ android {
         }
         manifestPlaceholders["mwdat_application_id"] = local.getProperty("mwdat_application_id", "0")
         manifestPlaceholders["mwdat_client_token"] = local.getProperty("mwdat_client_token", "0")
+
+        // 64-bit only: the phone (arm64) and the emulator (x86_64). The wake word's native
+        // libraries (sherpa-onnx, ONNX Runtime) would add about 30 MB per extra ABI.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
     }
 
     buildTypes {

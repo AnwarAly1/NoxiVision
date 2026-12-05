@@ -52,7 +52,13 @@ class DataStoreSettingsRepository(
     override suspend fun updateSpeech(speech: SpeechSettings) {
         val valid = speech.coerced()
         dataStore.updateData { stored ->
-            stored.copy(speech = StoredSpeech(languageTag = valid.languageTag, pauseThresholdMs = valid.pauseThresholdMs))
+            stored.copy(
+                speech = StoredSpeech(
+                    languageTag = valid.languageTag,
+                    pauseThresholdMs = valid.pauseThresholdMs,
+                    wakeWord = valid.wakeWord,
+                ),
+            )
         }
     }
 
@@ -79,7 +85,7 @@ class DataStoreSettingsRepository(
                 gatewayKey = gatewayKey.orEmpty(),
             ),
             camera = FrameConfig(stored.camera.frameIntervalMs, stored.camera.jpegQuality).coerced(),
-            speech = SpeechSettings(stored.speech.languageTag, stored.speech.pauseThresholdMs).coerced(),
+            speech = SpeechSettings(stored.speech.languageTag, stored.speech.pauseThresholdMs, stored.speech.wakeWord).coerced(),
             elevenLabs = ElevenLabsSettings(apiKey = key.orEmpty(), voiceId = ElevenLabsVoices.byId(stored.elevenLabs.voiceId).id),
             secretsUnreadable = (blob != null && token == null) ||
                 (gatewayBlob != null && gatewayKey == null) ||

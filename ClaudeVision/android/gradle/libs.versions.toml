@@ -24,6 +24,8 @@ mlkit-barcode = "17.3.0"
 # Meta Wearables Device Access Toolkit, Maven Central (ARCHITECTURE.md §7.1).
 mwdat = "1.1.0"
 media3 = "1.11.1"
+# "Hey Claude" keyword spotting (ARCHITECTURE.md §6.6): GitHub releases only, see settings.gradle.kts.
+sherpaOnnx = "2.0.3"
 kotlinxSerialization = "1.13.0"
 coroutines = "1.11.0"
 okhttp = "5.5.1"
@@ -58,6 +60,9 @@ mwdat-camera = { group = "com.meta.wearable", name = "mwdat-camera", version.ref
 mwdat-mockdevice = { group = "com.meta.wearable", name = "mwdat-mockdevice", version.ref = "mwdat" }
 androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
 androidx-media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
+# GitHub release files, not Maven modules: an .aar and a .tar.bz2 (settings.gradle.kts, media/audio/build.gradle.kts).
+sherpa-onnx = { group = "com.k2fsa.sherpa-onnx", name = "sherpa-onnx", version.ref = "sherpaOnnx" }
+sherpa-onnx-kws-model = { group = "com.k2fsa.sherpa-onnx.models", name = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile", version = "kws-models" }
 
 # Compose (versions from the BOM)
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }

@@ -52,6 +52,9 @@ sealed interface TestState {
 /** Nearby devices was refused when the glasses needed it. */
 data class BluetoothDenied(val permanently: Boolean)
 
+/** The microphone was refused when "Hey Claude" was switched on. */
+data class MicDenied(val permanently: Boolean)
+
 data class SettingsUiState(
     val loaded: Boolean = false,
     val host: String = "",
@@ -96,6 +99,8 @@ data class SettingsUiState(
     val languagesLoading: Boolean = false,
     /** The phone has a speech recognizer at all. */
     val speechAvailable: Boolean = true,
+    /** "Hey Claude" stayed off: the microphone was refused (Phase 8). */
+    val wakeMicDenied: MicDenied? = null,
     /** The key field (PARITY J6). Saved only with Save. */
     val elevenLabsKey: String = "",
     val elevenLabsKeyVisible: Boolean = false,
@@ -131,6 +136,8 @@ class SettingsViewModel @Inject constructor(
     private var testJob: Job? = null
     private var savedElevenLabs = ElevenLabsSettings()
     private var support: RecognitionLanguages? = null
+
+    private var wakeJob: Job? = null
 
     /** Downloads asked for in this screen; the recognizer reports them as pending only later. */
     private val downloadsRequested = mutableSetOf<String>()
@@ -275,6 +282,30 @@ class SettingsViewModel @Inject constructor(
         speechToText.downloadModel(tag)
         downloadsRequested += tag
         _state.update { it.copy(languages = languageOptions(it.speech.languageTag)) }
+    }
+
+    /**
+     * "Hey Claude" (Phase 8): on only once the microphone is allowed (rationale, then the system
+     * prompt). Saved at once; the session starts or stops listening for it.
+     */
+    fun onWakeWordChange(on: Boolean) {
+        if (wakeJob?.isActive == true) return
+        wakeJob = viewModelScope.launch {
+            val denied = if (!on || permissions.isGranted(AppPermission.MICROPHONE)) {
+                null
+            } else {
+                when (permissionRequester.request(AppPermission.MICROPHONE)) {
+                    PermissionResult.GRANTED -> null
+                    PermissionResult.DENIED -> MicDenied(permanently = false)
+                    PermissionResult.DENIED_PERMANENTLY -> MicDenied(permanently = true)
+                }
+            }
+            _state.update { it.copy(wakeMicDenied = denied) }
+            if (denied != null) return@launch
+            val speech = _state.value.speech.copy(wakeWord = on)
+            _state.update { it.copy(speech = speech) }
+            repository.updateSpeech(speech)
+        }
     }
 
     /** While dragging: snapped to 0.5 s steps, not saved yet. */

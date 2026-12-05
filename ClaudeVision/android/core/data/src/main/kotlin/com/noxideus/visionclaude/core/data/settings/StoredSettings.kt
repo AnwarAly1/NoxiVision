@@ -59,6 +59,8 @@ data class StoredCamera(
 data class StoredSpeech(
     val languageTag: String = "en-US",
     val pauseThresholdMs: Long = 1_500,
+    /** Phase 8: "Hey Claude". Missing in older files, which then leave it off. */
+    val wakeWord: Boolean = false,
 )
 
 /** Phase 4. The app's own ElevenLabs key, encrypted like the channel token. */

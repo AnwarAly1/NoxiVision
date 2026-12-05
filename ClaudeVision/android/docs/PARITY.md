@@ -65,6 +65,7 @@ iOS file abbreviations: `SVM` = ViewModels/SessionViewModel.swift,
 | C7 | Camera starts after `status: connected` | `SVM:121-130` | CAMERA is asked for after the first connection, as iOS starts the camera then. Once granted, the camera runs whenever the app is in the foreground (Settings included), so the preview shows before connecting; a frame is only sent with a message, and only while the camera status is Connected **Δ** | P3 | L |
 | C8 | Frame-source status (Disconnected / Connecting / Connected / Error) | `FS:30-48` | Same sealed `FrameSourceStatus` | P3 | L |
 | C9 | Keep the screen awake while the app is open | `CV:139-144` | `FLAG_KEEP_SCREEN_ON` on the activity window, so Settings is covered too, as under the iOS settings sheet | P3 | L |
+| C10 | The camera runs whenever the session does | `SVM:121-130` | Same, unless "Hey Claude" is on (E10): then only during a conversation, and a message waits up to 6 s for the starting camera's first frame **Δ** | P8 | L |
 
 ## D. QR / barcode detection (phone camera only, as on iOS)
 
@@ -88,6 +89,7 @@ iOS file abbreviations: `SVM` = ViewModels/SessionViewModel.swift,
 | E7 | STT unavailable / error → stop listening, show "Mic: …" error | `SVM:291-297` | `SpeechRecognizer` errors mapped to "Mic: …" messages; nothing heard closes the mic quietly, and words heard before an error are still sent. If no recognizer exists, the mic button shows mic-off with an explanation and text input still works | P4 | L |
 | E8 | Speech permission requested at launch | `CV:145-152` | `RECORD_AUDIO` requested on the first mic tap, with a rationale sheet; a denial shows a banner (with "Open app settings" when permanent) **Δ**. Verified on the emulator | P4 | L |
 | E9 | — (iOS is fixed to en-US) | `SM:132` | **Speech-language setting:** en-US (default), fr-FR, and Arabic, each marked on the phone (offline), downloadable (with a download button, `triggerModelDownload()`), or online. On API 33+ the Arabic entries are the locales `checkRecognitionSupport()` reports; when a recognizer cannot report (error 14), plain Arabic (`ar`) is offered with unknown status. Mode prompts and the `[Mode: …]` wrapper stay in English **Δ**. **API 36 emulator:** on-device installed = en-US; on-device downloadable = fr-FR and 29 others, no Arabic; the default recognizer cannot report, so `ar` is offered and works online ("مرحبا … ماذا ترى" recognized, Claude answered in Arabic, the system voice read it). **S26 Ultra (Android 17, 2026-12-05):** the same as the emulator. On-device, only en-US is installed, and the 30 downloadable languages (fr-FR among them) include no Arabic. The default recognizer (Google's `GoogleTTSRecognitionService`) cannot report its languages (error 14). So the picker shows en-US (on the phone), fr-FR (with Download) and `ar` with unknown status. An Arabic turn was not tried on the S26 | P4 | **M**: no on-device Arabic on the S26 either, so Arabic needs the network |
+| E10 | — (no wake word on iOS) | — | **"Hey Claude"** (Settings → Voice): the phone's mic listens on the phone for the phrase (sherpa-onnx keyword spotter, ARCHITECTURE §6.6); a tone, then the question is heard from just after the phrase, with what the recognizer caught of the phrase taken off. The mic is the phone's in wake mode, also with the glasses. The notification and the screen say "Say “Hey Claude”" between conversations **Δ** | P8 | **M**: a small English model with real voices, accents and noise; threshold to tune on the S26 |
 
 ## F. Text-to-speech & playback
 
@@ -165,6 +167,7 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | J8 | Modes section | `SV:189-290` | Same, after the server settings and before the camera, as on iOS (`ModesSection`, `ModesViewModel`) | P5 | L |
 | J9 | Settings stored in UserDefaults as plain JSON (token and API key **unencrypted**) | `CC:35-50` | Typed DataStore (kotlinx.serialization). Token, ElevenLabs key and gateway key are AES-GCM encrypted with an Android Keystore key; excluded from backup **Δ** | P1 / P4 | L |
 | J10 | — | — | Connection mode **Auto / Channel / Gateway**, plus gateway key (PROTOCOL §2.1, §3) **Δ** | P7 | L |
+| J11 | — | — | **"Hey Claude"** switch in Voice; switching it on asks for the microphone first (rationale, then the system prompt) and stays off if refused **Δ** | P8 | L |
 
 ## K. Gateway mode
 
@@ -237,3 +240,4 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | J10, K1–K5 | Gateway mode reachable, optional key, 120 s timeout, specific errors | On iOS, Gateway mode is dead code |
 | A5 | A server that is not the selected mode stops with "Wrong server" | iOS logs the `/health` answer and goes on |
 | L7 | Resume notification after Android ends the process; battery and notification status in Settings | Android can't restart a camera or mic service from the background; One UI's battery management ends long sessions |
+| C10, E10, J11 | "Hey Claude": an on-device wake word starts a conversation, and in that mode the camera (phone or glasses) runs only during one | Asked for on 2026-12-05: the glasses should not stream all the time. Meta's own voice invocations are development-only and only launch the app |

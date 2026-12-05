@@ -435,7 +435,7 @@ private fun ThinkingHint(text: String, modifier: Modifier = Modifier) {
 private fun CenterContent(state: SessionUiState, actions: SessionActions) {
     // Connected with a working camera: nothing covers the preview.
     val connected = state.connection == ConnectionState.Connected
-    if (connected && state.cameraNotice == null) return
+    if (connected && state.cameraNotice == null && state.wakeHint == null) return
     Surface(
         shape = RoundedCornerShape(Radius.Card),
         color = Graphite.Bar,
@@ -447,7 +447,7 @@ private fun CenterContent(state: SessionUiState, actions: SessionActions) {
         ) {
             when {
                 state.mainButton == MainButton.SETUP -> WelcomeContent(actions)
-                connected -> state.cameraNotice?.let { CameraNoticeContent(it, actions) }
+                connected -> state.cameraNotice?.let { CameraNoticeContent(it, actions) } ?: state.wakeHint?.let { WakeHintContent(it) }
                 else -> ConnectionContent(state, actions)
             }
         }
@@ -486,6 +486,28 @@ private fun ConnectionContent(state: SessionUiState, actions: SessionActions) {
     if (state.canRetryNow) {
         VcButton(stringResource(R.string.session_action_retry_now), onClick = actions.onRetryNow, small = true)
     }
+}
+
+/** Wake mode between conversations (Phase 8): how to call Claude, or what it needs. */
+@Composable
+private fun WakeHintContent(hint: WakeHint) {
+    Icon(
+        painter = painterResource(VcIcons.Mic),
+        contentDescription = null,
+        tint = if (hint == WakeHint.LISTENING) Graphite.Accent else Graphite.Label2,
+        modifier = Modifier.size(36.dp),
+    )
+    Text(
+        text = stringResource(if (hint == WakeHint.LISTENING) R.string.session_wake_title else R.string.session_wake_mic_title),
+        style = MaterialTheme.typography.titleMedium,
+        textAlign = TextAlign.Center,
+    )
+    Text(
+        text = stringResource(if (hint == WakeHint.LISTENING) R.string.session_wake_body else R.string.session_wake_mic_body),
+        style = MaterialTheme.typography.bodyMedium,
+        color = Graphite.Label2,
+        textAlign = TextAlign.Center,
+    )
 }
 
 /** PARITY C7, C8: why Claude cannot see, with the way to fix it when there is one. */
@@ -899,6 +921,7 @@ private fun SessionBannerView(banner: SessionBanner, actions: SessionActions, mo
             else -> stringResource(R.string.session_banner_elevenlabs_failed, banner.httpCode) to null
         }
         SessionBanner.NoVoice -> stringResource(R.string.session_banner_no_voice) to null
+        SessionBanner.WakeWordUnavailable -> stringResource(R.string.session_banner_wake_word_unavailable) to null
         is SessionBanner.BluetoothDenied ->
             if (banner.permanently) {
                 stringResource(R.string.session_banner_bluetooth_denied_settings) to

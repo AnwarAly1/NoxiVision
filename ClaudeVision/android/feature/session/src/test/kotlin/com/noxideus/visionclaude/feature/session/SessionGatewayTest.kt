@@ -29,7 +29,7 @@ class SessionGatewayTest {
         val controller = SessionController(
             transport, FakeSettingsRepository(CONFIGURED), FakeModesRepository(), FakePermissionChecker(), PermissionCoordinator(),
             FakeNetworkMonitor(), FakeBackgroundSession(), FakeFrameSource(), FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(),
-            FakeCodeReader(), FakeSpeechToText(), output, FakeAudioRouter(), clock, backgroundScope,
+            FakeCodeReader(), FakeSpeechToText(), output, FakeAudioRouter(), FakeWakeWordListener(), FakeWakeTone(), clock, backgroundScope,
         )
         transport.connection.value = ConnectionState.Connected
         return controller

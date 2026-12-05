@@ -11,6 +11,7 @@ import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.PermissionCoordinator
 import com.noxideus.visionclaude.core.model.PermissionResult
 import com.noxideus.visionclaude.core.model.ServerType
+import com.noxideus.visionclaude.core.model.SpeechSettings
 import com.noxideus.visionclaude.core.network.ServerEvent
 import com.noxideus.visionclaude.core.network.health.ServerKind
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,7 @@ class SessionViewModelTest {
     private val frames = FakeFrameSource()
     private val glassesFrames = FakeFrameSource(FrameSourceType.GLASSES)
 
+    private val wake = FakeWakeWordListener()
     private lateinit var controller: SessionController
 
     @Before
@@ -48,12 +50,43 @@ class SessionViewModelTest {
             transport, FakeSettingsRepository(settings), FakeModesRepository(), permissions, requester,
             FakeNetworkMonitor(), FakeBackgroundSession(), frames, glassesFrames, FakeGlassesManager(), FakeCodeReader(),
             FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(),
-            FakeClock(), backgroundScope,
+            wake, FakeWakeTone(), FakeClock(), backgroundScope,
         )
         this@SessionViewModelTest.controller = controller
         return SessionViewModel(controller, FakePreviewHost(), FakeGlassesPreviewHost()).also { vm ->
             backgroundScope.launch { vm.uiState.collect {} }
         }
+    }
+
+    @Test
+    fun `wake mode between conversations says to call Claude, and nothing during one`() = runTest(dispatcher) {
+        val vm = viewModel(settings = CONFIGURED.copy(speech = SpeechSettings(wakeWord = true)))
+        transport.connection.value = ConnectionState.Connected
+        controller.onUiStarted()
+        assertThat(vm.uiState.value.wakeHint).isEqualTo(WakeHint.LISTENING)
+
+        wake.hear(atMs = 50_000)
+        assertThat(vm.uiState.value.wakeHint).isNull()
+        assertThat(vm.uiState.value.mainButton).isEqualTo(MainButton.LISTENING)
+    }
+
+    @Test
+    fun `wake mode without the microphone says what it needs`() = runTest(dispatcher) {
+        permissions.micGranted = false
+        val vm = viewModel(settings = CONFIGURED.copy(speech = SpeechSettings(wakeWord = true)))
+        transport.connection.value = ConnectionState.Connected
+        assertThat(vm.uiState.value.wakeHint).isEqualTo(WakeHint.MIC_NEEDED)
+    }
+
+    @Test
+    fun `no wake hint without wake mode or while disconnected`() = runTest(dispatcher) {
+        val vm = viewModel()
+        transport.connection.value = ConnectionState.Connected
+        assertThat(vm.uiState.value.wakeHint).isNull()
+
+        val wakeVm = viewModel(settings = CONFIGURED.copy(speech = SpeechSettings(wakeWord = true)))
+        transport.connection.value = ConnectionState.Idle
+        assertThat(wakeVm.uiState.value.wakeHint).isNull()
     }
 
     @Test

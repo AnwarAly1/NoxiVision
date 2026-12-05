@@ -37,6 +37,13 @@ class StoredSettingsSerializerTest {
     }
 
     @Test
+    fun `a Phase 7 file without the Hey Claude switch loads it off`() = runTest {
+        val json = """{"version":1,"server":{"host":"mac.local"},"speech":{"languageTag":"fr-FR","pauseThresholdMs":2000}}"""
+        val value = StoredSettingsSerializer.readFrom(ByteArrayInputStream(json.toByteArray()))
+        assertThat(value.speech).isEqualTo(StoredSpeech(languageTag = "fr-FR", pauseThresholdMs = 2_000, wakeWord = false))
+    }
+
+    @Test
     fun `a Phase 3 file without speech settings loads the speech defaults`() = runTest {
         val json = """{"version":1,"server":{"host":"mac.local"},"camera":{"frameIntervalMs":2000,"jpegQuality":50}}"""
         val value = StoredSettingsSerializer.readFrom(ByteArrayInputStream(json.toByteArray()))

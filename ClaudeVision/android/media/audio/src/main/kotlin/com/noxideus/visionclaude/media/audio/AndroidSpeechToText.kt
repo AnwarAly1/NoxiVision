@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
@@ -45,9 +46,9 @@ import kotlin.coroutines.resume
  * - Main thread only, as `SpeechRecognizer` requires.
  */
 @Singleton
-class AndroidSpeechToText @Inject constructor(
+class AndroidSpeechToText @Inject internal constructor(
     @param:ApplicationContext private val context: Context,
-    micRoute: MicRoute,
+    micFeed: MicFeed,
 ) : SpeechToText {
 
     private val _events = MutableSharedFlow<SttEvent>(extraBufferCapacity = 64)
@@ -73,8 +74,8 @@ class AndroidSpeechToText @Inject constructor(
     /** Keeps the recognizer that asked for a model download alive while the system handles it. */
     private var downloader: SpeechRecognizer? = null
 
-    /** The app's own mic for the recognizer: `EXTRA_AUDIO_SOURCE` is API 33+. */
-    private val feed: MicFeed? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) MicFeed(context, micRoute) else null
+    /** The app's own mic for the recognizer, shared with the wake word: `EXTRA_AUDIO_SOURCE` is API 33+. */
+    private val feed: MicFeed? = micFeed.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU }
 
     /** The session reads the app's mic. */
     private var feedInUse = false
@@ -86,8 +87,11 @@ class AndroidSpeechToText @Inject constructor(
 
     override fun isAvailable(): Boolean = defaultAvailable() || onDeviceAvailable()
 
-    override fun start(languageTag: String, endSilenceMs: Long) {
+    override fun start(languageTag: String, endSilenceMs: Long, audioSinceMs: Long?) {
         // A new session for the same utterance keeps the mic recording, so nothing said in between is lost.
+        // A new utterance hears the mic from now on, or from just after the wake phrase; while the wake
+        // word listens, the mic also holds older audio that must not be sent.
+        if (!feedInUse) feed?.dropBefore(audioSinceMs ?: SystemClock.elapsedRealtime())
         endSession()
         val tag = SpeechLanguages.normalize(languageTag) ?: SpeechLanguages.DEFAULT
         listen(++session, tag, endSilenceMs, onDevice = shouldUseOnDevice(tag))

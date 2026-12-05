@@ -17,8 +17,11 @@ import android.system.OsConstants
 import android.util.Log
 import java.io.IOException
 import java.io.InterruptedIOException
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * The app's own microphone for the recognizer (`RecognizerIntent.EXTRA_AUDIO_SOURCE`, API 33+), as iOS
@@ -28,12 +31,27 @@ import java.util.concurrent.TimeUnit
  * waits in memory and goes to the next session first, so a recognizer that stops at a short pause loses
  * no words when it is started again.
  *
+ * The "Hey Claude" listener shares the same recording ([User.WAKE_WORD], [setTap]); the mic runs while
+ * either uses it. Each chunk keeps the time it was recorded, so a new utterance can start from the
+ * moment the wake phrase ended ([dropBefore]) and earlier audio is never sent.
+ *
  * Main thread only. Each recording has its own reader and writer threads; only its writer ever writes
  * or closes a pipe's write end. It runs on any API level; recognizers read it from API 33.
  */
-internal class MicFeed(private val context: Context, private val micRoute: MicRoute) {
+@Singleton
+internal class MicFeed @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val micRoute: MicRoute,
+) {
 
+    /** Who keeps the mic open. */
+    enum class User { RECOGNIZER, WAKE_WORD }
+
+    private val users = mutableSetOf<User>()
     private var recording: Recording? = null
+
+    /** Gets each chunk as it is recorded, on the mic's read thread. */
+    private var tap: ((ByteArray) -> Unit)? = null
 
     /** The glasses' mic came or went while recording: the recording follows (PARITY G3). */
     private val routeListener: (AudioDeviceInfo?) -> Unit = { input -> recording?.prefer(input) }
@@ -42,16 +60,48 @@ internal class MicFeed(private val context: Context, private val micRoute: MicRo
     /** A recognizer session is reading from this feed. */
     val isAttached: Boolean get() = readEnd != null
 
+    /** Starts recording for [user] if nobody did yet. False when the mic can't be opened. */
+    fun open(user: User): Boolean {
+        if (recording == null) {
+            recording = Recording.start(context, micRoute.preferredInput)?.also {
+                it.tap = tap
+                micRoute.addListener(routeListener)
+            } ?: return false
+        }
+        users += user
+        return true
+    }
+
+    /** [user] is done; the mic stops when nobody uses it any more. */
+    fun release(user: User) {
+        users -= user
+        if (user == User.RECOGNIZER) detach()
+        if (users.isNotEmpty()) return
+        recording?.stop() ?: return
+        recording = null
+        micRoute.removeListener(routeListener)
+        Log.d(TAG, "mic closed")
+    }
+
+    /** Every chunk from now on also goes to [tap] (null: none), on the mic's read thread. */
+    fun setTap(tap: ((ByteArray) -> Unit)?) {
+        this.tap = tap
+        recording?.tap = tap
+    }
+
+    /** Forgets the audio recorded before [sinceMs] (`SystemClock.elapsedRealtime`) that no session read yet. */
+    fun dropBefore(sinceMs: Long) {
+        recording?.dropBefore(sinceMs)
+    }
+
     /**
      * Starts recording if needed and returns the read end of a new pipe for the next recognizer
      * session: 16 kHz mono 16-bit PCM, the audio kept since the last session first. Null when the
      * mic can't be opened.
      */
     fun attach(): ParcelFileDescriptor? {
-        val rec = recording ?: Recording.start(context, micRoute.preferredInput)?.also {
-            recording = it
-            micRoute.addListener(routeListener)
-        } ?: return null
+        if (!open(User.RECOGNIZER)) return null
+        val rec = recording ?: return null
         val (read, write) = try {
             ParcelFileDescriptor.createPipe().let { it[0] to it[1] }
         } catch (e: IOException) {
@@ -82,21 +132,20 @@ internal class MicFeed(private val context: Context, private val micRoute: MicRo
         recording?.use(null)
     }
 
-    /** Stops recording and drops the audio not yet sent. */
-    fun close() {
-        detach()
-        recording?.stop() ?: return
-        recording = null
-        micRoute.removeListener(routeListener)
-        Log.d(TAG, "mic closed")
-    }
+    /** The recognizer is done: the mic stops unless the wake word still listens. */
+    fun close() = release(User.RECOGNIZER)
 
     /** How long the current session has left its audio unread, in ms. */
     fun stalledMs(): Long = recording?.stalledMs() ?: 0L
 
+    /** [bytes] of PCM, recorded by [atMs] (`SystemClock.elapsedRealtime`). */
+    private class Chunk(val bytes: ByteArray, val atMs: Long)
+
     private class Recording(private val record: AudioRecord) {
-        private val chunks = LinkedBlockingDeque<ByteArray>()
+        private val chunks = LinkedBlockingDeque<Chunk>()
         private val lock = Object()
+
+        @Volatile var tap: ((ByteArray) -> Unit)? = null
 
         // Guarded by lock: the write end the writer should use, and the ones it must close.
         private var target: ParcelFileDescriptor? = null
@@ -115,6 +164,14 @@ internal class MicFeed(private val context: Context, private val micRoute: MicRo
         }
 
         fun stalledMs(): Long = stalledSince.let { if (it == 0L) 0L else SystemClock.elapsedRealtime() - it }
+
+        fun dropBefore(sinceMs: Long) {
+            while (true) {
+                val first = chunks.peekFirst() ?: return
+                if (first.atMs >= sinceMs) return
+                chunks.remove(first)
+            }
+        }
 
         /** Records from [input] (the glasses' Bluetooth mic), or from the default mic when null. */
         fun prefer(input: AudioDeviceInfo?) {
@@ -141,8 +198,10 @@ internal class MicFeed(private val context: Context, private val micRoute: MicRo
                     break
                 }
                 if (n == 0) continue
-                chunks.offerLast(buffer.copyOf(n))
+                val bytes = buffer.copyOf(n)
+                chunks.offerLast(Chunk(bytes, SystemClock.elapsedRealtime()))
                 while (chunks.size > MAX_CHUNKS) chunks.pollFirst()
+                tap?.invoke(bytes)
             }
         }
 
@@ -159,7 +218,7 @@ internal class MicFeed(private val context: Context, private val micRoute: MicRo
                     val chunk = chunks.pollFirst(CHUNK_MS, TimeUnit.MILLISECONDS) ?: continue
                     try {
                         // A chunk is smaller than PIPE_BUF, so it is written whole or not at all.
-                        Os.write(current.fileDescriptor, chunk, 0, chunk.size)
+                        Os.write(current.fileDescriptor, chunk.bytes, 0, chunk.bytes.size)
                         stalledSince = 0L
                     } catch (e: ErrnoException) {
                         chunks.offerFirst(chunk)

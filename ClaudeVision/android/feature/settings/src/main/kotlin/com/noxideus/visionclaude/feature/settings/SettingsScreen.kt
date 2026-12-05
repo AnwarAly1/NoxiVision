@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -73,6 +74,7 @@ import com.noxideus.visionclaude.core.ui.component.VcButton
 import com.noxideus.visionclaude.core.ui.component.VcCard
 import com.noxideus.visionclaude.core.ui.component.VcDialog
 import com.noxideus.visionclaude.core.ui.component.VcSlider
+import com.noxideus.visionclaude.core.ui.component.VcSwitch
 import com.noxideus.visionclaude.core.ui.component.VcTextField
 import com.noxideus.visionclaude.core.ui.component.frameStatusLabel
 import com.noxideus.visionclaude.core.ui.component.statusColor
@@ -140,6 +142,7 @@ fun SettingsScreen(
             onSaveKey = viewModel::saveElevenLabsKey,
             onRemoveKey = viewModel::removeElevenLabsKey,
             onVoiceSelected = viewModel::onElevenLabsVoiceSelected,
+            onWakeWordChange = viewModel::onWakeWordChange,
         ),
     )
 }
@@ -169,6 +172,7 @@ internal class VoiceActions(
     val onSaveKey: () -> Unit,
     val onRemoveKey: () -> Unit,
     val onVoiceSelected: (String) -> Unit,
+    val onWakeWordChange: (Boolean) -> Unit,
 )
 
 @Composable
@@ -553,6 +557,19 @@ private fun VoiceSection(state: SettingsUiState, actions: VoiceActions) {
                 RowDivider()
             }
             ListRow(
+                title = stringResource(R.string.settings_wake_word),
+                subtitle = stringResource(R.string.settings_wake_word_help),
+                icon = VcIcons.GraphicEq,
+                // The row handles the tap, so TalkBack reads one switch with its name.
+                trailing = { VcSwitch(checked = state.speech.wakeWord, onCheckedChange = null) },
+                modifier = Modifier.toggleable(
+                    value = state.speech.wakeWord,
+                    role = Role.Switch,
+                    onValueChange = actions.onWakeWordChange,
+                ),
+            )
+            RowDivider()
+            ListRow(
                 title = stringResource(R.string.settings_speech_language),
                 subtitle = selected?.let { languageStatus(it) },
                 icon = VcIcons.Mic,
@@ -595,6 +612,7 @@ private fun VoiceSection(state: SettingsUiState, actions: VoiceActions) {
                 value = stringResource(if (state.elevenLabsEnabled) R.string.settings_reply_voice_elevenlabs else R.string.settings_reply_voice_system),
             )
         }
+        state.wakeMicDenied?.let { denied -> WakeMicDeniedNotice(denied.permanently) }
         SectionFooter(stringResource(R.string.settings_voice_help))
         SectionFooter(stringResource(R.string.settings_voice_server_note))
     }
@@ -627,6 +645,25 @@ private fun VoiceSection(state: SettingsUiState, actions: VoiceActions) {
                     )
                 }
             }
+        }
+    }
+}
+
+/** "Hey Claude" stayed off because the microphone was refused; app settings when it can't be asked again. */
+@Composable
+private fun WakeMicDeniedNotice(permanently: Boolean) {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionFooter(
+            stringResource(if (permanently) R.string.settings_wake_word_mic_denied_settings else R.string.settings_wake_word_mic_denied),
+            color = Graphite.Danger,
+        )
+        if (permanently) {
+            VcButton(
+                text = stringResource(R.string.settings_open_android_settings),
+                onClick = { context.openAppSettings() },
+                small = true,
+            )
         }
     }
 }

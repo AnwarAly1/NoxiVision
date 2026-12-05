@@ -31,7 +31,7 @@ class SessionMessagingTest {
         val controller = SessionController(
             transport, FakeSettingsRepository(CONFIGURED), FakeModesRepository(), FakePermissionChecker(), PermissionCoordinator(),
             FakeNetworkMonitor(), FakeBackgroundSession(), FakeFrameSource(), FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), FakeCodeReader(), FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(),
-            clock, backgroundScope,
+            FakeWakeWordListener(), FakeWakeTone(), clock, backgroundScope,
         )
         transport.connection.value = ConnectionState.Connected
         return controller

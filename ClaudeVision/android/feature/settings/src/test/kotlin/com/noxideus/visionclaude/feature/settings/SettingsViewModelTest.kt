@@ -83,7 +83,7 @@ class SettingsViewModelTest {
         val downloads = mutableListOf<String>()
         override fun isAvailable() = available
         override val events: Flow<SttEvent> = emptyFlow()
-        override fun start(languageTag: String, endSilenceMs: Long) = Unit
+        override fun start(languageTag: String, endSilenceMs: Long, audioSinceMs: Long?) = Unit
         override fun stop() = Unit
         override fun cancel() = Unit
         override suspend fun supportedLanguages(): RecognitionLanguages? {
@@ -150,11 +150,13 @@ class SettingsViewModelTest {
     private var granted = true
     private var bluetoothGranted = true
     private var notificationsGranted = true
+    private var micGranted = true
     private var batteryOptimized = false
     private val permissions = PermissionChecker {
         when (it) {
             AppPermission.BLUETOOTH -> bluetoothGranted
             AppPermission.NOTIFICATIONS -> notificationsGranted
+            AppPermission.MICROPHONE -> micGranted
             else -> granted
         }
     }
@@ -477,6 +479,52 @@ class SettingsViewModelTest {
         assertThat(settings.speechSaves).containsExactly(SpeechSettings("en-US", 2_000))
         vm.onPauseThresholdChange(9_000)
         assertThat(vm.state.value.speech.pauseThresholdMs).isEqualTo(3_000)
+    }
+
+    @Test
+    fun `Hey Claude switches on once the microphone is allowed, and is saved at once`() = runTest(dispatcher) {
+        micGranted = false
+        val settings = FakeSettings(SAVED)
+        val vm = viewModel(settings)
+
+        vm.onWakeWordChange(true)
+        assertThat(requester.pending.value).isEqualTo(AppPermission.MICROPHONE)
+        assertThat(vm.state.value.speech.wakeWord).isFalse()
+        assertThat(settings.speechSaves).isEmpty()
+
+        requester.onResult(AppPermission.MICROPHONE, PermissionResult.GRANTED)
+        assertThat(vm.state.value.speech.wakeWord).isTrue()
+        assertThat(settings.speechSaves.single()).isEqualTo(SAVED.speech.copy(wakeWord = true))
+
+        vm.onWakeWordChange(false)
+        assertThat(vm.state.value.speech.wakeWord).isFalse()
+        assertThat(settings.speechSaves.last()).isEqualTo(SAVED.speech)
+    }
+
+    @Test
+    fun `a refused microphone keeps Hey Claude off and says why`() = runTest(dispatcher) {
+        micGranted = false
+        val settings = FakeSettings(SAVED)
+        val vm = viewModel(settings)
+
+        vm.onWakeWordChange(true)
+        requester.onResult(AppPermission.MICROPHONE, PermissionResult.DENIED)
+        assertThat(vm.state.value.wakeMicDenied).isEqualTo(MicDenied(permanently = false))
+        assertThat(vm.state.value.speech.wakeWord).isFalse()
+
+        vm.onWakeWordChange(true)
+        requester.onResult(AppPermission.MICROPHONE, PermissionResult.DENIED_PERMANENTLY)
+        assertThat(vm.state.value.wakeMicDenied).isEqualTo(MicDenied(permanently = true))
+        assertThat(settings.speechSaves).isEmpty()
+    }
+
+    @Test
+    fun `with the microphone allowed Hey Claude switches on without asking`() = runTest(dispatcher) {
+        val settings = FakeSettings(SAVED)
+        val vm = viewModel(settings)
+        vm.onWakeWordChange(true)
+        assertThat(requester.pending.value).isNull()
+        assertThat(settings.speechSaves.single().wakeWord).isTrue()
     }
 
     @Test

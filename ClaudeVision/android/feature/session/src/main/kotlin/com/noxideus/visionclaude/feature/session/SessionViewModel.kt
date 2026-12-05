@@ -14,6 +14,7 @@ import com.noxideus.visionclaude.core.model.ServerType
 import com.noxideus.visionclaude.core.model.TranscriptEntry
 import com.noxideus.visionclaude.core.model.TurnState
 import com.noxideus.visionclaude.core.model.VisionMode
+import com.noxideus.visionclaude.core.model.WakeWordState
 import com.noxideus.visionclaude.core.model.isActive
 import com.noxideus.visionclaude.core.network.health.ServerKind
 import com.noxideus.visionclaude.media.camera.CameraPreviewHost
@@ -61,6 +62,15 @@ sealed interface CameraNotice {
     data class Unavailable(val error: FrameError, val action: NoticeAction? = null) : CameraNotice
 }
 
+/** Wake mode between conversations (Phase 8): what the middle of the screen says. */
+enum class WakeHint {
+    /** The wake word is listening. */
+    LISTENING,
+
+    /** The wake word can't listen without the microphone. */
+    MIC_NEEDED,
+}
+
 enum class NoticeAction {
     /** Start the glasses again (PARITY H11). */
     RETRY,
@@ -105,6 +115,8 @@ data class SessionUiState(
     val canSendCode: Boolean = false,
     /** Goes up with every code read; the screen buzzes on each (iOS haptic). */
     val codesRead: Int = 0,
+    /** Wake mode between conversations; null otherwise. */
+    val wakeHint: WakeHint? = null,
 )
 
 @HiltViewModel
@@ -239,6 +251,12 @@ class SessionViewModel @Inject constructor(
                 codeToast = state.codeToast,
                 canSendCode = connection == ConnectionState.Connected && !state.awaitingReply,
                 codesRead = state.codesRead,
+                wakeHint = when {
+                    !state.wakeMode || connection != ConnectionState.Connected || state.conversation -> null
+                    state.micAccess != PermissionAccess.GRANTED -> WakeHint.MIC_NEEDED
+                    state.wakeWord == WakeWordState.LISTENING -> WakeHint.LISTENING
+                    else -> null
+                },
             )
         }
     }

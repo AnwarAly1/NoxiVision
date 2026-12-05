@@ -13,6 +13,7 @@ import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.FrameSourceType
 import com.noxideus.visionclaude.core.model.PermissionChecker
 import com.noxideus.visionclaude.core.model.TurnState
+import com.noxideus.visionclaude.core.model.WakeWordState
 import com.noxideus.visionclaude.core.model.isActive
 import com.noxideus.visionclaude.core.network.health.ServerKind
 import com.noxideus.visionclaude.feature.session.SessionController
@@ -168,7 +169,8 @@ class SessionService : Service() {
             else -> getString(R.string.notification_disconnected)
         }
         val turn = when (state.turn) {
-            TurnState.READY -> R.string.notification_turn_ready
+            TurnState.READY ->
+                if (state.wakeWord == WakeWordState.LISTENING) R.string.notification_turn_wake else R.string.notification_turn_ready
             TurnState.LISTENING -> R.string.notification_turn_listening
             TurnState.THINKING -> R.string.notification_turn_thinking
             TurnState.SPEAKING -> R.string.notification_turn_speaking

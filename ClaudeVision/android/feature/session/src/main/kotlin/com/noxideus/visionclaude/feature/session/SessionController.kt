@@ -36,6 +36,10 @@ import com.noxideus.visionclaude.core.model.SttEvent
 import com.noxideus.visionclaude.core.model.TranscriptEntry
 import com.noxideus.visionclaude.core.model.TurnState
 import com.noxideus.visionclaude.core.model.VisionMode
+import com.noxideus.visionclaude.core.model.WakeTone
+import com.noxideus.visionclaude.core.model.WakeWord
+import com.noxideus.visionclaude.core.model.WakeWordListener
+import com.noxideus.visionclaude.core.model.WakeWordState
 import com.noxideus.visionclaude.core.model.isActive
 import com.noxideus.visionclaude.core.model.needsSettingsFix
 import com.noxideus.visionclaude.core.model.scanMessage
@@ -51,6 +55,7 @@ import com.noxideus.visionclaude.core.network.SessionTransport
 import com.noxideus.visionclaude.core.network.health.ServerKind
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,6 +68,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -123,6 +129,9 @@ sealed interface SessionBanner {
 
     /** Nearby devices (Bluetooth) refused, so the glasses can't be used (ARCHITECTURE.md §9). */
     data class BluetoothDenied(val permanently: Boolean) : SessionBanner
+
+    /** "Hey Claude" is on but its model did not load; the mic button still works (Phase 8). */
+    data object WakeWordUnavailable : SessionBanner
 }
 
 enum class SendOutcome {
@@ -195,6 +204,12 @@ data class SessionState(
     val codesRead: Int = 0,
     /** The Gateway's rate limit: no message before this time (PARITY K5). */
     val sendBlockedUntilMs: Long? = null,
+    /** "Hey Claude" is on in Settings (Phase 8): the camera runs only during a [conversation]. */
+    val wakeMode: Boolean = false,
+    /** The wake-word listener: [WakeWordState.LISTENING] while the app waits for "Hey Claude". */
+    val wakeWord: WakeWordState = WakeWordState.OFF,
+    /** Wake mode: from the wake phrase (or a tap, or a typed message) until the session goes quiet. */
+    val conversation: Boolean = false,
 )
 
 /**
@@ -208,6 +223,8 @@ data class SessionState(
  * Phase 6: the glasses as a second frame source, with their Bluetooth mic (PARITY G2–G6, H11, H12).
  * Phase 7: the Gateway server (Auto / Channel / Gateway, PARITY J10, K1–K5, B8), and the session
  * going on with the screen off under [BackgroundSession]'s foreground service (PARITY L7).
+ * Phase 8: "Hey Claude" (ARCHITECTURE.md §6.6): in wake mode the phone's mic waits for the phrase,
+ * and the camera (phone or glasses) runs only from then until the conversation goes quiet.
  *
  * Everything here runs on the main thread ([ApplicationScope] is `Dispatchers.Main.immediate`).
  */
@@ -228,6 +245,8 @@ class SessionController @Inject constructor(
     private val speechToText: SpeechToText,
     private val speechOutput: SpeechOutput,
     private val audioRouter: AudioRouter,
+    private val wakeWord: WakeWordListener,
+    private val wakeTone: WakeTone,
     private val clock: Clock,
     @param:ApplicationScope private val scope: CoroutineScope,
 ) : SessionConnection {
@@ -307,6 +326,18 @@ class SessionController @Inject constructor(
     /** The held button was released: the next final result ends the utterance. */
     private var finishOnFinal = false
 
+    /** "Hey Claude" is on in Settings (Phase 8). */
+    private val wakeMode = MutableStateFlow(false)
+
+    /** Wake mode: a conversation is going on, so the camera runs and the wake word rests. */
+    private val conversation = MutableStateFlow(false)
+
+    /** This utterance began with the wake phrase, which the recognizer may have heard the end of. */
+    private var afterWake = false
+
+    /** A wake-mode message waiting for the camera's first frame before it goes. */
+    private var frameWaitJob: Job? = null
+
     init {
         scope.launch {
             transport.serverKind.collect { kind ->
@@ -341,6 +372,7 @@ class SessionController @Inject constructor(
             settings.settings.collect { appSettings ->
                 speechSettings = appSettings.speech
                 _state.update { it.copy(configured = appSettings.server.isComplete) }
+                if (appSettings.speech.wakeWord != wakeMode.value) setWakeMode(appSettings.speech.wakeWord)
             }
         }
         // Network came back or changed: skip the remaining backoff (PARITY A4).
@@ -370,13 +402,16 @@ class SessionController @Inject constructor(
                     }
                 }
         }
-        // One source runs while the UI is visible or the session service keeps the session going:
-        // the phone camera once access is granted, the glasses once their mic route settled. The
-        // other is stopped first (PARITY H12). New capture settings apply live.
+        // One source runs while the UI is visible or the session service keeps the session going
+        // (in wake mode, only during a conversation): the phone camera once access is granted, the
+        // glasses once their mic route settled. The other is stopped first (PARITY H12). New
+        // capture settings apply live.
         scope.launch {
             var startedAttempt = glassesGate.value.attempt
             combine(
-                combine(uiVisible, background.active) { visible, inBackground -> visible || inBackground },
+                combine(uiVisible, background.active, wakeMode, conversation) { visible, inBackground, wake, talking ->
+                    (visible || inBackground) && (!wake || talking)
+                },
                 _state.map { it.cameraAccess == PermissionAccess.GRANTED }.distinctUntilChanged(),
                 _frameSource,
                 glassesGate,
@@ -404,6 +439,46 @@ class SessionController @Inject constructor(
                 }
         }
         scope.launch { speechToText.events.collect(::onSttEvent) }
+        // Wake mode (Phase 8): the phone's mic waits for "Hey Claude" while connected, with the app
+        // visible or under the session service, between conversations.
+        scope.launch {
+            combine(
+                _state.map { it.wakeMode && it.connection == ConnectionState.Connected && it.micAccess == PermissionAccess.GRANTED }
+                    .distinctUntilChanged(),
+                combine(uiVisible, background.active) { visible, inBackground -> visible || inBackground },
+                conversation,
+            ) { ready, running, talking -> ready && running && !talking }
+                .distinctUntilChanged()
+                .collect { listen -> if (listen) wakeWord.start() else wakeWord.stop() }
+        }
+        scope.launch {
+            wakeWord.state.collect { wake ->
+                _state.update {
+                    it.copy(
+                        wakeWord = wake,
+                        banner = if (wake == WakeWordState.FAILED && it.wakeMode) SessionBanner.WakeWordUnavailable else it.banner,
+                    )
+                }
+            }
+        }
+        scope.launch { wakeWord.wakes.collect(::onWake) }
+        // A conversation is over once nothing went on for a moment (no mic, no wait, no voice): the
+        // camera stops and the wake word listens again. The moment covers the gaps between a reply
+        // and listening again.
+        scope.launch {
+            combine(conversation, _state.map { it.listening || it.awaitingReply || it.speaking }.distinctUntilChanged()) { talking, busy ->
+                talking && !busy
+            }
+                .distinctUntilChanged()
+                .collectLatest { quiet ->
+                    if (!quiet) return@collectLatest
+                    delay(CONVERSATION_QUIET_MS)
+                    // Listening again after a pause (the reply's audio settling) still belongs to it.
+                    listenJob?.join()
+                    val current = _state.value
+                    if (!current.listening && !current.awaitingReply && !current.speaking) endConversation()
+                }
+        }
         // The queue drained by itself (not stopped): the hands-free loop listens again (PARITY E6).
         scope.launch {
             speechOutput.speaking.collect {
@@ -603,8 +678,10 @@ class SessionController @Inject constructor(
         if (text.isEmpty()) return SendOutcome.EMPTY
         // A typed message wins over an open mic.
         stopListening()
+        if (_state.value.awaitingReply) return SendOutcome.BUSY
+        // Wake mode: a typed message starts a conversation too, so the camera starts for it.
+        if (_state.value.connection == ConnectionState.Connected) beginConversation()
         val current = _state.value
-        if (current.awaitingReply) return SendOutcome.BUSY
         if (current.connection != ConnectionState.Connected) {
             showBanner(SessionBanner.NotSent)
             return SendOutcome.NOT_CONNECTED
@@ -620,14 +697,20 @@ class SessionController @Inject constructor(
         val source = _frameSource.value
         val camera = if (source == FrameSourceType.GLASSES) glassesCamera else phoneCamera
         val jpeg = if (current.frameStatus == FrameSourceStatus.Connected) camera.latestJpeg() else null
+        // Wake mode: the camera started with the conversation; its first frame takes a few seconds.
+        val waitForFrame = jpeg == null && cameraStarting()
         val entry = TranscriptEntry(id, Role.USER, text, clock.nowMs(), withImage = jpeg != null)
         _state.update {
             it.copy(transcript = it.transcript + entry, awaitingReply = true, banner = null).normalized()
         }
         startReplyTimeout()
 
-        scope.launch {
-            val result = transport.send(OutgoingMessage(id, activeMode.wireText(text), source, jpeg))
+        val send = scope.launch {
+            val frame = jpeg ?: if (waitForFrame) withTimeoutOrNull(FIRST_FRAME_WAIT_MS) { nextFrame(camera) } else null
+            if (frame != null && jpeg == null) {
+                _state.update { s -> s.copy(transcript = s.transcript.map { if (it.id == id && it.role == Role.USER) it.copy(withImage = true) else it }) }
+            }
+            val result = transport.send(OutgoingMessage(id, activeMode.wireText(text), source, frame))
             if (result != SendResult.SENT) {
                 replyTimeoutJob?.cancel()
                 _state.update { s ->
@@ -639,13 +722,52 @@ class SessionController @Inject constructor(
                 }
             }
         }
+        if (send.isActive) frameWaitJob = send
         return SendOutcome.SENT
+    }
+
+    /**
+     * Wake mode: the camera runs only during a conversation, so it is just starting when the first
+     * message goes. True when it will run (the session runs; the phone camera is allowed, or the
+     * glasses are the source).
+     */
+    private fun cameraStarting(): Boolean {
+        if (!wakeMode.value || !sessionRunning()) return false
+        return when (_frameSource.value) {
+            FrameSourceType.PHONE -> _state.value.cameraAccess == PermissionAccess.GRANTED
+            FrameSourceType.GLASSES -> glassesGate.value.routeReady
+        }
+    }
+
+    /** The first frame of a camera that is starting; null if it fails after starting (re)trying. */
+    private suspend fun nextFrame(camera: FrameSource): ByteArray? {
+        // An error left from before the start doesn't count; one after it does.
+        var started = _frameStatus.value !is FrameSourceStatus.Error
+        while (true) {
+            when (_frameStatus.value) {
+                FrameSourceStatus.Connected -> camera.latestJpeg()?.let { return it }
+                is FrameSourceStatus.Error -> if (started) return null
+                else -> started = true
+            }
+            delay(FRAME_POLL_MS)
+        }
     }
 
     /** Stops waiting for a reply (tap on the busy button, PARITY B6). A late reply still shows. */
     fun cancelAwaitingReply() {
         replyTimeoutJob?.cancel()
-        _state.update { it.copy(awaitingReply = false, thinking = null).normalized() }
+        // A message still waiting for the camera's first frame stays unsent.
+        val unsent = frameWaitJob?.takeIf { it.isActive }?.let {
+            it.cancel()
+            _state.value.transcript.lastOrNull { entry -> entry.role == Role.USER }?.id
+        }
+        _state.update { s ->
+            s.copy(
+                transcript = if (unsent == null) s.transcript else s.transcript.map { if (it.id == unsent && it.role == Role.USER) it.copy(notSent = true) else it },
+                awaitingReply = false,
+                thinking = null,
+            ).normalized()
+        }
     }
 
     /**
@@ -654,6 +776,7 @@ class SessionController @Inject constructor(
      */
     fun reset() {
         replyTimeoutJob?.cancel()
+        frameWaitJob?.cancel()
         stopListening()
         stopSpeaking()
         hideCodeToast()
@@ -804,16 +927,11 @@ class SessionController @Inject constructor(
         // The mic changes with the source.
         stopListening()
         autoListenJob?.cancel()
-        routeJob?.cancel()
-        glassesGate.update { it.copy(routeReady = false) }
         _frameSource.value = type
         _state.update { it.copy(source = type) }
-        if (type == FrameSourceType.GLASSES) {
-            audioRouter.setPreferBluetoothMic(true)
-            routeJob = scope.launch {
-                delay(GLASSES_ROUTE_SETTLE_MS)
-                glassesGate.update { it.copy(routeReady = true) }
-            }
+        applyMicRoute()
+        // In wake mode the wake word starts each conversation instead.
+        if (type == FrameSourceType.GLASSES && !wakeMode.value) {
             autoListenJob = scope.launch {
                 delay(GLASSES_AUTO_LISTEN_MS)
                 val current = _state.value
@@ -824,8 +942,26 @@ class SessionController @Inject constructor(
                     startListening(hold = false, userInitiated = false)
                 }
             }
+        }
+    }
+
+    /**
+     * The glasses' Bluetooth mic with the glasses, the phone's otherwise. In wake mode the phone's
+     * mic always: it listens for "Hey Claude" all the time, and a hands-free link to the glasses
+     * would stay open all the time too. Without that link the glasses' video needs no route to settle.
+     */
+    private fun applyMicRoute() {
+        routeJob?.cancel()
+        val glassesMic = _frameSource.value == FrameSourceType.GLASSES && !wakeMode.value
+        audioRouter.setPreferBluetoothMic(glassesMic)
+        if (glassesMic) {
+            glassesGate.update { it.copy(routeReady = false) }
+            routeJob = scope.launch {
+                delay(GLASSES_ROUTE_SETTLE_MS)
+                glassesGate.update { it.copy(routeReady = true) }
+            }
         } else {
-            audioRouter.setPreferBluetoothMic(false)
+            glassesGate.update { it.copy(routeReady = _frameSource.value == FrameSourceType.GLASSES) }
         }
     }
 
@@ -874,9 +1010,10 @@ class SessionController @Inject constructor(
 
     /**
      * Opens the mic. [userInitiated] taps may ask for the permission (rationale first, PARITY E8);
-     * the hands-free loop never does.
+     * the hands-free loop never does. [audioSinceMs]: the wake phrase ended then, and the mic has
+     * been recording since; the recognizer hears it from there.
      */
-    private fun startListening(hold: Boolean, delayMs: Long = 0, userInitiated: Boolean = true) {
+    private fun startListening(hold: Boolean, delayMs: Long = 0, userInitiated: Boolean = true, audioSinceMs: Long? = null) {
         if (_state.value.connection != ConnectionState.Connected) return
         if (!speechToText.isAvailable()) {
             _state.update { it.copy(speechAvailable = false) }
@@ -891,12 +1028,15 @@ class SessionController @Inject constructor(
         }
         stopSpeaking()
         listenJob?.cancel()
-        listenJob = scope.launch {
+        // Undispatched: without a delay the mic opens before this returns (the wake word lets go of
+        // it right after).
+        listenJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             if (delayMs > 0) delay(delayMs)
             audioReleaseJob?.cancel()
             audioRouter.enterListening()
             heardParts = ""
             finishOnFinal = false
+            afterWake = audioSinceMs != null
             _state.update {
                 it.copy(
                     listening = true,
@@ -905,8 +1045,9 @@ class SessionController @Inject constructor(
                     banner = it.banner.takeUnless { banner -> banner.isVoiceProblem() },
                 ).normalized()
             }
-            listenAgain()
+            listenAgain(audioSinceMs)
             if (!hold) startNoSpeechTimer()
+            beginConversation()
         }
     }
 
@@ -920,9 +1061,9 @@ class SessionController @Inject constructor(
     }
 
     /** A new recognizer session for the same utterance (the first one, or the next part). */
-    private fun listenAgain() {
+    private fun listenAgain(audioSinceMs: Long? = null) {
         val endSilenceMs = if (_state.value.holdToTalk) HOLD_END_SILENCE_MS else speechSettings.pauseThresholdMs + END_SILENCE_MARGIN_MS
-        speechToText.start(speechSettings.languageTag, endSilenceMs)
+        speechToText.start(speechSettings.languageTag, endSilenceMs, audioSinceMs)
     }
 
     /** Closes the mic without sending. */
@@ -1021,7 +1162,10 @@ class SessionController @Inject constructor(
 
     private fun joinParts(first: String, next: String): String = listOf(first, next).map(String::trim).filter(String::isNotEmpty).joinToString(" ")
 
-    private fun sendUtterance(text: String) {
+    private fun sendUtterance(heard: String) {
+        // The recognizer heard the mic from just before the wake phrase ended, so "… Claude" may lead.
+        val text = if (afterWake) stripWakePhrase(heard) else heard
+        afterWake = false
         if (text.isNotBlank()) sendText(text)
     }
 
@@ -1083,6 +1227,59 @@ class SessionController @Inject constructor(
                 startListening(hold = false, delayMs = listenSettleMs(), userInitiated = false)
             }
         }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // "Hey Claude" (Phase 8)
+    // -----------------------------------------------------------------------------------------
+
+    /**
+     * Settings turned wake mode on or off. On: the camera stops until the next conversation, and the
+     * mic is the phone's (see [applyMicRoute]). Off: the camera runs again whenever the session does.
+     */
+    private fun setWakeMode(on: Boolean) {
+        Log.d(TAG, "wake mode: $on")
+        wakeMode.value = on
+        // Switched on in Settings, which asked for the microphone.
+        refreshMicAccess()
+        _state.update {
+            it.copy(wakeMode = on, banner = it.banner.takeUnless { banner -> !on && banner == SessionBanner.WakeWordUnavailable })
+        }
+        if (on) {
+            val current = _state.value
+            if (current.listening || current.awaitingReply || current.speaking) beginConversation()
+        } else {
+            endConversation()
+        }
+        if (_frameSource.value == FrameSourceType.GLASSES) applyMicRoute()
+    }
+
+    /**
+     * The wake phrase was heard: a short tone, then the mic listens from just after the phrase. The
+     * recognizer takes the mic over before the wake word lets go of it, so no word in between is lost.
+     */
+    private fun onWake(wake: WakeWord) {
+        val current = _state.value
+        if (!wakeMode.value || current.connection != ConnectionState.Connected || !sessionRunning()) return
+        if (conversation.value || current.listening || current.awaitingReply || current.speaking) return
+        Log.d(TAG, "wake word: conversation starts")
+        wakeTone.play()
+        startListening(hold = false, userInitiated = false, audioSinceMs = wake.heardAtMs - WAKE_PREROLL_MS)
+        if (_state.value.listening) wakeWord.stop()
+    }
+
+    /** Wake mode: the camera starts, and the wake word rests until the conversation is over. */
+    private fun beginConversation() {
+        if (!wakeMode.value || conversation.value) return
+        conversation.value = true
+        _state.update { it.copy(conversation = true) }
+    }
+
+    private fun endConversation() {
+        if (!conversation.value) return
+        Log.d(TAG, "wake word: conversation over")
+        conversation.value = false
+        _state.update { it.copy(conversation = false) }
     }
 
     /** A call, or another app took the audio (PARITY G4): stop listening and speaking. */
@@ -1193,6 +1390,20 @@ class SessionController @Inject constructor(
 
         /** After a reply played over A2DP, the glasses' hands-free mic takes about a second to return. */
         const val GLASSES_LISTEN_SETTLE_MS = 1_000L
+
+        /**
+         * How much audio before the wake word's detection the recognizer hears: the spotter decides a
+         * moment after the phrase ends, and a question asked in the same breath has begun by then.
+         */
+        const val WAKE_PREROLL_MS = 500L
+
+        /** A conversation with nothing going on (no mic, no wait, no voice) for this long is over. */
+        const val CONVERSATION_QUIET_MS = 2_000L
+
+        /** Wake mode: how long a message waits for the starting camera's first frame (glasses: 3–4 s). */
+        const val FIRST_FRAME_WAIT_MS = 6_000L
+
+        private const val FRAME_POLL_MS = 100L
 
         private const val TAG = "VisionClaude"
     }

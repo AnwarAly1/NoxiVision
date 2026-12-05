@@ -1,3 +1,5 @@
+import javax.inject.Inject
+
 plugins {
     alias(libs.plugins.visionclaude.android.library)
     alias(libs.plugins.visionclaude.hilt)
@@ -7,6 +9,60 @@ android {
     namespace = "com.noxideus.visionclaude.media.audio"
 }
 
+/**
+ * The "Hey Claude" keyword model (ARCHITECTURE.md §6.6): sherpa-onnx's English keyword spotter,
+ * Apache-2.0. Only the files the app loads go into its assets, under `wakeword/`.
+ */
+val wakeModel: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+abstract class ExtractWakeModel : DefaultTask() {
+    @get:InputFiles
+    abstract val archive: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @get:Inject
+    abstract val archives: ArchiveOperations
+
+    @TaskAction
+    fun extract() {
+        val wanted = mapOf(
+            "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx" to "encoder.int8.onnx",
+            "decoder-epoch-12-avg-2-chunk-16-left-64.onnx" to "decoder.onnx",
+            "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx" to "joiner.int8.onnx",
+            "tokens.txt" to "tokens.txt",
+        )
+        files.sync {
+            from(archives.tarTree(archives.bzip2(archive.singleFile))) {
+                include { it.isDirectory || it.name in wanted }
+                eachFile { path = "wakeword/" + wanted.getValue(name) }
+                includeEmptyDirs = false
+            }
+            into(outputDir)
+        }
+        val found = outputDir.get().dir("wakeword").asFile.list()?.toSet().orEmpty()
+        check(found == wanted.values.toSet()) { "wake-word model files missing: ${wanted.values - found}" }
+    }
+}
+
+val extractWakeModel = tasks.register<ExtractWakeModel>("extractWakeModel") {
+    archive.from(wakeModel)
+    outputDir.set(layout.buildDirectory.dir("generated/wakeword/assets"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(extractWakeModel, ExtractWakeModel::outputDir)
+    }
+}
+
 dependencies {
     api(project(":core:model"))
     implementation(project(":core:network"))
@@ -14,4 +70,18 @@ dependencies {
     implementation(libs.androidx.media3.datasource.okhttp)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.core)
+    // From GitHub releases (settings.gradle.kts), checked against gradle/verification-metadata.xml.
+    // Release files without module metadata: the artifact says what file to fetch.
+    implementation(libs.sherpa.onnx) {
+        artifact {
+            type = "aar"
+            extension = "aar"
+        }
+    }
+    wakeModel(libs.sherpa.onnx.kws.model) {
+        artifact {
+            type = "tar.bz2"
+            extension = "tar.bz2"
+        }
+    }
 }

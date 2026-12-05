@@ -375,6 +375,67 @@ An ordered queue of `SpeechItem.RemoteAudio(url)` / `SpeechItem.Text(text)`:
   device to the glasses' input. Not verified with real glasses yet: the
   emulator has no hands-free device; see §10.
 
+### 6.6 "Hey Claude" (Phase 8)
+
+Asked for on 2026-12-05: the glasses should not stream all the time. As with
+"Hey Meta", a phrase starts a conversation. Meta's own Voice Invocations
+("Hey Meta, start …") are for development and beta only, need Meta's approval
+and only launch the app, so the app listens for its own phrase.
+
+- **Engine:** sherpa-onnx 2.0.3's keyword spotter (Apache-2.0) with
+  `sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile`. It is a
+  3.3 M-parameter English streaming model: an int8 encoder (4.0 MB), an fp32
+  decoder (1.1 MB) and an int8 joiner (0.16 MB). It runs on the phone and
+  needs no key or account. Neither the AAR nor the model is on Maven Central:
+  - Gradle downloads both from sherpa-onnx's GitHub releases, through ivy
+    repositories limited to their groups (`settings.gradle.kts`).
+  - `gradle/verification-metadata.xml` pins their SHA-256.
+  - `extractWakeModel` unpacks the four model files into generated assets.
+  - The native libraries (ONNX Runtime and sherpa-onnx) add about 33 MB per
+    ABI, so the app ships arm64-v8a and x86_64 only.
+- **Phrases:** `assets/wakeword/keywords.txt` lists "hey Claude", "hi Claude",
+  and "hey clod" / "hey clawed" (the same sounds spelled differently). Each is
+  written as the model's word pieces by `tools/wakeword/encode_keywords.py`, a
+  SentencePiece unigram encoder that uses only the standard library and first
+  checks that it reproduces the model's sample keywords. Score 1.5, threshold
+  0.25: sherpa-onnx's defaults, to be tuned on the S26.
+- **Mic:** always the phone's, through `MicFeed`, the single `AudioRecord`
+  speech recognition already uses (§6.3). The spotter reads every chunk
+  (`setTap`). The glasses' mic is their Bluetooth hands-free link: held open
+  all the time, it would keep the glasses in a call-like mode, drain them and
+  play replies at HFP quality, which is what wake mode avoids. So in wake mode
+  `setPreferBluetoothMic(false)` applies with the glasses too, and their video
+  needs no route to settle before it starts.
+- **No word lost:** each chunk keeps the time it was recorded. On a detection,
+  the recognizer starts on the same recording from 500 ms before it
+  (`SpeechToText.start(…, audioSinceMs)`), and only then does the spotter let
+  go of the mic. The recognizer may hear the end of the phrase, so
+  `stripWakePhrase` removes a leading "(hey) Claude"-like word, in English,
+  French or Arabic script. API 29–32: the recognizer records the mic itself,
+  so the question must come after the tone.
+- **A conversation:**
+  1. The phrase is heard.
+  2. A tone plays (`ToneGenerator`, media stream, so the glasses play it).
+  3. The app listens, and sends what was said.
+  4. The reply is read aloud.
+  5. The app listens again for a follow-up (E6).
+  6. After 8 s with no words the mic closes. Two seconds later the
+     conversation is over: the camera stops and the spotter listens again.
+
+  A mic tap or a typed message also starts a conversation.
+- **Camera:** runs only during a conversation. A message waits up to 6 s for
+  the starting camera's first frame (the glasses take 3–4 s), and goes without
+  one if the camera fails after starting or the time runs out.
+- **When the spotter listens:** wake mode is on, the session is connected, the
+  mic is allowed, the app is visible or the session service runs (§8; its
+  microphone type lets it go on with the screen off), and no conversation is
+  going on.
+- **Privacy:** the audio is decoded on the phone only; nothing leaves it before
+  the phrase. Android shows its mic indicator the whole time the spotter
+  listens.
+- **Failure:** if the model does not load, the spotter reports `FAILED` and a
+  banner says so; the mic button still works.
+
 ## 7. Meta glasses (DAT)
 
 ### 7.1 Verified facts (Meta docs, 2026-12-04)
@@ -548,7 +609,7 @@ placeholders, as in Meta's sample. The iOS Info.plist App ID and token are
 | --- | --- | --- |
 | `ACCESS_LOCAL_NETWORK` (Android 17+, needed because targetSdk = 37; same `NEARBY_DEVICES` group as Bluetooth) | First **Connect** | Explain that TCP to the computer would time out. Link to settings |
 | `CAMERA` | First connection while the app is in the foreground (iOS starts the camera then), once per process; or the "Allow camera" button | The Graphite ground with a "Claude can't see" notice and an Allow camera / Open app settings button. Text and voice still work without frames |
-| `RECORD_AUDIO` | First mic tap | Mic disabled with a CTA. Text input works |
+| `RECORD_AUDIO` | First mic tap, or switching on "Hey Claude" in Settings | Mic disabled with a CTA. Text input works. "Hey Claude" stays off, with the reason (and Open app settings when permanent) |
 | `BLUETOOTH_CONNECT` (API 31+) | Switching to glasses, or Connect Glasses | Glasses unavailable |
 | `POST_NOTIFICATIONS` (API 33+) | The first Connect tap, once per process (never at the launch auto-connect) | Service still runs; notification is hidden; Settings → Background says so |
 | Normal (manifest only) | `INTERNET`, `MODIFY_AUDIO_SETTINGS`, `FOREGROUND_SERVICE` + `_CAMERA` / `_MICROPHONE` / `_CONNECTED_DEVICE` / `_MEDIA_PLAYBACK`, `BLUETOOTH` (`maxSdkVersion 30`) | n/a |
@@ -584,6 +645,7 @@ Phases 1–5 have **no dependency on DAT, Meta accounts or glasses**. The
 | **5** Modes + barcodes | 9 built-in modes verbatim, pills, quick actions, hide / show, custom-mode CRUD, QR / barcode toast and auto-send (I1–I9, D1–D4, J8) | Mode prefix verified on the server; custom modes survive app restarts |
 | **6** Glasses | Spike first (R5 SCO mic, HEVC decode); then registration, permission, stream, preview, JPEG, BT routing, source switch, error mapping, setup screen (G2, G3, G5, G6, H1–H15, J7) | With MockDeviceKit: full flow in a debug build. With real glasses (if R1 allows): Claude describes what the glasses see, speaking through the glasses mic |
 | **7** Gateway + background + polish | Gateway transport + mode selector + key, foreground service, screen-off session, battery guidance, error-state polish (A-row polish, B8, J10, K1–K5, L7) | Same conversation against `server/` (Gateway); a session continues for 10 min with the screen off |
+| **8** "Hey Claude" | On-device wake word, wake mode (camera only during a conversation), Settings switch (§6.6; C10, E10, J11) | On the S26 with the glasses: "Hey Claude, what is this?" gets an answer about what the glasses see; the glasses stream only during the conversation; few false wakes |
 
 ## 12. Testing strategy
 

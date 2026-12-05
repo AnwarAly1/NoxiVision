@@ -13,10 +13,13 @@ data class SpeechSettings(
     val languageTag: String = SpeechLanguages.DEFAULT,
     /** Silence after the last partial result that ends an utterance (iOS `speechPauseThreshold`). */
     val pauseThresholdMs: Long = DEFAULT_PAUSE_THRESHOLD_MS,
+    /** "Hey Claude" (ARCHITECTURE.md §6.6): wait for the wake phrase; the camera runs only when asked. */
+    val wakeWord: Boolean = false,
 ) {
     fun coerced(): SpeechSettings = SpeechSettings(
         languageTag = SpeechLanguages.normalize(languageTag) ?: SpeechLanguages.DEFAULT,
         pauseThresholdMs = pauseThresholdMs.coerceIn(PAUSE_THRESHOLD_RANGE_MS),
+        wakeWord = wakeWord,
     )
 
     companion object {
@@ -205,8 +208,12 @@ interface SpeechToText {
      * Starts listening in [languageTag]. Ends any earlier session first. [endSilenceMs] asks the
      * recognizer to wait that long in silence before it ends the utterance itself; recognizers may
      * ignore it, so the session also runs its own silence timer (PARITY E4).
+     *
+     * A new utterance hears the mic from now on, or from [audioSinceMs] (`SystemClock.elapsedRealtime`)
+     * when the mic was already recording for the wake word: the words said right after "Hey Claude"
+     * are then not lost. A later session of the same utterance ignores it.
      */
-    fun start(languageTag: String, endSilenceMs: Long)
+    fun start(languageTag: String, endSilenceMs: Long, audioSinceMs: Long? = null)
 
     /** Stops listening; the recognizer still delivers a [SttEvent.Final] for what it heard. */
     fun stop()

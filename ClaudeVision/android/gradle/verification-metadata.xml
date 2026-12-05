@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Only the sherpa-onnx files are checked: they come from GitHub release pages, not from a Maven
+  repository (settings.gradle.kts). Every other group is trusted as before.
+  Library: SHA-256 of the v2.0.3 release file as downloaded on 2026-12-05.
+  Model: SHA-256 published in the kws-models release's checksum.txt.
+-->
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification"
+                       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                       xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.3.xsd">
+   <configuration>
+      <verify-metadata>false</verify-metadata>
+      <verify-signatures>false</verify-signatures>
+      <trusted-artifacts>
+         <trust group="^(?!com[.]k2fsa[.]sherpa-onnx).*$" regex="true"/>
+      </trusted-artifacts>
+   </configuration>
+   <components>
+      <component group="com.k2fsa.sherpa-onnx" name="sherpa-onnx" version="2.0.3">
+         <artifact name="sherpa-onnx-2.0.3.aar">
+            <sha256 value="4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50" origin="Downloaded from the v2.0.3 GitHub release"/>
+         </artifact>
+      </component>
+      <component group="com.k2fsa.sherpa-onnx.models" name="sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile" version="kws-models">
+         <artifact name="sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile-kws-models.tar.bz2">
+            <sha256 value="2e6ac2577310bfa2f4b6b5fab0478b868c9d0b2cb2c51b3e13b50581b588864d" origin="kws-models release checksum.txt"/>
+         </artifact>
+      </component>
+   </components>
+</verification-metadata>

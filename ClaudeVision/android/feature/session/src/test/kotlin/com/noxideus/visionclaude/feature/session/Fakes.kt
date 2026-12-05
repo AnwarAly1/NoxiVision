@@ -32,6 +32,10 @@ import com.noxideus.visionclaude.core.model.SpeechOutput
 import com.noxideus.visionclaude.core.model.SpeechSettings
 import com.noxideus.visionclaude.core.model.SpeechToText
 import com.noxideus.visionclaude.core.model.SttEvent
+import com.noxideus.visionclaude.core.model.WakeTone
+import com.noxideus.visionclaude.core.model.WakeWord
+import com.noxideus.visionclaude.core.model.WakeWordListener
+import com.noxideus.visionclaude.core.model.WakeWordState
 import com.noxideus.visionclaude.core.model.ElevenLabsSettings
 import com.noxideus.visionclaude.core.model.BackgroundSession
 import com.noxideus.visionclaude.core.network.OutgoingMessage
@@ -129,6 +133,9 @@ class FakeSpeechToText(var available: Boolean = true) : SpeechToText {
 
     /** Language and end-silence hint of each start. */
     val starts = mutableListOf<Pair<String, Long>>()
+
+    /** Where each start asked the recognizer to begin hearing the mic (null: now). */
+    val audioSince = mutableListOf<Long?>()
     var listening = false
     var stops = 0
     var cancels = 0
@@ -137,8 +144,9 @@ class FakeSpeechToText(var available: Boolean = true) : SpeechToText {
 
     override fun isAvailable() = available
 
-    override fun start(languageTag: String, endSilenceMs: Long) {
+    override fun start(languageTag: String, endSilenceMs: Long, audioSinceMs: Long?) {
         starts += languageTag to endSilenceMs
+        audioSince += audioSinceMs
         listening = true
     }
 
@@ -160,6 +168,45 @@ class FakeSpeechToText(var available: Boolean = true) : SpeechToText {
     fun emit(event: SttEvent) {
         if (event is SttEvent.Final || event is SttEvent.Error || event == SttEvent.End) listening = false
         check(events.tryEmit(event))
+    }
+}
+
+/** The wake word: [hear] stands for "Hey Claude" being heard; calls are recorded in order. */
+class FakeWakeWordListener(private val stt: FakeSpeechToText? = null) : WakeWordListener {
+    override val state = MutableStateFlow(WakeWordState.OFF)
+    override val wakes = MutableSharedFlow<WakeWord>(extraBufferCapacity = 4)
+
+    /** "start" and "stop" in order; a stop is recorded with whether the recognizer was listening then. */
+    val calls = mutableListOf<String>()
+
+    /** [WakeWordState.FAILED] instead of listening, as when the model did not load. */
+    var fails = false
+
+    override fun start() {
+        if (state.value == WakeWordState.LISTENING) return
+        calls += "start"
+        state.value = if (fails) WakeWordState.FAILED else WakeWordState.LISTENING
+    }
+
+    override fun stop() {
+        if (state.value != WakeWordState.LISTENING) {
+            state.value = WakeWordState.OFF
+            return
+        }
+        calls += if (stt?.listening == true) "stop (recognizer listening)" else "stop"
+        state.value = WakeWordState.OFF
+    }
+
+    fun hear(atMs: Long) {
+        check(wakes.tryEmit(WakeWord(atMs)))
+    }
+}
+
+class FakeWakeTone : WakeTone {
+    var plays = 0
+
+    override fun play() {
+        plays++
     }
 }
 
