@@ -290,8 +290,8 @@ interface ClaudeTransport {
     `RecognitionSupport` for a recognizer intent. The picker offers the Arabic
     locales that recognizer reports, each marked *on-device* (installed or
     downloadable) or *online only*. `triggerModelDownload()` offers a missing
-    on-device pack. The Arabic locales are not hard-coded; the S26 Ultra's
-    real list is recorded in PARITY.md E9 during Phase 4.
+    on-device pack. The Arabic locales are not hard-coded. The S26 Ultra's
+    real list is in PARITY.md E9: Arabic is not available on-device there.
   - Mode prompts and the `[Mode: …] … User:` wrapper stay in English; only the
     user's words are in the chosen language.
 - Partial results are on. The app's own silence timer (`pauseThreshold`,
