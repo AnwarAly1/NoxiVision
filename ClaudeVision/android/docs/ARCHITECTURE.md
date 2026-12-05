@@ -401,13 +401,25 @@ An ordered queue of `SpeechItem.RemoteAudio(url)` / `SpeechItem.Text(text)`:
 3. Permission: `Wearables.checkPermissionStatus(Permission.CAMERA)`. If not
    granted, `Wearables.RequestPermissionContract()` through
    `registerForActivityResult`, serialized with a `Mutex` as in Meta's guide.
-4. Session: `Wearables.createSession(AutoDeviceSelector())`. Collect `state`
-   and `errors` **before** `start()`. On `DeviceSessionState.STARTED`, call
+4. Session: first wait until `Wearables.devicesMetadata` shows glasses that
+   are `LinkState.CONNECTED`, `DeviceCompatibility.COMPATIBLE` and not
+   `HingeState.CLOSED` (what `NO_ELIGIBLE_DEVICE` asks for), and until the
+   previous session is `STOPPED` (DAT refuses a second one before). Then
+   `Wearables.createSession(AutoDeviceSelector())`. Collect `state` and
+   `errors` **before** `start()`, undispatched: a plain `launch` resumed from
+   Meta AI's permission answer would only subscribe after `start()`, and a
+   refused `start()` reports `NO_ELIGIBLE_DEVICE` once, leaving the session
+   `IDLE`. On `DeviceSessionState.STARTED`, call
    `session.addCamera(StreamConfiguration(videoQuality = VideoQuality.HIGH,
    frameRate = 30, compressVideo = true))`, then `camera.stream.start()`.
 5. Collect `stream.videoStream`, `stream.state` and `stream.errorStream`.
    `Camera.stop()` invalidates the camera, so a new attempt uses `addCamera`
    again or a new session.
+   **Loss of availability** (Meta's checklist: release on `STOPPED` or on loss
+   of availability): glasses no longer ready for 5 s, or no video for 10 s
+   while streaming, end the attempt. MockDeviceKit's power-off leaves the
+   session `STARTED` with no video and no error, so `STOPPED` alone is not
+   enough.
 6. **HFP before stream:** Meta documents that the HFP route must settle
    *before* the camera stream starts, or audio routing can fail silently. The
    source-switch sequence is therefore: route the mic → wait → start the stream.
@@ -448,9 +460,14 @@ Any API detail not covered by these docs is looked up through
 
 - `mwdat-mockdevice` is a `debugImplementation` dependency. MockDeviceKit
   simulates pairing (`pairGlasses`), registration (`setRegistrationResult`,
-  `MockDeviceKitConfig.isDevMode`), and a camera feed (`setCameraFeed`). The
-  plugin's MockDevice MCP could drive it if the debug build called
-  `startTestServer(port)`; the app does not do that yet.
+  `MockDeviceKitConfig.isDevMode`), and a camera feed (`setCameraFeed`).
+- Launched with `adb shell am start -n com.noxideus.visionclaude/.MainActivity
+  --ez mwdat_ui_testing true`, a debug build turns the simulated glasses on and
+  starts `MockDeviceKit.startTestServer(8237)` (Meta's documented setup), so
+  the plugin's MockDevice MCP (`mock_connect`, then `mock_power_off`/`on`,
+  `mock_fold`/`unfold`, `mock_don`/`doff`) drives them. Release builds ignore
+  the flag. Folding the mock also takes it off, and a session on mock glasses
+  that are not worn is refused.
 - Debug builds have a **Simulated glasses** switch in Settings
   (`MockGlassesSimulator`). It enables MockDeviceKit unregistered (so Connect
   runs the mock registration), pairs a simulated Oakley Meta HSTN, powers it

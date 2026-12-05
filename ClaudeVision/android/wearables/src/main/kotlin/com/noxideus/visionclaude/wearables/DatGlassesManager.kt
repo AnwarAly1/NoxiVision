@@ -8,13 +8,10 @@ import com.noxideus.visionclaude.core.model.ApplicationScope
 import com.noxideus.visionclaude.core.model.GlassesInfo
 import com.noxideus.visionclaude.core.model.GlassesManager
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -34,7 +31,6 @@ class DatGlassesManager @Inject constructor(
         if (GlassesSdk.ready) observe()
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     private fun observe() {
         scope.launch {
             Wearables.registrationState.collect { state ->
@@ -51,11 +47,8 @@ class DatGlassesManager @Inject constructor(
         }
         // The first glasses Meta AI knows, preferring connected ones (PARITY H8).
         scope.launch {
-            Wearables.devices
-                .flatMapLatest { ids ->
-                    val flows = ids.mapNotNull { Wearables.devicesMetadata[it] }
-                    if (flows.isEmpty()) flowOf(null) else combine(flows) { devices -> devices.pickShown() }
-                }
+            GlassesSdk.knownGlasses()
+                .map { it.pickShown() }
                 .collect { device ->
                     _info.update {
                         it.copy(
@@ -80,7 +73,7 @@ class DatGlassesManager @Inject constructor(
 
     override fun allowPermissionPrompt() = bridge.allowPermissionPrompts()
 
-    private fun Array<Device>.pickShown(): Device? = firstOrNull { it.linkState == LinkState.CONNECTED } ?: firstOrNull()
+    private fun List<Device>.pickShown(): Device? = firstOrNull { it.linkState == LinkState.CONNECTED } ?: firstOrNull()
 
     private companion object {
         const val TAG = "VisionClaude"

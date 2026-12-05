@@ -62,6 +62,16 @@ class MockGlassesSimulator @Inject constructor(
         )
     }
 
+    /** Meta's documented debug setup, on its default port (the MCP connects there). */
+    override fun startTestServer() {
+        if (!GlassesSdk.ready) return
+        setEnabled(true)
+        MockDeviceKit.getInstance(context).startTestServer(TEST_SERVER_PORT).fold(
+            onSuccess = { Log.d(TAG, "MockDevice test server on port $it") },
+            onFailure = { error, _ -> Log.w(TAG, "MockDevice test server did not start: ${error.description}") },
+        )
+    }
+
     /** The bundled clip as a file: the mock reads a URI. */
     private fun feed(): Uri? {
         val file = File(context.cacheDir, FEED)
@@ -79,6 +89,9 @@ class MockGlassesSimulator @Inject constructor(
 
         /** 540×960 HEVC, as MockDeviceKit requires (made with ffmpeg's test pattern). */
         const val FEED = "mock_glasses_feed.mp4"
+
+        /** MockDevice MCP's default. */
+        const val TEST_SERVER_PORT = 8237
     }
 }
 

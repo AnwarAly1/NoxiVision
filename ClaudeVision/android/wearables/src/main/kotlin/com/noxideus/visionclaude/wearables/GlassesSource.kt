@@ -1,5 +1,6 @@
 package com.noxideus.visionclaude.wearables
 
+import android.os.SystemClock
 import android.util.Log
 import com.meta.wearable.dat.camera.Camera
 import com.meta.wearable.dat.camera.addCamera
@@ -19,6 +20,7 @@ import com.noxideus.visionclaude.core.model.FrameSource
 import com.noxideus.visionclaude.core.model.FrameSourceStatus
 import com.noxideus.visionclaude.core.model.FrameSourceType
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,8 +33,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -52,8 +60,16 @@ interface GlassesPreviewHost {
  * registration check → camera permission (asked in Meta AI) → DAT session → camera stream
  * (HEVC, `HIGH`, 30 fps) → decoder → JPEG every `frameIntervalMs` and a live preview.
  *
- * A session that ends by itself (glasses gone, stream broken) shows the error and starts again
- * once, 3 s later; then it waits for the user (PARITY H11). Main thread, except frames.
+ * A session starts only once DAT reports the glasses connected, compatible and unfolded, and
+ * only after the previous one reached STOPPED (Meta's lifecycle guide); until then the problem
+ * shows. A session that ends by itself (glasses gone or folded, stream broken) shows the error
+ * and starts again 3 s later, waiting for the glasses to come back if they are gone. Glasses that
+ * just came back can refuse a session for a moment, so up to [MAX_RETRIES] attempts in a row may
+ * fail before it waits for the user (PARITY H11); a session that streamed resets the count.
+ *
+ * DAT does not always end a session whose glasses went away (MockDeviceKit's power-off leaves it
+ * STARTED, without video), so an attempt also ends when the glasses stay unavailable or the video
+ * stops, and a frame older than [STALE_FRAME_MS] is never handed out. Main thread, except frames.
  */
 @Singleton
 class GlassesSource @Inject constructor(
@@ -66,6 +82,10 @@ class GlassesSource @Inject constructor(
     override val status: StateFlow<FrameSourceStatus> = _status.asStateFlow()
 
     private val latest = AtomicReference<ByteArray?>(null)
+
+    /** `elapsedRealtime` of the last video frame from the glasses (stream thread). */
+    @Volatile
+    private var lastVideoAt = 0L
 
     @Volatile
     private var config = FrameConfig()
@@ -84,6 +104,9 @@ class GlassesSource @Inject constructor(
     // The running attempt (main thread; the decoder is also read by the stream thread).
     private var session: DeviceSession? = null
     private var camera: Camera? = null
+
+    /** The session stopped last; DAT refuses a new one for the glasses until it is STOPPED. */
+    private var stopping: DeviceSession? = null
 
     @Volatile
     private var decoder: HevcDecoder? = null
@@ -106,7 +129,9 @@ class GlassesSource @Inject constructor(
         Log.d(TAG, "glasses stopped")
     }
 
-    override fun latestJpeg(): ByteArray? = latest.get()
+    /** Null once the video stopped: an old picture is never sent as the current one (PARITY H11). */
+    override fun latestJpeg(): ByteArray? =
+        latest.get()?.takeIf { SystemClock.elapsedRealtime() - lastVideoAt <= STALE_FRAME_MS }
 
     override fun setPreviewShown(shown: Boolean) {
         val viewers = if (shown) previewViewers.incrementAndGet() else previewViewers.decrementAndGet().coerceAtLeast(0)
@@ -114,15 +139,17 @@ class GlassesSource @Inject constructor(
     }
 
     private suspend fun runWithRetry() {
-        var retried = false
+        var retries = 0
         try {
             while (true) {
-                val error = runOnce()
+                val attempt = runOnce()
                 teardown()
-                Log.w(TAG, "glasses session ended: $error")
-                _status.value = FrameSourceStatus.Error(error)
-                if (retried || !error.retryable()) return
-                retried = true
+                Log.w(TAG, "glasses session ended: ${attempt.error}")
+                _status.value = FrameSourceStatus.Error(attempt.error)
+                // A drop after the glasses streamed is a new problem, with its own retries.
+                if (attempt.streamed) retries = 0
+                if (retries >= MAX_RETRIES || !attempt.error.retryable()) return
+                retries++
                 delay(RETRY_DELAY_MS)
             }
         } finally {
@@ -130,27 +157,38 @@ class GlassesSource @Inject constructor(
         }
     }
 
-    /** One attempt, from the checks to the end of the session; returns why it ended. */
-    private suspend fun runOnce(): FrameError = coroutineScope {
+    /** How one attempt ended. */
+    private class Attempt(val error: FrameError, val streamed: Boolean = false)
+
+    /** One attempt, from the checks to the end of the session. */
+    private suspend fun runOnce(): Attempt = coroutineScope {
         lastError = null
+        precheck()?.let { return@coroutineScope Attempt(it) }
+        awaitGlasses()?.let { return@coroutineScope Attempt(it) }
         _status.value = FrameSourceStatus.Connecting
-        precheck()?.let { return@coroutineScope it }
+        cameraPermission()?.let { return@coroutineScope Attempt(it) }
+        awaitStopped()
 
         val created = Wearables.createSession(AutoDeviceSelector())
         val session = created.getOrNull()
-            ?: return@coroutineScope created.errorOrNull()?.toFrameError() ?: FrameError.GLASSES_SDK_ERROR
+            ?: return@coroutineScope Attempt(created.errorOrNull()?.toFrameError() ?: FrameError.GLASSES_SDK_ERROR)
         this@GlassesSource.session = session
         val ended = CompletableDeferred<FrameError>()
         var streamed = false
 
-        // Collected before start(), so no state is missed (Meta's guide).
-        launch {
+        // Collected before start(), so no state is missed (Meta's guide): undispatched, since
+        // after Meta AI's permission answer a plain launch would only run once this suspends.
+        launch(start = CoroutineStart.UNDISPATCHED) {
             session.errors.collect { error ->
                 Log.w(TAG, "glasses session error: ${error.description}")
-                error.toFrameError()?.let(::showError)
+                val frameError = error.toFrameError() ?: return@collect
+                showError(frameError)
+                // start() refused at once (no glasses it can use): the session stays IDLE, and
+                // nothing else would end the attempt before the start timeout.
+                if (session.state.value == DeviceSessionState.IDLE) ended.complete(frameError)
             }
         }
-        launch {
+        launch(start = CoroutineStart.UNDISPATCHED) {
             var active = false
             var cameraAdded = false
             session.state.collect { state ->
@@ -173,17 +211,70 @@ class GlassesSource @Inject constructor(
             delay(START_TIMEOUT_MS)
             if (!streamed) ended.complete(lastError ?: FrameError.GLASSES_TIMEOUT)
         }
+        // Meta's checklist: release on STOPPED or on loss of availability.
+        launch {
+            GlassesSdk.knownGlasses()
+                .distinctUntilChangedBy { it.availability() }
+                .collectLatest { glasses ->
+                    if (glasses.availability() == GlassesAvailability.READY) return@collectLatest
+                    Log.w(TAG, "glasses unavailable during the session (${glasses.describe()})")
+                    delay(LINK_LOSS_GRACE_MS)
+                    ended.complete(lastError ?: glasses.availability().lossError())
+                }
+        }
         session.start()
 
         val result = ended.await()
         coroutineContext.cancelChildren()
-        result
+        Attempt(result, streamed)
     }
 
-    /** Registered, and camera access granted in Meta AI (asked there if needed, PARITY H5). */
-    private suspend fun precheck(): FrameError? {
-        if (!GlassesSdk.ready) return FrameError.GLASSES_SDK_ERROR
-        if (Wearables.registrationState.value != RegistrationState.REGISTERED) return FrameError.GLASSES_NOT_REGISTERED
+    /** The SDK started and the app is registered. */
+    private fun precheck(): FrameError? = when {
+        !GlassesSdk.ready -> FrameError.GLASSES_SDK_ERROR
+        Wearables.registrationState.value != RegistrationState.REGISTERED -> FrameError.GLASSES_NOT_REGISTERED
+        else -> null
+    }
+
+    /**
+     * Meta's lifecycle guide: monitor availability, and start a session once the glasses are
+     * connected. Until DAT reports them connected, compatible and unfolded, the problem shows
+     * (closed hinges, the drop's, or "not found") and this waits; the permission check and the
+     * session would only fail. Null once they are ready; the error if they need an update first.
+     */
+    private suspend fun awaitGlasses(): FrameError? {
+        var waited = false
+        val availability = GlassesSdk.knownGlasses()
+            .onEach { glasses ->
+                val now = glasses.availability()
+                if (now == GlassesAvailability.READY || now == GlassesAvailability.UPDATE_REQUIRED) return@onEach
+                if (!waited) Log.d(TAG, "waiting for the glasses (${glasses.describe()})")
+                waited = true
+                val shown = (_status.value as? FrameSourceStatus.Error)?.error
+                _status.value = FrameSourceStatus.Error(
+                    when {
+                        now == GlassesAvailability.FOLDED -> FrameError.GLASSES_HINGES_CLOSED
+                        shown == null || shown == FrameError.GLASSES_HINGES_CLOSED -> FrameError.GLASSES_NOT_FOUND
+                        else -> shown
+                    },
+                )
+            }
+            .map { it.availability() }
+            .first { it == GlassesAvailability.READY || it == GlassesAvailability.UPDATE_REQUIRED }
+        if (waited) Log.d(TAG, "glasses available: $availability")
+        return if (availability == GlassesAvailability.UPDATE_REQUIRED) FrameError.GLASSES_UPDATE_REQUIRED else null
+    }
+
+    /** DAT refuses a new session while the last one has not reached STOPPED. */
+    private suspend fun awaitStopped() {
+        val old = stopping ?: return
+        stopping = null
+        val stopped = withTimeoutOrNull(STOP_TIMEOUT_MS) { old.state.first { it == DeviceSessionState.STOPPED } }
+        if (stopped == null) Log.w(TAG, "the last glasses session did not stop (${old.state.value})")
+    }
+
+    /** Camera access granted in Meta AI (asked there if needed, PARITY H5). */
+    private suspend fun cameraPermission(): FrameError? {
         val checked = Wearables.checkPermissionStatus(Permission.CAMERA)
         val status = checked.getOrNull() ?: return checked.errorOrNull()?.toFrameError() ?: FrameError.GLASSES_SDK_ERROR
         if (status is PermissionStatus.Granted) return null
@@ -207,16 +298,20 @@ class GlassesSource @Inject constructor(
         decoder = HevcDecoder(onImage = processor::onImage, onFailure = { ended.complete(FrameError.GLASSES_STREAM_FAILED) })
 
         val stream = camera.stream
-        scope.launch {
+        var videoExpected = false
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             stream.errorStream.collect { error ->
                 Log.w(TAG, "glasses stream error: ${error.description}")
                 error.toFrameError()?.let(::showError)
             }
         }
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             var active = false
             stream.state.collect { state ->
                 Log.d(TAG, "glasses stream: $state")
+                val streamingNow = state.phase() == StreamPhase.STREAMING
+                if (streamingNow && !videoExpected) lastVideoAt = SystemClock.elapsedRealtime()
+                videoExpected = streamingNow
                 when (state.phase()) {
                     StreamPhase.STREAMING -> {
                         active = true
@@ -233,6 +328,17 @@ class GlassesSource @Inject constructor(
             }
         }
         scope.launch(streamDispatcher) { stream.videoStream.collect(::onVideoFrame) }
+        // Streaming without video: the glasses went away and DAT did not end the session.
+        scope.launch {
+            while (true) {
+                delay(STALL_CHECK_MS)
+                if (!videoExpected || SystemClock.elapsedRealtime() - lastVideoAt < VIDEO_STALL_MS) continue
+                val glasses = GlassesSdk.glassesNow()
+                Log.w(TAG, "glasses video stopped (${glasses.describe()})")
+                ended.complete(lastError ?: glasses.availability().lossError())
+                break
+            }
+        }
         stream.start().onFailure { error, _ ->
             Log.w(TAG, "glasses stream did not start: ${error.description}")
             ended.complete(error.toFrameError() ?: FrameError.GLASSES_STREAM_FAILED)
@@ -241,6 +347,7 @@ class GlassesSource @Inject constructor(
 
     /** Stream thread. */
     private fun onVideoFrame(frame: VideoFrame) {
+        lastVideoAt = SystemClock.elapsedRealtime()
         if (!frame.isCompressed) return
         // A copy: the SDK may reuse its buffer, and its position stays untouched.
         val source = frame.buffer.duplicate()
@@ -264,7 +371,10 @@ class GlassesSource @Inject constructor(
             }
         }
         camera = null
-        session?.stop()
+        session?.let {
+            it.stop()
+            stopping = it
+        }
         session = null
         decoder?.release()
         decoder = null
@@ -283,7 +393,23 @@ class GlassesSource @Inject constructor(
         /** PARITY H11. */
         const val RETRY_DELAY_MS = 3_000L
 
+        /** Attempts in a row that never streamed before the user has to tap Try again. */
+        const val MAX_RETRIES = 3
+
         /** Waiting for the glasses to stream; then the attempt counts as timed out. */
         const val START_TIMEOUT_MS = 30_000L
+
+        /** Waiting for the last session to stop before a new one; then it is tried anyway. */
+        const val STOP_TIMEOUT_MS = 5_000L
+
+        /** Glasses unavailable this long during a session end it (a link can blink while reconnecting). */
+        const val LINK_LOSS_GRACE_MS = 5_000L
+
+        /** No video this long while streaming ends the attempt. */
+        const val VIDEO_STALL_MS = 10_000L
+        const val STALL_CHECK_MS = 1_000L
+
+        /** A JPEG is handed out only while video arrived this recently. */
+        const val STALE_FRAME_MS = 3_000L
     }
 }

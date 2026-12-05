@@ -2,7 +2,11 @@ package com.noxideus.visionclaude.wearables
 
 import com.meta.wearable.dat.camera.types.StreamError
 import com.meta.wearable.dat.camera.types.StreamState
+import com.meta.wearable.dat.core.types.Device
+import com.meta.wearable.dat.core.types.DeviceCompatibility
 import com.meta.wearable.dat.core.types.DeviceSessionError
+import com.meta.wearable.dat.core.types.HingeState
+import com.meta.wearable.dat.core.types.LinkState
 import com.meta.wearable.dat.core.types.PermissionError
 import com.meta.wearable.dat.core.types.RegistrationError
 import com.meta.wearable.dat.core.types.RegistrationState
@@ -85,9 +89,51 @@ internal fun PermissionError.toFrameError(): FrameError = when (this) {
     PermissionError.REQUEST_IN_PROGRESS, PermissionError.INTERNAL_ERROR -> FrameError.GLASSES_SDK_ERROR
 }
 
+/** Whether a session can start on the glasses DAT knows (`Wearables.devicesMetadata`). */
+internal enum class GlassesAvailability {
+    /** Connected, compatible (what `NO_ELIGIBLE_DEVICE` says a session needs) and not folded. */
+    READY,
+
+    /** Connected and compatible, but folded: unfolding them brings them back (Meta's lifecycle guide). */
+    FOLDED,
+
+    /** Connected, but the glasses or this app need an update first. */
+    UPDATE_REQUIRED,
+
+    /** None connected yet; compatibility can also still be unknown while the glasses report it. */
+    ABSENT,
+}
+
+internal fun List<Device>.availability(): GlassesAvailability {
+    val connected = filter { it.linkState == LinkState.CONNECTED }
+    val usable = connected.filter { it.compatibility == DeviceCompatibility.COMPATIBLE }
+    return when {
+        usable.any { it.hingeState != HingeState.CLOSED } -> GlassesAvailability.READY
+        usable.isNotEmpty() -> GlassesAvailability.FOLDED
+        connected.any { it.compatibility.needsUpdate() } -> GlassesAvailability.UPDATE_REQUIRED
+        else -> GlassesAvailability.ABSENT
+    }
+}
+
+/** Why a session whose video stopped, or whose glasses went away, ended, from how DAT sees them now. */
+internal fun GlassesAvailability.lossError(): FrameError = when (this) {
+    GlassesAvailability.READY -> FrameError.GLASSES_STREAM_FAILED
+    GlassesAvailability.FOLDED -> FrameError.GLASSES_HINGES_CLOSED
+    GlassesAvailability.UPDATE_REQUIRED -> FrameError.GLASSES_UPDATE_REQUIRED
+    GlassesAvailability.ABSENT -> FrameError.GLASSES_DISCONNECTED
+}
+
+private fun DeviceCompatibility.needsUpdate() =
+    this == DeviceCompatibility.DEVICE_UPDATE_REQUIRED || this == DeviceCompatibility.SDK_UPDATE_REQUIRED
+
+/** For the log: what DAT believes about each pair of glasses. */
+internal fun List<Device>.describe(): String =
+    if (isEmpty()) "none known" else joinToString { "${it.deviceType} ${it.linkState} ${it.compatibility} hinges ${it.hingeState}" }
+
 /**
- * PARITY H11: a session that ended by itself is started again once, 3 s later. Problems the user
- * has to fix first (registration, permission, an update, hinges, heat, battery) are not retried.
+ * PARITY H11: a session that ended by itself is started again 3 s later, as soon as the glasses
+ * are available (so closed hinges wait until they open). Problems the user has to fix
+ * another way (registration, permission, an update, heat, battery) are not retried.
  */
 internal fun FrameError.retryable(): Boolean = this in RETRYABLE
 
@@ -97,4 +143,5 @@ private val RETRYABLE = setOf(
     FrameError.GLASSES_TIMEOUT,
     FrameError.GLASSES_STREAM_FAILED,
     FrameError.GLASSES_SDK_ERROR,
+    FrameError.GLASSES_HINGES_CLOSED,
 )

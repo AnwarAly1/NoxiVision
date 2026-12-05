@@ -67,4 +67,16 @@ interface SimulatedGlasses {
     val enabled: StateFlow<Boolean>
 
     fun setEnabled(enabled: Boolean)
+
+    /**
+     * Turns the simulated glasses on and starts MockDeviceKit's loopback test server, through
+     * which Meta's MockDevice MCP powers, folds or wears them (ARCHITECTURE.md §7.4). For an
+     * activity launched with [EXTRA_MOCK_TEST_SERVER]; nothing in release builds.
+     */
+    fun startTestServer() = Unit
+
+    companion object {
+        /** The launch flag Meta's samples use for the test server (a boolean extra). */
+        const val EXTRA_MOCK_TEST_SERVER = "mwdat_ui_testing"
+    }
 }
