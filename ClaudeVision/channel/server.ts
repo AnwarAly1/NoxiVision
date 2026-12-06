@@ -319,9 +319,14 @@ Bun.serve({
     }
 
     // ── Token endpoint (localhost only — so user can grab it) ────────
+    // Local means both: the connection comes from this machine (any client can write a Host
+    // header, so it alone let anyone who reached the port read the token), and the request names
+    // this machine (so a web page whose domain points at 127.0.0.1 cannot read it either).
     if (url.pathname === '/token') {
       const reqHost = req.headers.get('host') ?? ''
-      const isLocal = reqHost.startsWith('localhost') || reqHost.startsWith('127.0.0.1')
+      const caller = server.requestIP(req)?.address ?? ''
+      const fromHere = caller === '127.0.0.1' || caller === '::1' || caller === '::ffff:127.0.0.1'
+      const isLocal = fromHere && (reqHost.startsWith('localhost') || reqHost.startsWith('127.0.0.1'))
       if (!isLocal) {
         return Response.json({ error: 'token only available from localhost' }, { status: 403 })
       }

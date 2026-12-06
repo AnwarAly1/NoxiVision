@@ -366,7 +366,7 @@ not json                                                                      //
 
 ---
 
-## 6. Server behaviors noted (no change proposed)
+## 6. Server behaviors noted
 
 | # | Behavior | Impact on Android |
 | --- | --- | --- |
@@ -377,5 +377,6 @@ not json                                                                      //
 | Q5 | `Bun.spawn(['open', …])` runs at top level (`:534`). `open` exists on macOS but not on this Linux machine; Bun throws when an executable is missing from `PATH` | **Verified in Phase 1:** the channel server crashes right after startup on Linux (`ENOENT` from `Bun.spawn`). Workaround without touching the server: put an `open` shim on `PATH` (`exec xdg-open "$@"`) |
 | Q6 | `/send-sms` uses AppleScript | macOS only. Not used by the app |
 | Q7 | Both servers default to port 18790 | Auto-detect (§3) handles it |
+| Q8 | `/token` decided "local" from the `Host` header alone, which any client can write, so anyone who reached the port could read the channel token with `Host: localhost`. **Fixed 2026-12-06, with the owner's approval:** it now also requires the connection to come from this machine (`server.requestIP`), and still requires a local `Host` (a web page whose domain points at 127.0.0.1 cannot read it either) | None. The app never calls `/token`; the token is typed or pasted in Settings |
 
-**Server changes required: none.**
+**Server changes: one, Q8**, approved by the owner on 2026-12-06. Every other behavior here is left as it is.
