@@ -21,10 +21,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,12 +40,12 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.noxideus.noxivision.core.model.CustomModeChoices
 import com.noxideus.noxivision.core.model.ModeDraft
 import com.noxideus.noxivision.core.ui.component.ButtonStyle
-import com.noxideus.noxivision.core.ui.component.RoundIconButton
+import com.noxideus.noxivision.core.ui.component.FormTextRow
+import com.noxideus.noxivision.core.ui.component.ListRow
 import com.noxideus.noxivision.core.ui.component.ScreenHeader
 import com.noxideus.noxivision.core.ui.component.Section
 import com.noxideus.noxivision.core.ui.component.NoxiButton
 import com.noxideus.noxivision.core.ui.component.NoxiCard
-import com.noxideus.noxivision.core.ui.component.NoxiDialog
 import com.noxideus.noxivision.core.ui.component.NoxiTextField
 import com.noxideus.noxivision.core.ui.icon.ModeIcons
 import com.noxideus.noxivision.core.ui.icon.NoxiIcons
@@ -57,10 +53,15 @@ import com.noxideus.noxivision.core.ui.icon.modeColor
 import com.noxideus.noxivision.core.ui.theme.Graphite
 import com.noxideus.noxivision.core.ui.theme.Radius
 
-/** iOS `AddCustomModeView` (SettingsView.swift:587-770, PARITY I6), also used to edit a custom mode (I8 Δ). */
+/**
+ * iOS `AddCustomModeView` (SettingsView.swift:587-770, PARITY I6), also used to edit a custom mode
+ * (I8 Δ). [onDelete] deletes the mode where its Undo toast can show: on the Modes page, which this
+ * screen goes back to.
+ */
 @Composable
 fun ModeEditorScreen(
     onClose: () -> Unit,
+    onDelete: (modeId: String) -> Unit,
     viewModel: ModeEditorViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(viewModel.closed) { if (viewModel.closed) onClose() }
@@ -71,7 +72,12 @@ fun ModeEditorScreen(
         actions = ModeEditorActions(
             onCancel = onClose,
             onSave = viewModel::save,
-            onDelete = viewModel::delete,
+            onDelete = {
+                viewModel.modeId?.let { id ->
+                    onDelete(id)
+                    onClose()
+                }
+            },
             onNameChange = viewModel::onNameChange,
             onIconSelected = viewModel::onIconSelected,
             onColorSelected = viewModel::onColorSelected,
@@ -94,7 +100,6 @@ internal class ModeEditorActions(
 
 @Composable
 internal fun ModeEditorContent(isNew: Boolean, loaded: Boolean, draft: ModeDraft, actions: ModeEditorActions) {
-    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         containerColor = Graphite.Ground,
         topBar = {
@@ -105,15 +110,6 @@ internal fun ModeEditorContent(isNew: Boolean, loaded: Boolean, draft: ModeDraft
                 backIcon = NoxiIcons.Close,
                 compactTitle = true,
             ) {
-                if (!isNew) {
-                    RoundIconButton(
-                        icon = NoxiIcons.Delete,
-                        contentDescription = stringResource(R.string.mode_editor_delete),
-                        onClick = { confirmDelete = true },
-                        enabled = loaded,
-                        tint = Graphite.Danger,
-                    )
-                }
                 NoxiButton(
                     text = stringResource(R.string.mode_editor_save),
                     onClick = actions.onSave,
@@ -125,15 +121,15 @@ internal fun ModeEditorContent(isNew: Boolean, loaded: Boolean, draft: ModeDraft
         },
     ) { padding ->
         SettingsColumn(Modifier.padding(padding)) {
-            Section(stringResource(R.string.mode_editor_name)) {
-                NoxiTextField(
+            Preview(draft)
+            NoxiCard {
+                FormTextRow(
+                    label = stringResource(R.string.mode_editor_name),
                     value = draft.name,
                     onValueChange = actions.onNameChange,
                     placeholder = stringResource(R.string.mode_editor_name_placeholder),
-                    singleLine = true,
                     enabled = loaded,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             Section(stringResource(R.string.mode_editor_icon)) {
@@ -162,32 +158,19 @@ internal fun ModeEditorContent(isNew: Boolean, loaded: Boolean, draft: ModeDraft
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Section(stringResource(R.string.mode_editor_preview)) {
-                Preview(draft)
+            if (!isNew) {
+                // Delete is followed by Undo on the Modes page, never a confirm (DESIGN.md §11).
+                NoxiCard {
+                    ListRow(
+                        title = stringResource(R.string.mode_editor_delete),
+                        titleColor = Graphite.Danger,
+                        icon = NoxiIcons.Delete,
+                        iconTint = Graphite.Danger,
+                        onClick = actions.onDelete,
+                        enabled = loaded,
+                    )
+                }
             }
-        }
-    }
-    if (confirmDelete) {
-        NoxiDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = stringResource(R.string.mode_editor_delete_title, draft.name.trim()),
-            body = stringResource(R.string.mode_editor_delete_body),
-        ) {
-            NoxiButton(
-                text = stringResource(R.string.mode_editor_delete),
-                onClick = {
-                    confirmDelete = false
-                    actions.onDelete()
-                },
-                style = ButtonStyle.DANGER,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            NoxiButton(
-                text = stringResource(R.string.mode_editor_cancel),
-                onClick = { confirmDelete = false },
-                style = ButtonStyle.GHOST,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
 }

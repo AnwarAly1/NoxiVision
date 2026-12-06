@@ -14,6 +14,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -428,3 +436,85 @@ fun fieldColors(container: Color) = TextFieldDefaults.colors(
     disabledPlaceholderColor = Graphite.Label3,
     errorPlaceholderColor = Graphite.Label3,
 )
+
+/**
+ * A form row (android/design/DESIGN.md §9): the name on the left, the value typed on the right,
+ * in the same 54 dp row, as iOS Settings and NoxForge's grouped forms draw them. A tap anywhere
+ * on the row puts the cursor in the field. An error turns the name red and says why under it.
+ * [trailing] holds the row's own buttons (paste, show).
+ */
+@Composable
+fun FormTextRow(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    error: String? = null,
+    enabled: Boolean = true,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val focus = remember { FocusRequester() }
+    val textStyle = MaterialTheme.typography.bodyLarge
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(interactionSource = null, indication = null, enabled = enabled) { focus.requestFocus() }
+            .heightIn(min = 54.dp)
+            .padding(start = 16.dp, end = if (trailing != null) 4.dp else 16.dp, top = 6.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Row(
+            modifier = Modifier.heightIn(min = 42.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(label, style = textStyle, color = if (error != null) Graphite.Danger else Graphite.Ink, maxLines = 1)
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(focus)
+                    .semantics { contentDescription = label },
+                enabled = enabled,
+                textStyle = textStyle.copy(color = if (enabled) Graphite.Ink else Graphite.Label3, textAlign = TextAlign.End),
+                singleLine = true,
+                visualTransformation = visualTransformation,
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                cursorBrush = SolidColor(Graphite.Ink),
+                decorationBox = { field ->
+                    Box(contentAlignment = Alignment.CenterEnd) {
+                        if (value.isEmpty() && placeholder != null) {
+                            Text(placeholder, style = textStyle, color = Graphite.Label3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        field()
+                    }
+                },
+            )
+            trailing?.invoke(this)
+        }
+        error?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = Graphite.Danger, modifier = Modifier.padding(bottom = 6.dp))
+        }
+    }
+}
+
+/** A small round glyph button inside a row (paste, show): 40 dp, no fill until pressed. */
+@Composable
+fun RowIconButton(@DrawableRes icon: Int, contentDescription: String, onClick: () -> Unit, enabled: Boolean = true) {
+    RoundIconButton(
+        icon = icon,
+        contentDescription = contentDescription,
+        onClick = onClick,
+        size = 40.dp,
+        container = Color.Transparent,
+        pressedContainer = Graphite.Surface2,
+        tint = Graphite.Label2,
+        enabled = enabled,
+    )
+}

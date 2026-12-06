@@ -3,7 +3,6 @@
     <string name="settings_title">Settings</string>
     <string name="settings_back">Back</string>
 
-    <string name="settings_section_connection">Connection</string>
     <string name="settings_connect">Connect</string>
     <string name="settings_disconnect">Disconnect</string>
 
@@ -20,7 +19,7 @@
     <string name="settings_source_glasses">Glasses</string>
     <string name="settings_camera_help">The active camera keeps one picture per interval, and the latest goes to Claude with each message. A shorter interval or a higher quality uses more battery and data. The glasses also take over the microphone.</string>
 
-    <string name="settings_section_glasses">Meta glasses</string>
+    <string name="settings_section_glasses">Glasses</string>
     <string name="settings_glasses_no_device">No glasses</string>
     <string name="settings_glasses_stream">Stream: %1$s</string>
     <string name="settings_glasses_paired">Paired</string>
@@ -33,8 +32,8 @@
     <string name="settings_glasses_disconnect">Remove from Meta AI</string>
     <string name="settings_glasses_setup">Setup instructions</string>
     <string name="settings_glasses_simulated">Simulated glasses</string>
-    <string name="settings_glasses_simulated_help">Debug build only: Meta\'s MockDeviceKit stands in for real glasses and streams a test pattern.</string>
-    <string name="settings_glasses_footer_default">Pair your Meta glasses in the Meta AI app to use their camera and microphone.</string>
+    <string name="settings_glasses_simulated_help">Debug build only: Meta\'s MockDeviceKit stands in for real glasses and streams a test pattern</string>
+    <string name="settings_glasses_footer_default">Pair your Meta glasses in the Meta AI app to use their camera and microphone</string>
     <string name="settings_glasses_footer_register">Tap \'Connect glasses via Meta AI\' to register. Meta AI opens and asks you to approve Noxi Vision.</string>
     <string name="settings_glasses_footer_not_streaming">Registered, but the stream isn\'t running. Make sure the glasses are on, with the hinges open, and that Developer Mode is on in Meta AI.</string>
     <string name="settings_glasses_footer_unavailable">Meta AI reports no glasses ready to register. Pair them in Meta AI and turn them on, then tap \'Connect glasses via Meta AI\' (see Setup instructions).</string>
@@ -42,11 +41,11 @@
     <string name="settings_glasses_problem_unauthorized">Meta AI didn\'t allow Noxi Vision. Turn on Developer Mode in Meta AI (see Setup instructions), then connect again.</string>
     <string name="settings_glasses_problem_failed">Registration didn\'t finish. Try connecting again.</string>
     <string name="settings_glasses_get_meta_ai">Get Meta AI</string>
-    <string name="settings_glasses_bluetooth_denied">The glasses need the Nearby devices permission.</string>
+    <string name="settings_glasses_bluetooth_denied">The glasses need the Nearby devices permission</string>
     <string name="settings_glasses_bluetooth_denied_settings">Nearby devices is off for Noxi Vision. Turn it on in Android Settings to use the glasses.</string>
-    <string name="settings_open_android_settings">Open Settings</string>
+    <string name="settings_open_android_settings">Open app settings</string>
 
-    <string name="settings_section_voice">Voice &amp; speech</string>
+    <string name="settings_section_voice">Voice</string>
     <string name="settings_speech_unavailable">This phone has no speech recognition service, so voice input is off. Typing still works.</string>
     <string name="settings_speech_language">Speech language</string>
     <string name="settings_speech_language_help">You speak in this language, and the phone\'s voice reads replies in it. Modes and prompts stay in English.</string>
@@ -60,40 +59,36 @@
     <string name="settings_pause">Pause before sending</string>
     <string name="settings_wake_word">“Hey Claude”</string>
     <string name="settings_wake_word_help">Say it to start talking: a chime tells you it\'s listening. Say “Claude” the English way, like “klawd”. Until then only the phone listens, for its name, and the camera stays off. Uses the phone\'s mic, also with the glasses. It keeps listening after you close the app; Stop in its notification ends it. After the phone restarts, open the app once.</string>
-    <string name="settings_wake_word_mic_denied">“Hey Claude” needs the microphone to listen for its name.</string>
+    <string name="settings_wake_word_mic_denied">“Hey Claude” needs the microphone to listen for its name</string>
     <string name="settings_wake_word_mic_denied_settings">The microphone is off for Noxi Vision. Turn it on in app settings to use “Hey Claude”.</string>
     <string name="settings_pause_value">%1$.1f s</string>
-    <string name="settings_reply_voice">Reply voice</string>
-    <string name="settings_reply_voice_system">System voice</string>
-    <string name="settings_reply_voice_elevenlabs">ElevenLabs</string>
+    <string name="settings_reply_voice">Voice</string>
+    <string name="settings_reply_voice_system">This phone\'s voice</string>
     <string name="settings_voice_help">How long Noxi Vision waits after you stop speaking before it sends your words. Lower values feel snappier. Hold the mic button to talk until you let go.</string>
     <string name="settings_voice_server_note">When the channel server has its own ElevenLabs key, its replies arrive with audio in the server\'s voice, and the settings here don\'t change it. They apply to replies without audio.</string>
 
-    <string name="settings_section_elevenlabs">ElevenLabs</string>
-    <string name="settings_elevenlabs_key">ElevenLabs API key</string>
+    <string name="settings_elevenlabs_key">ElevenLabs key</string>
     <string name="settings_elevenlabs_key_show">Show key</string>
     <string name="settings_elevenlabs_key_hide">Hide key</string>
     <string name="settings_elevenlabs_key_paste">Paste key</string>
     <string name="settings_elevenlabs_remove">Remove key</string>
-    <string name="settings_elevenlabs_voice">Voice</string>
     <string name="settings_elevenlabs_voice_title">ElevenLabs voice</string>
     <string name="settings_elevenlabs_help">Add an ElevenLabs API key to read replies in natural voices, in whatever language Claude answers. The key is stored encrypted on this phone and sent only to ElevenLabs.</string>
-    <string name="settings_dialog_close">Close</string>
 
-    <string name="settings_host">Computer address</string>
+    <string name="settings_host">Address</string>
     <string name="settings_host_placeholder">192.168.x.x</string>
     <string name="settings_port">Port</string>
-    <string name="settings_token">Channel token</string>
+    <string name="settings_token">Token</string>
     <string name="settings_token_show">Show token</string>
     <string name="settings_token_hide">Hide token</string>
     <string name="settings_token_paste">Paste token</string>
     <string name="settings_mode_auto">Auto</string>
     <string name="settings_mode_channel">Channel</string>
     <string name="settings_mode_gateway">Gateway</string>
-    <string name="settings_mode_auto_help">Auto asks the server which one it is on every Connect: the channel server (your Claude Code session) or the Gateway server.</string>
-    <string name="settings_mode_channel_help">Only the channel server, which runs inside your Claude Code session.</string>
+    <string name="settings_mode_auto_help">Auto asks the server which one it is on every Connect: the channel server (your Claude Code session) or the Gateway server</string>
+    <string name="settings_mode_channel_help">Only the channel server, which runs inside your Claude Code session</string>
     <string name="settings_mode_gateway_help">Only the Gateway server, which calls the Claude API itself. Replies are read by this phone.</string>
-    <string name="settings_gateway_key">Gateway key (optional)</string>
+    <string name="settings_gateway_key">Gateway key</string>
     <string name="settings_gateway_key_paste">Paste gateway key</string>
     <string name="settings_gateway_key_show">Show gateway key</string>
     <string name="settings_gateway_key_hide">Hide gateway key</string>
@@ -106,11 +101,11 @@
     <string name="settings_battery_optimized">Optimized</string>
     <string name="settings_battery_unrestricted">Unrestricted</string>
     <string name="settings_battery_optimized_help">Android may stop long sessions with the screen off. Tap, then set Battery to Unrestricted.</string>
-    <string name="settings_battery_unrestricted_help">Android lets long sessions run with the screen off.</string>
+    <string name="settings_battery_unrestricted_help">Android lets long sessions run with the screen off</string>
     <string name="settings_battery_open">Open app settings</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_notifications_off">Off</string>
-    <string name="settings_notifications_off_help">The session still runs in the background, without its notification to see or stop it.</string>
+    <string name="settings_notifications_off_help">The session still runs in the background, without its notification to see or stop it</string>
     <string name="settings_token_help">The token is shown on the dashboard at http://localhost:18790 on your computer and in the server log. It is stored encrypted on this phone.</string>
     <string name="settings_secrets_unreadable">A saved secret (the channel token or the ElevenLabs key) could not be decrypted. Enter it again.</string>
 
@@ -129,18 +124,18 @@
     <string name="settings_test_tts_unknown">unknown</string>
     <string name="settings_test_token">The server rejected this token. Copy it from the dashboard on your computer.</string>
     <string name="settings_test_unreachable">Can\'t reach the server: %1$s. Check that the phone and the computer are on the same Wi-Fi and that the server is running.</string>
-    <string name="settings_test_http">The server answered with HTTP %1$d.</string>
-    <string name="settings_test_gateway_ok">OK: Gateway server reached and the key accepted (or none is set).</string>
+    <string name="settings_test_http">The server answered with HTTP %1$d</string>
+    <string name="settings_test_gateway_ok">OK: Gateway server reached and the key accepted (or none is set)</string>
     <string name="settings_test_gateway_key">The Gateway rejected this key. Use the GATEWAY_API_KEY value from the server\'s .env file.</string>
     <string name="settings_test_wrong_gateway">The Gateway server answers here, but the mode is Channel. Choose Auto or Gateway.</string>
     <string name="settings_test_wrong_channel">The channel server answers here, but the mode is Gateway. Choose Auto or Channel.</string>
     <string name="settings_test_unknown">Something answered, but it is not a Noxi Vision server. Check the port.</string>
-    <string name="settings_test_no_handshake">The server is up but did not confirm the WebSocket connection.</string>
-    <string name="settings_test_invalid">That address is not valid.</string>
-    <string name="settings_test_permission">Local network access is needed to reach your computer.</string>
+    <string name="settings_test_no_handshake">The server is up but did not confirm the WebSocket connection</string>
+    <string name="settings_test_invalid">That address is not valid</string>
+    <string name="settings_test_permission">Local network access is needed to reach your computer</string>
     <string name="settings_test_permission_open">Open app settings</string>
     <!-- Phase 5: vision modes (iOS SettingsView modesSection, AddCustomModeView) -->
-    <string name="settings_section_modes">Vision modes</string>
+    <string name="settings_section_modes">Modes</string>
     <string name="settings_modes_active">Active: %1$s</string>
     <string name="settings_modes_custom">Custom</string>
     <string name="settings_modes_add">Add custom mode</string>
@@ -148,24 +143,20 @@
     <string name="settings_modes_delete">Delete</string>
     <string name="settings_modes_deleted">Deleted %1$s</string>
     <string name="settings_modes_undo">Undo</string>
-    <string name="settings_modes_help">Modes inject specialized context so Claude responds as a domain expert. Toggle built-in modes to show or hide them from the quick selector. Tap a custom mode to edit it; swipe it left to delete it.</string>
     <string name="mode_editor_title_new">New custom mode</string>
     <string name="mode_editor_title_edit">Edit custom mode</string>
     <string name="mode_editor_cancel">Cancel</string>
     <string name="mode_editor_save">Save</string>
-    <string name="mode_editor_delete">Delete</string>
-    <string name="mode_editor_delete_title">Delete %1$s?</string>
-    <string name="mode_editor_delete_body">If this mode is active, General becomes active.</string>
-    <string name="mode_editor_name">Mode name</string>
+    <string name="mode_editor_delete">Delete mode</string>
+    <string name="mode_editor_name">Name</string>
     <string name="mode_editor_name_placeholder">e.g. Chef, Gardener, Tutor</string>
     <string name="mode_editor_icon">Icon</string>
     <string name="mode_editor_color">Color</string>
     <string name="mode_editor_prompt">System prompt</string>
     <string name="mode_editor_prompt_help">Instructions for Claude when this mode is active. Be specific about the expertise and response style you want.</string>
-    <string name="mode_editor_actions">Quick actions (comma-separated)</string>
+    <string name="mode_editor_actions">Quick actions</string>
     <string name="mode_editor_actions_placeholder">What is this?, Check condition, Read label</string>
-    <string name="mode_editor_actions_help">Suggested voice commands shown when this mode is selected.</string>
-    <string name="mode_editor_preview">Preview</string>
+    <string name="mode_editor_actions_help">Suggested voice commands shown when this mode is selected. Separate them with commas.</string>
     <string name="mode_editor_untitled">Untitled mode</string>
     <string name="mode_editor_no_prompt">No system prompt</string>
     <string name="mode_color_orange">Orange</string>
@@ -215,4 +206,33 @@
     <string name="settings_about_name">Noxi Vision</string>
     <string name="settings_about_version">Version %1$s</string>
     <string name="settings_about_notice">Not made or endorsed by Meta, Anthropic or ElevenLabs. Based on VisionClaude by MR Dula Solutions (MIT licence).</string>
+    <!-- Settings as an index of subjects (android/design/DECISIONS.md, 2026-12-06) -->
+    <string name="settings_section_speech">Speech</string>
+    <string name="settings_section_replies">Replies</string>
+    <string name="settings_server_type">Server type</string>
+    <string name="settings_not_set">Not set</string>
+    <string name="settings_optional">Optional</string>
+    <string name="settings_camera_source">Source</string>
+    <string name="settings_camera_frames">Frames</string>
+    <string name="settings_wake_word_short">Listens for its name, even with the app closed</string>
+    <string name="settings_notifications_on">On</string>
+    <string name="settings_notifications_on_help">The notification shows the session and can stop it</string>
+    <string name="settings_modes_built_in">Built-in</string>
+    <string name="settings_modes_built_in_help">A mode switched off stays out of the mode wheel. Modes add expert context to every question.</string>
+    <string name="settings_modes_custom_title">Your modes</string>
+    <string name="settings_modes_custom_help">Tap a mode to edit it, or swipe it left to delete it</string>
+    <string name="settings_summary_pair">%1$s · %2$s</string>
+    <string name="settings_summary_server_none">Not set up</string>
+    <string name="settings_summary_server_secret">A saved secret needs entering again</string>
+    <plurals name="settings_summary_modes">
+        <item quantity="one">%1$s · %2$d mode in the wheel</item>
+        <item quantity="other">%1$s · %2$d modes in the wheel</item>
+    </plurals>
+    <string name="settings_summary_camera">%1$s · a frame every %2$.1f s</string>
+    <string name="settings_summary_wake_on">“Hey Claude” on</string>
+    <string name="settings_summary_wake_off">“Hey Claude” off</string>
+    <string name="settings_summary_voice_none">No speech recognition on this phone</string>
+    <string name="settings_summary_battery_optimized">Battery optimized · may stop with the screen off</string>
+    <string name="settings_summary_notifications_off">Notifications off</string>
+    <string name="settings_summary_background_ok">Runs with the screen off</string>
 </resources>

@@ -45,15 +45,16 @@ internal object GlassesLinks {
 }
 
 /**
- * PARITY J7, H8: the glasses Meta AI knows, this app's registration, connect / remove, the setup
- * instructions and a footer that says what to do next. Debug builds add the simulated glasses.
+ * Glasses (PARITY J7, H8): the glasses Meta AI knows, this app's registration, connect / remove,
+ * the setup instructions and a footer that says what to do next. Debug builds add the simulated
+ * glasses.
  */
 @Composable
-internal fun GlassesSection(state: SettingsUiState, actions: GlassesActions) {
+internal fun GlassesContent(state: SettingsUiState, actions: GlassesActions) {
     val glasses = state.glasses
     val registration = glasses.registration
     val glassesActive = state.source == FrameSourceType.GLASSES
-    Section(title = stringResource(R.string.settings_section_glasses)) {
+    Section(title = null) {
         NoxiCard {
             val stream = if (glassesActive) state.cameraStatus else null
             ListRow(
@@ -178,7 +179,7 @@ private fun GlassesFooter(state: SettingsUiState) {
     SectionFooter(stringResource(footer))
 }
 
-private fun registrationLabel(registration: GlassesRegistration): Int = when (registration) {
+internal fun registrationLabel(registration: GlassesRegistration): Int = when (registration) {
     // DAT: not registered, and no glasses available to register yet. iOS also says "Not Registered".
     GlassesRegistration.UNAVAILABLE, GlassesRegistration.NOT_REGISTERED -> R.string.settings_glasses_not_registered
     GlassesRegistration.REGISTERING -> R.string.settings_glasses_registering

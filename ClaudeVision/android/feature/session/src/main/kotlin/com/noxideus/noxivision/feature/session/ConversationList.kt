@@ -34,13 +34,12 @@ import com.noxideus.noxivision.core.ui.theme.Graphite
 import com.noxideus.noxivision.core.ui.theme.Radius
 
 /**
- * The conversation (iOS TranscriptView, PARITY B7): user bubbles on the right,
- * Claude on the left, newest at the bottom. Reply edits change a bubble in place.
- * NoxForge: one bar over the camera, bubbles as surface steps (yours one step higher),
- * names in sentence case.
+ * The conversation (iOS TranscriptView, PARITY B7 Δ), in the conversation sheet: your bubbles on
+ * the right, Claude's on the left, newest at the foot. Reply edits change a bubble in place.
+ * Bubbles are surface steps on the sheet, yours one step higher.
  */
 @Composable
-internal fun TranscriptPanel(entries: List<TranscriptEntry>, modifier: Modifier = Modifier) {
+internal fun ConversationList(entries: List<TranscriptEntry>, modifier: Modifier = Modifier) {
     val listState = rememberLazyListState()
     // Reversed layout keeps the newest bubble anchored at the bottom, also while an edit grows it.
     LaunchedEffect(entries.size) {
@@ -49,10 +48,8 @@ internal fun TranscriptPanel(entries: List<TranscriptEntry>, modifier: Modifier 
     LazyColumn(
         state = listState,
         reverseLayout = true,
-        modifier = modifier
-            .clip(RoundedCornerShape(Radius.Card))
-            .background(Graphite.Bar),
-        contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp),
+        modifier = modifier,
+        contentPadding = PaddingValues(vertical = 12.dp, horizontal = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
     ) {
         items(entries.asReversed(), key = { "${it.role}:${it.id}" }) { MessageBubble(it) }
@@ -120,7 +117,7 @@ private fun MessageBubble(entry: TranscriptEntry) {
 
 /** iOS TranscriptView (PARITY B8): a wrench, the first two tool names, then "+N" for the rest. */
 @Composable
-private fun ToolBadges(names: List<String>) {
+internal fun ToolBadges(names: List<String>) {
     val shown = names.take(SHOWN_TOOLS)
     val more = names.size - shown.size
     val description = stringResource(R.string.session_tools_used, names.joinToString())

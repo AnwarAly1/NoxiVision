@@ -1,0 +1,95 @@
+/* NOXI VISION: the design system's tokens, for the proposals in this folder.
+ *
+ * The same values as core/ui (theme/Color.kt, Type.kt, Shape.kt, component/Layout.kt), which take
+ * them from NoxForge: its Graphite theme (frontend/src/lib/themes.js), its type, radius and spacing
+ * scales (design/DESIGN.md §4–§6) and the redesign's motion (design/redesign/tokens.css). A page in
+ * this folder uses only what is declared here, so approving a page approves these values.
+ */
+
+@font-face { font-family: 'Plex'; font-weight: 400; src: url('../../core/ui/src/main/res/font/ibm_plex_sans_regular.ttf'); }
+@font-face { font-family: 'Plex'; font-weight: 500; src: url('../../core/ui/src/main/res/font/ibm_plex_sans_medium.ttf'); }
+@font-face { font-family: 'Plex'; font-weight: 600; src: url('../../core/ui/src/main/res/font/ibm_plex_sans_semibold.ttf'); }
+
+:root {
+  /* ── ground and surfaces: a step up is elevation, never a shadow ── */
+  --ground:    #1F2123;
+  --elevated:  #27282B;   /* sheets, dialogs */
+  --surface:   #2D2E32;   /* a card */
+  --surface-2: #37393F;   /* a control on a card */
+  --surface-3: #42454D;   /* a control pressed */
+  --bar:       rgba(31,33,35,.88);   /* what floats over the camera */
+
+  /* ── one ink at four strengths ── */
+  --ink:     rgb(233 233 235);
+  --label-2: rgb(233 233 235 / .70);
+  --label-3: rgb(233 233 235 / .56);
+  --label-4: rgb(233 233 235 / .22);   /* chevrons, dots: never text */
+  --line:    rgb(233 233 235 / .10);
+  --sep:     rgb(233 233 235 / .09);
+
+  /* ── the one accent: pale steel ── */
+  --acc:      #D2DAE5;
+  --acc-2:    #BCC8D7;
+  --acc-text: #C2CFE0;
+  --on-acc:   #0E0F11;
+  --acc-soft: rgb(210 218 229 / .16);
+  --acc-line: rgb(210 218 229 / .34);
+
+  /* ── status only ── */
+  --success: #54B780;
+  --warning: #D9A441;
+  --danger:  #F2787C;
+
+  /* ── spacing: the 4 px grid, these steps first ── */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
+
+  /* ── corners: a corner says what a thing is ── */
+  --r-xs: 6px;     /* chip, tag, badge */
+  --r-sm: 10px;    /* row, stepper, settings tile */
+  --r-tile: 14px;  /* icon tile, keypad key */
+  --r-md: 16px;    /* a field, a block that is not a card */
+  --r-card: 22px;  /* a card, a sheet's top */
+  --r-pill: 999px;
+
+  /* ── targets ── */
+  --t-min: 44px;   /* an inline pill */
+  --t: 48px;       /* the floor: rows, actions, the thumb zone */
+  --t-big: 64px;   /* a control pressed again and again */
+
+  /* ── type: seven sizes, three weights ── */
+  --f: 'Plex', 'IBM Plex Sans', system-ui, sans-serif;
+  --fs-hero: 34px; --fs-xl: 24px; --fs-lg: 20px; --fs-md: 16px; --fs-sm: 14px; --fs-xs: 13px; --fs-nav: 11px;
+
+  /* ── motion: answers an action, never decorates ── */
+  --arrive: cubic-bezier(.32,.72,0,1);
+  --settle: cubic-bezier(.2,.8,.2,1);
+  --answer: 140ms; --fade: 200ms; --move: 330ms;
+
+  --shadow-lg: 0 20px 48px -14px rgb(0 0 0 / .7);   /* only what floats: a sheet, a toast */
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: #141516; color: var(--ink); font-family: var(--f); font-size: var(--fs-md); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent;
+         transition: background var(--answer) ease, transform var(--answer) ease, color var(--answer) ease; }
+button:active { transform: scale(.97); }
+svg.i { width: 1em; height: 1em; fill: currentColor; flex: none; display: block; }
+
+/* the phone the screens sit in: 390 × 844, NoxForge's audit width */
+.phone { width: 390px; height: 844px; position: relative; overflow: hidden; background: var(--ground);
+         border-radius: 44px; border: 1px solid var(--line); flex: none; }
+.statusbar { position: absolute; z-index: 9; top: 0; left: 0; right: 0; height: 36px; padding: 0 24px;
+             display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-sm); font-weight: 500; color: #fff; }
+.navbar { position: absolute; z-index: 9; bottom: 8px; left: 50%; width: 108px; height: 4px; margin-left: -54px; border-radius: 2px; background: rgb(255 255 255 / .6); }
+
+/* the page around the phones */
+.page { padding: 48px 32px 96px; max-width: 1760px; margin: 0 auto; display: flex; flex-direction: column; gap: 32px; }
+.page h1 { margin: 0; font-size: var(--fs-hero); font-weight: 600; letter-spacing: -.02em; line-height: 1.15; }
+.page .lede { margin: 0; font-size: var(--fs-md); color: var(--label-2); max-width: 820px; line-height: 1.5; }
+.frames { display: flex; flex-wrap: wrap; gap: 32px; }
+.frame { display: flex; flex-direction: column; gap: 12px; }
+.frame-t { font-size: var(--fs-sm); font-weight: 600; padding: 0 8px; }
+.frame-s { font-size: var(--fs-xs); color: var(--label-3); padding: 0 8px; max-width: 390px; line-height: 1.45; }
+.note { padding: 16px 24px; border-radius: var(--r-card); background: var(--surface); font-size: var(--fs-sm); color: var(--label-2); line-height: 1.55; max-width: 1240px; }
+.note b { color: var(--ink); font-weight: 600; }

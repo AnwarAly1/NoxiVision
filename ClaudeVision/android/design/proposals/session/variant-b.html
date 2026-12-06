@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Session, variant B: Conversation · Noxi Vision proposals</title>
+<link rel="stylesheet" href="../tokens.css">
+<script src="../icons.js"></script>
+<script src="../kit.js"></script>
+<style>
+  .hdr { position: absolute; top: 44px; left: 16px; right: 16px; display: flex; align-items: center; gap: 8px; }
+  .status { height: 44px; padding: 0 16px 0 14px; border-radius: var(--r-pill); background: var(--surface); display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); font-weight: 500; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .iconbtn { width: 44px; height: 44px; border-radius: var(--r-pill); background: var(--surface-2); display: grid; place-items: center; font-size: 20px; flex: none; }
+  .view { position: absolute; top: 100px; left: 16px; right: 16px; height: 330px; border-radius: var(--r-card); overflow: hidden; }
+  .view .cam { position: absolute; inset: 0; }
+  .view .cam svg { position: absolute; inset: 0; }
+  .over { position: absolute; z-index: 2; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; }
+  .pill { height: 36px; padding: 0 12px; border-radius: var(--r-pill); background: var(--bar); display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: 500; }
+  .pill .i { font-size: 16px; }
+  .iconbtn.bar { background: var(--bar); }
+  .modes { position: absolute; top: 442px; left: 0; right: 0; display: flex; gap: 8px; padding: 0 16px; overflow: hidden; }
+  .chip { height: 40px; padding: 0 12px; border-radius: var(--r-pill); background: var(--surface-2); display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; flex: none; }
+  .chip .i { font-size: 16px; color: var(--label-2); }
+  .chip.on { background: var(--acc); color: var(--on-acc); font-weight: 600; }
+  .chip.on .i { color: var(--on-acc); }
+  .msgs { position: absolute; top: 494px; bottom: 104px; left: 0; right: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 0 16px; }
+  .b { max-width: 80%; padding: 8px 12px; border-radius: 16px; font-size: var(--fs-md); line-height: 1.45; }
+  .b.you { align-self: flex-end; background: var(--surface-3); border-bottom-right-radius: 6px; }
+  .b.cl { align-self: flex-start; background: var(--surface); border-bottom-left-radius: 6px; }
+  .composer { position: absolute; left: 16px; right: 16px; bottom: 36px; display: flex; align-items: center; gap: 8px; }
+  .field { flex: 1; height: 52px; border-radius: 26px; background: var(--surface-2); display: flex; align-items: center; padding: 0 20px; color: var(--label-3); }
+  .mic { width: 52px; height: 52px; border-radius: 50%; background: var(--acc); color: var(--on-acc); display: grid; place-items: center; font-size: 24px; flex: none; }
+  .mic.live { background: var(--danger); }
+  .heard { flex: 1; min-height: 52px; border-radius: 26px; background: var(--surface); display: flex; align-items: center; gap: 8px; padding: 0 20px; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <h1>Variant B · Conversation</h1>
+    <p class="lede">A chat with a window on the world. The camera is a card at the top, the modes are chips under it, and the conversation reads like Messages: your words on the right, Claude's on the left, a field and a microphone at the bottom.</p>
+  </div>
+  <div class="frames">
+
+    <div class="frame">
+      <div class="phone">
+        <div class="hdr">
+          <div class="status"><span class="dot" style="background:var(--success)"></span>Ready</div>
+          <span style="flex:1"></span>
+          <button class="iconbtn" aria-label="New conversation" data-i="edit_square"></button>
+          <button class="iconbtn" aria-label="Settings" data-i="settings"></button>
+        </div>
+        <div class="view"><div class="cam"></div>
+          <div class="over"><span class="pill"><span data-i="smartphone"></span>Phone camera</span><button class="iconbtn bar" aria-label="Use the glasses" data-i="eyeglasses"></button></div>
+        </div>
+        <div class="modes">
+          <span class="chip on"><span data-i="mode_image"></span>General</span><span class="chip"><span data-i="mode_build"></span>Mechanic</span><span class="chip"><span data-i="mode_thermostat"></span>HVAC</span><span class="chip"><span data-i="mode_water_drop"></span>Plumber</span>
+        </div>
+        <div class="msgs">
+          <div class="b you">What plant is this, and does it need more light?</div>
+          <div class="b cl">That's a pothos in a terracotta pot. The leaves are a healthy green, so the light by the window is fine.</div>
+        </div>
+        <div class="composer"><div class="field">Ask about what you see</div><button class="mic" aria-label="Talk" data-i="mic"></button></div>
+      </div>
+      <div class="frame-t">Ready</div>
+      <div class="frame-s">The camera, the modes and the last exchange are all on screen at once, with typing one tap away.</div>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="hdr">
+          <div class="status"><span class="dot" style="background:var(--danger)"></span>Listening</div>
+          <span style="flex:1"></span>
+          <button class="iconbtn" aria-label="New conversation" data-i="edit_square"></button>
+          <button class="iconbtn" aria-label="Settings" data-i="settings"></button>
+        </div>
+        <div class="view"><div class="cam"></div>
+          <div class="over"><span class="pill"><span data-i="smartphone"></span>Phone camera</span><button class="iconbtn bar" aria-label="Use the glasses" data-i="eyeglasses"></button></div>
+        </div>
+        <div class="modes">
+          <span class="chip on"><span data-i="mode_image"></span>General</span><span class="chip"><span data-i="mode_build"></span>Mechanic</span><span class="chip"><span data-i="mode_thermostat"></span>HVAC</span><span class="chip"><span data-i="mode_water_drop"></span>Plumber</span>
+        </div>
+        <div class="msgs">
+          <div class="b you">What plant is this, and does it need more light?</div>
+          <div class="b cl">That's a pothos in a terracotta pot. The leaves are a healthy green, so the light by the window is fine.</div>
+        </div>
+        <div class="composer"><div class="heard"><span data-i="graphic_eq" style="color:var(--danger)"></span>Read me what the screen says</div><button class="mic live" aria-label="Stop" data-i="mic_filled"></button></div>
+      </div>
+      <div class="frame-t">Listening</div>
+      <div class="frame-s">The field becomes the words heard so far; the microphone turns red.</div>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="hdr">
+          <div class="status"><span class="dot" style="background:var(--acc)"></span>Speaking</div>
+          <span style="flex:1"></span>
+          <button class="iconbtn" aria-label="New conversation" data-i="edit_square"></button>
+          <button class="iconbtn" aria-label="Settings" data-i="settings"></button>
+        </div>
+        <div class="view"><div class="cam"></div>
+          <div class="over"><span class="pill"><span data-i="smartphone"></span>Phone camera</span><button class="iconbtn bar" aria-label="Use the glasses" data-i="eyeglasses"></button></div>
+        </div>
+        <div class="modes">
+          <span class="chip on"><span data-i="mode_image"></span>General</span><span class="chip"><span data-i="mode_build"></span>Mechanic</span><span class="chip"><span data-i="mode_thermostat"></span>HVAC</span><span class="chip"><span data-i="mode_water_drop"></span>Plumber</span>
+        </div>
+        <div class="msgs">
+          <div class="b you">Read me what the screen says</div>
+          <div class="b cl">It's a document with a heading, "Q3 plan", and three short paragraphs. The first says the launch moves to the second week of October.</div>
+        </div>
+        <div class="composer"><div class="field">Ask about what you see</div><button class="mic" style="background:var(--surface-3);color:var(--ink)" aria-label="Stop speaking"><span style="width:18px;height:18px;border-radius:4px;background:var(--ink);display:block"></span></button></div>
+      </div>
+      <div class="frame-t">Speaking</div>
+      <div class="frame-s">The microphone becomes Stop while Claude speaks.</div>
+    </div>
+
+  </div>
+</div>
+</body>
+</html>

@@ -661,7 +661,7 @@ class SessionController @Inject constructor(
         }
     }
 
-    /** A mode pill was tapped (PARITY I2). It applies at once; saving it follows. */
+    /** A mode was tapped in the wheel (PARITY I2). It applies at once; saving it follows. */
     fun selectMode(id: String) {
         val current = _state.value.modes
         if (current.all.none { it.id == id } || current.activeId == id) return

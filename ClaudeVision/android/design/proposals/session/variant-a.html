@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Session, variant A: Viewfinder · Noxi Vision proposals</title>
+<link rel="stylesheet" href="../tokens.css">
+<script src="../icons.js"></script>
+<script src="../kit.js"></script>
+<style>
+  /* ── over the camera ── */
+  .cam { position: absolute; inset: 0; }
+  .top { position: absolute; z-index: 5; top: 44px; left: 16px; right: 16px; display: flex; align-items: center; justify-content: space-between; }
+  .status { height: 44px; padding: 0 16px 0 14px; border-radius: var(--r-pill); background: var(--bar); display: flex; align-items: center; gap: 8px;
+            font-size: var(--fs-sm); font-weight: 500; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .iconbtn { width: 44px; height: 44px; border-radius: var(--r-pill); background: var(--bar); display: grid; place-items: center; font-size: 20px; }
+
+  /* the caption: the last exchange, over the camera, above the deck */
+  .caption { position: absolute; z-index: 5; left: 16px; right: 16px; bottom: 188px; padding: 12px 16px 16px; border-radius: var(--r-card);
+             background: var(--bar); display: flex; flex-direction: column; gap: 4px; text-align: left; width: auto; }
+  .cap-h { display: flex; align-items: center; gap: 8px; font-size: var(--fs-xs); font-weight: 500; color: var(--label-3); }
+  .cap-h .grow { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cap-h .i { font-size: 16px; }
+  .cap-t { font-size: var(--fs-md); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .cap-live { font-size: var(--fs-lg); font-weight: 600; line-height: 1.15; letter-spacing: -.02em; }
+  .tools { display: flex; gap: 4px; align-items: center; margin-top: 4px; font-size: var(--fs-nav); font-weight: 500; color: var(--acc-text); }
+  .tools span { padding: 2px 6px; border-radius: var(--r-xs); background: var(--acc-soft); }
+
+  /* the deck: the camera's own bottom band, where every control lives */
+  .deck { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; padding: 12px 0 28px; background: var(--bar);
+          display: flex; flex-direction: column; gap: 12px; }
+  .wheel { display: flex; gap: 4px; justify-content: flex-start; padding: 0 16px; overflow: hidden; white-space: nowrap; }
+  .wheel button { height: 40px; padding: 0 14px; border-radius: var(--r-pill); font-size: var(--fs-sm); font-weight: 500; color: var(--label-2); flex: none; }
+  .wheel button.on { color: var(--ink); font-weight: 600; background: var(--acc-soft); box-shadow: inset 0 0 0 1px var(--acc-line); }
+  .controls { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 32px; }
+  .side { width: 52px; height: 52px; border-radius: var(--r-pill); background: var(--surface-2); display: grid; place-items: center; font-size: 24px; }
+  .side.r { justify-self: end; }
+  .side-l { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--fs-nav); font-weight: 500; color: var(--label-2); }
+  .side-l.r { justify-self: end; }
+
+  /* the shutter: a ring and a disc; the disc says what a tap does */
+  .main { width: 80px; height: 80px; border-radius: 50%; box-shadow: inset 0 0 0 3px var(--ink); display: grid; place-items: center; position: relative; }
+  .main .disc { width: 64px; height: 64px; border-radius: 50%; background: var(--acc); color: var(--on-acc); display: grid; place-items: center; font-size: 30px; }
+  .main.listening { box-shadow: inset 0 0 0 3px var(--danger); }
+  .main.listening .disc { background: var(--danger); }
+  .main.listening::after { content: ''; position: absolute; inset: -8px; border-radius: 50%; border: 3px solid rgb(242 120 124 / .3); }
+  .main.busy .disc { background: var(--surface-3); color: var(--ink); }
+  .stop { width: 22px; height: 22px; border-radius: 5px; background: var(--ink); }
+  .spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--label-4); border-top-color: var(--ink); }
+
+  .chips { position: absolute; z-index: 5; left: 0; right: 0; bottom: 188px; display: flex; gap: 8px; padding: 0 16px; overflow: hidden; }
+  .chip { height: 40px; padding: 0 14px; border-radius: var(--r-pill); background: var(--bar); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; flex: none; display: flex; align-items: center; }
+
+  /* the conversation, as a sheet */
+  .scrim { position: absolute; inset: 0; z-index: 6; background: rgb(0 0 0 / .45); }
+  .sheet { position: absolute; z-index: 7; left: 0; right: 0; bottom: 0; top: 76px; background: var(--elevated); border-radius: var(--r-card) var(--r-card) 0 0;
+           box-shadow: var(--shadow-lg); display: flex; flex-direction: column; }
+  .grab { width: 36px; height: 5px; border-radius: 3px; background: var(--label-4); margin: 8px auto 0; flex: none; }
+  .sheet-h { display: flex; align-items: center; gap: 8px; padding: 8px 16px 12px 24px; }
+  .sheet-h h2 { margin: 0; flex: 1; font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.02em; }
+  .btn-sm { height: 44px; padding: 0 16px; border-radius: var(--r-pill); background: var(--surface-2); display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); font-weight: 600; }
+  .btn-sm .i { font-size: 18px; }
+  .iconbtn.s2 { background: var(--surface-2); }
+  .msgs { flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 0 16px 12px; }
+  .b { max-width: 78%; padding: 8px 12px; border-radius: 16px; font-size: var(--fs-md); line-height: 1.45; }
+  .b.you { align-self: flex-end; background: var(--surface-3); border-bottom-right-radius: 6px; }
+  .b.cl { align-self: flex-start; background: var(--surface); border-bottom-left-radius: 6px; }
+  .b .meta { display: flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 500; color: var(--label-2); margin-bottom: 2px; }
+  .b.you .meta { justify-content: flex-end; }
+  .day { align-self: center; font-size: var(--fs-xs); color: var(--label-3); padding: 8px 0; }
+  .composer { display: flex; align-items: center; gap: 8px; margin: 0 16px 32px; padding: 4px 4px 4px 20px; min-height: 52px; border-radius: 26px; background: var(--surface-2); }
+  .composer .ph { flex: 1; color: var(--label-3); }
+  .send { width: 44px; height: 44px; border-radius: 50%; background: var(--acc); color: var(--on-acc); display: grid; place-items: center; font-size: 22px; }
+
+  /* not set up yet */
+  .empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 0 40px; text-align: center; }
+  .empty h2 { margin: 0; font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.02em; }
+  .empty p { margin: 0; color: var(--label-2); line-height: 1.45; }
+  .btn { height: 52px; padding: 0 24px; border-radius: var(--r-pill); background: var(--acc); color: var(--on-acc); font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .logo { width: 72px; color: var(--ink); }
+  .logo svg { width: 72px; height: auto; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <h1>Variant A · Viewfinder</h1>
+    <p class="lede">The camera is the screen. Every control lives in one band at the bottom, the way a camera app keeps them: the modes on a wheel, the talk button as a shutter, typing on the left and the camera source on the right. Claude's last answer sits just above the band as a caption; a tap opens the whole conversation.</p>
+  </div>
+
+  <div class="frames">
+
+    <div class="frame">
+      <div class="phone">
+        <div class="cam"></div>
+        <div class="top">
+          <div class="status"><span class="dot" style="background:var(--success)"></span>Ready</div>
+          <button class="iconbtn" aria-label="Settings" data-i="settings"></button>
+        </div>
+        <button class="caption" aria-label="Open the conversation">
+          <div class="cap-h"><span class="grow">You · What plant is this, and does it need more light?</span><span data-i="forum"></span></div>
+          <div class="cap-t">That's a pothos in a terracotta pot. The leaves are a healthy green, so the light by the window is fine; move it closer only if new leaves come in small and pale.</div>
+        </button>
+        <div class="deck">
+          <div class="wheel">
+            <span style="width:137px;flex:none"></span><button class="on">General</button><button>Mechanic</button><button>HVAC</button><button>Plumber</button>
+          </div>
+          <div class="controls">
+            <div class="side-l"><button class="side" aria-label="Type a message" data-i="keyboard"></button></div>
+            <button class="main" aria-label="Talk"><span class="disc" data-i="mic"></span></button>
+            <div class="side-l r"><button class="side" aria-label="Switch to the glasses" data-i="smartphone"></button></div>
+          </div>
+        </div>
+      </div>
+      <div class="frame-t">Ready</div>
+      <div class="frame-s">One status word, top left: the connection when it is down, what Claude is doing when it is up. Tap to talk, hold to talk until you let go.</div>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="cam"></div>
+        <div class="top">
+          <div class="status"><span class="dot" style="background:var(--danger)"></span>Listening</div>
+          <button class="iconbtn" aria-label="Settings" data-i="settings"></button>
+        </div>
+        <div class="caption">
+          <div class="cap-h"><span data-i="graphic_eq" style="color:var(--danger)"></span><span class="grow">Listening</span></div>
+          <div class="cap-live">Read me what the screen on the laptop says</div>
+        </div>
+        <div class="deck">
+          <div class="wheel">
+            <span style="width:137px;flex:none"></span><button class="on">General</button><button>Mechanic</button><button>HVAC</button><button>Plumber</button>
+          </div>
+          <div class="controls">
+            <div class="side-l"><button class="side" aria-label="Type a message" data-i="keyboard"></button></div>
+            <button class="main listening" aria-label="Stop listening"><span class="disc" data-i="mic_filled"></span></button>
+            <div class="side-l r"><button class="side" aria-label="Switch to the glasses" data-i="smartphone"></button></div>
+          </div>
+        </div>
+      </div>
+      <div class="frame-t">Listening</div>
+      <div class="frame-s">The words heard so far take the caption at 20 px. The shutter turns red with one ring around it.</div>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="cam"></div>
+        <div class="top">
+          <div class="status"><span class="dot" style="background:var(--acc)"></span>Speaking</div>
+          <button class="iconbtn" aria-label="Settings" data-i="settings"></button>
+        </div>
+        <button class="caption">
+          <div class="cap-h"><span class="grow">You · Read me what the screen on the laptop says</span><span data-i="forum"></span></div>
+          <div class="cap-t">It's a document with a heading, "Q3 plan", and three short paragraphs. The first says the launch moves to the second week of October.</div>
+          <div class="tools"><span data-i="mode_build" style="background:none;padding:0;font-size:12px"></span><span>describe_image</span></div>
+        </button>
+        <div class="deck">
+          <div class="wheel">
+            <span style="width:137px;flex:none"></span><button class="on">General</button><button>Mechanic</button><button>HVAC</button><button>Plumber</button>
+          </div>
+          <div class="controls">
+            <div class="side-l"><button class="side" aria-label="Type a message" data-i="keyboard"></button></div>
+            <button class="main busy" aria-label="Stop speaking"><span class="disc"><span class="stop"></span></span></button>
+            <div class="side-l r"><button class="side" aria-label="Switch to the glasses" data-i="smartphone"></button></div>
+          </div>
+        </div>
+      </div>
+      <div class="frame-t">Speaking</div>
+      <div class="frame-s">The shutter becomes Stop. Thinking looks the same with a spinner in the disc, and a tap cancels the wait.</div>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="cam"></div>
+        <div class="scrim"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="sheet-h">
+            <h2>Conversation</h2>
+            <button class="btn-sm"><span data-i="edit_square"></span>New</button>
+            <button class="iconbtn s2" aria-label="Close" data-i="close"></button>
+          </div>
+          <div class="msgs">
+            <div class="day">Today 9:38</div>
+            <div class="b you"><div class="meta"><span data-i="photo_camera"></span>You</div>What plant is this, and does it need more light?</div>
+            <div class="b cl"><div class="meta">Claude</div>That's a pothos in a terracotta pot. The leaves are a healthy green, so the light by the window is fine; move it closer only if new leaves come in small and pale.</div>
+            <div class="b you"><div class="meta"><span data-i="photo_camera"></span>You</div>Read me what the screen on the laptop says</div>
+            <div class="b cl"><div class="meta">Claude</div>It's a document with a heading, "Q3 plan", and three short paragraphs. The first says the launch moves to the second week of October.</div>
+          </div>
+          <div class="composer"><span class="ph">Message</span><button class="send" aria-label="Send" data-i="arrow_upward"></button></div>
+        </div>
+      </div>
+      <div class="frame-t">The conversation</div>
+      <div class="frame-s">A sheet from the caption. New conversation lives here, not in the bottom band, so it is never one stray tap away.</div>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="top">
+          <div class="status"><span class="dot" style="background:var(--danger)"></span>Not set up</div>
+          <button class="iconbtn" style="background:var(--surface-2)" aria-label="Settings" data-i="settings"></button>
+        </div>
+        <div class="empty">
+          <div class="logo" data-i="noxi_logo"></div>
+          <h2>Set up Noxi Vision</h2>
+          <p>Connect to the server on your computer, then ask Claude about anything you point at</p>
+          <button class="btn">Open settings</button>
+        </div>
+      </div>
+      <div class="frame-t">Not set up</div>
+      <div class="frame-s">An empty state is one sentence and one action. The band waits until there is something to talk to.</div>
+    </div>
+
+  </div>
+</div>
+</body>
+</html>

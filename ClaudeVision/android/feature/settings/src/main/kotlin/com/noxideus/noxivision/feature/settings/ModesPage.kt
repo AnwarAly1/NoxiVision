@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SwipeToDismissBox
@@ -34,6 +33,7 @@ import com.noxideus.noxivision.core.ui.component.RowInsetTile
 import com.noxideus.noxivision.core.ui.component.Section
 import com.noxideus.noxivision.core.ui.component.NoxiCard
 import com.noxideus.noxivision.core.ui.component.NoxiSwitch
+import com.noxideus.noxivision.core.ui.component.NoxiToastVisuals
 import com.noxideus.noxivision.core.ui.icon.NoxiIcons
 import com.noxideus.noxivision.core.ui.icon.iconRes
 import com.noxideus.noxivision.core.ui.icon.uiColor
@@ -41,12 +41,12 @@ import com.noxideus.noxivision.core.ui.theme.Graphite
 import com.noxideus.noxivision.core.ui.theme.Radius
 
 /**
- * iOS Vision Modes section (SettingsView.swift:189-290, PARITY I5–I8): the active mode, a
- * switch per built-in mode, the custom modes (tap to edit, swipe left to delete, with Undo),
- * and Add Custom Mode.
+ * Modes (iOS SettingsView.swift:189-290, PARITY I5–I8): the active mode, a switch per built-in
+ * mode, then the custom modes (tap to edit, swipe left to delete) and Add custom mode. A deletion,
+ * here or in the editor, is followed by an Undo toast, never a confirm (DESIGN.md §11).
  */
 @Composable
-internal fun ModesSection(
+internal fun ModesContent(
     viewModel: ModesViewModel,
     snackbarHostState: SnackbarHostState,
     onOpenEditor: (modeId: String?) -> Unit,
@@ -59,30 +59,30 @@ internal fun ModesSection(
     LaunchedEffect(deleted) {
         val mode = deleted?.mode ?: return@LaunchedEffect
         val result = snackbarHostState.showSnackbar(
-            message = deletedMessage.orEmpty(),
-            actionLabel = undo,
-            // Long (10 s): time to notice a swipe made by mistake.
-            duration = SnackbarDuration.Long,
+            NoxiToastVisuals(message = deletedMessage.orEmpty(), actionLabel = undo, icon = NoxiIcons.Delete),
         )
         if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete() else viewModel.deletionSettled(mode)
     }
 
-    Section(title = stringResource(R.string.settings_section_modes), footer = stringResource(R.string.settings_modes_help)) {
+    NoxiCard { ActiveModeRow(state.active) }
+    Section(title = stringResource(R.string.settings_modes_built_in), footer = stringResource(R.string.settings_modes_built_in_help)) {
         NoxiCard {
-            ActiveModeRow(state.active)
-            state.builtIn.forEach { row ->
-                RowDivider(RowInsetTile)
+            state.builtIn.forEachIndexed { index, row ->
+                if (index > 0) RowDivider(RowInsetTile)
                 BuiltInModeRowView(row, onShownChange = { viewModel.setShown(row.mode.id, it) })
             }
+        }
+    }
+    Section(title = stringResource(R.string.settings_modes_custom_title), footer = stringResource(R.string.settings_modes_custom_help)) {
+        NoxiCard {
             state.custom.forEach { mode ->
-                RowDivider(RowInsetTile)
                 CustomModeRow(
                     mode = mode,
                     onEdit = { onOpenEditor(mode.id) },
-                    onDelete = { viewModel.delete(mode) },
+                    onDelete = { viewModel.delete(mode.id) },
                 )
+                RowDivider(RowInsetTile)
             }
-            RowDivider(RowInsetTile)
             ListRow(
                 title = stringResource(R.string.settings_modes_add),
                 leading = { IconTile(NoxiIcons.AddCircle, tint = Graphite.Ink) },

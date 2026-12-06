@@ -20,7 +20,7 @@ import com.noxideus.noxivision.R
 import com.noxideus.noxivision.core.model.AppPermission
 import com.noxideus.noxivision.core.model.PermissionRequester
 import com.noxideus.noxivision.core.model.PermissionResult
-import com.noxideus.noxivision.core.ui.component.PermissionRationaleDialog
+import com.noxideus.noxivision.core.ui.component.PermissionRationaleSheet
 import com.noxideus.noxivision.core.ui.icon.NoxiIcons
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.StateFlow
@@ -85,10 +85,12 @@ fun PermissionHost(viewModel: PermissionViewModel = hiltViewModel()) {
         AppPermission.BLUETOOTH -> Triple(NoxiIcons.Bluetooth, R.string.permission_bluetooth_title, R.string.permission_bluetooth_body)
         AppPermission.NOTIFICATIONS -> Triple(NoxiIcons.Notifications, R.string.permission_notifications_title, R.string.permission_notifications_body)
     }
-    PermissionRationaleDialog(
+    PermissionRationaleSheet(
         icon = icon,
         title = stringResource(title),
         body = stringResource(body),
+        continueLabel = stringResource(com.noxideus.noxivision.core.ui.R.string.noxi_action_continue),
+        notNowLabel = stringResource(com.noxideus.noxivision.core.ui.R.string.noxi_action_not_now),
         onContinue = {
             systemPromptShown = true
             launcher.launch(name)

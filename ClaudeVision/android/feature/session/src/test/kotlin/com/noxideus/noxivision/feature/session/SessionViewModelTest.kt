@@ -13,7 +13,6 @@ import com.noxideus.noxivision.core.model.PermissionResult
 import com.noxideus.noxivision.core.model.ServerType
 import com.noxideus.noxivision.core.model.SpeechSettings
 import com.noxideus.noxivision.core.network.ServerEvent
-import com.noxideus.noxivision.core.network.health.ServerKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -143,21 +142,6 @@ class SessionViewModelTest {
             assertThat(vm.uiState.value.mainButton).isEqualTo(MainButton.CONNECT)
             assertThat(vm.uiState.value.canConnect).isTrue()
         }
-    }
-
-    @Test
-    fun `the top bar knows which server answered`() = runTest(dispatcher) {
-        val vm = viewModel()
-        assertThat(vm.uiState.value.serverType).isNull()
-
-        transport.serverKind.value = ServerKind.Gateway(uptimeSeconds = 12.0)
-        assertThat(vm.uiState.value.serverType).isEqualTo(ServerType.GATEWAY)
-
-        transport.serverKind.value = ServerKind.Channel(clients = 1, tts = false, authRequired = true)
-        assertThat(vm.uiState.value.serverType).isEqualTo(ServerType.CHANNEL)
-
-        transport.serverKind.value = ServerKind.Unknown
-        assertThat(vm.uiState.value.serverType).isNull()
     }
 
     @Test

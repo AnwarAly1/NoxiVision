@@ -44,11 +44,11 @@ Compose BOM 2026.12.00, OkHttp 5.5.1, kotlinx.serialization 1.13.0, coroutines
 | STT | `android.speech.SpeechRecognizer`, on-device preferred | §6.3 |
 | TTS | Media3 ExoPlayer (server MP3 and ElevenLabs MP3), Android `TextToSpeech` fallback | §6.4 |
 | Audio routing | `AudioManager.setCommunicationDevice` (API 31+), `startBluetoothSco` (API 29–30) | §6.5 |
-| Navigation | Navigation Compose, type-safe routes | Session · Settings · Mode editor · Glasses setup |
+| Navigation | Navigation Compose, type-safe routes | Session · the settings graph: the index, a page per subject, the mode editor and glasses setup, sharing one SettingsViewModel and one ModesViewModel |
 | Icons | Material Symbols imported as vector drawables, about 61 icons | Avoids `material-icons-extended` |
 | Look | NoxForge's design system: the Graphite theme (dark), IBM Plex Sans 400 / 500 / 600 bundled as TTF (SIL OFL 1.1, licence in `core/ui/src/main/assets/licenses/`), its type, radius and spacing scales and components | §3 `core:ui`; PARITY Δ L1 |
 | Build | Gradle Kotlin DSL, version catalog, convention plugins in `build-logic/` | |
-| Tests | JUnit 4, kotlinx-coroutines-test, Turbine, Truth; fakes rather than mocks | §12 |
+| Tests | JUnit 4, kotlinx-coroutines-test, Turbine, Truth; fakes rather than mocks. Robolectric 4.18.1 + Roborazzi 1.81.0 draw the screens on the JVM, opt-in | §12 |
 
 ## 3. Module layout
 
@@ -63,10 +63,11 @@ ClaudeVision/android/
 │                             (/chat), HealthProbe, ElevenLabsClient, Backoff
 ├── core/data/                Android. DataStore serializers, Keystore SecretCipher, SettingsRepository,
 │                             ModesRepository
-├── core/ui/                  Android + Compose. NoxForge Graphite theme (Color, Type, Shape, press wash),
-│                             IBM Plex Sans, Material Symbols vectors, shared components (card, section,
-│                             list row, pill buttons, round icon button, segmented control, switch,
-│                             slider, field, dialog, connection status, toast banner, turn-state pill)
+├── core/ui/                  Android + Compose. NoxForge Graphite theme (Color, Type, Shape, Motion, press
+│                             wash), IBM Plex Sans, Material Symbols vectors, shared components (card,
+│                             grouped section, list row, form row, pill buttons, round icon button, chip,
+│                             segmented control, switch, slider, field, sheet and choice sheet, permission
+│                             rationale sheet, toast, banner, connection status), android/design/DESIGN.md
 ├── media/camera/             Android (created in Phase 3, CameraX 1.7.0). PhoneCameraSource, FrameThrottle, JpegEncoder,
 │                             CameraPreview composable; BarcodeReader (ML Kit, Phase 5)
 ├── media/audio/              Android (created in Phase 4). AndroidSpeechToText + MicFeed (the app's mic for the
@@ -77,9 +78,11 @@ ClaudeVision/android/
 │                             (registration callback, Meta AI permission), DatGlassesManager, GlassesSource,
 │                             Hevc + HevcDecoder, Yuv, GlassesFrameProcessor, GlassesPreview composable;
 │                             debug: MockGlassesSimulator (MockDeviceKit) and its HEVC test clip
-├── feature/session/          SessionController (state machine), SessionViewModel, main screen
-└── feature/settings/         Settings screen, vision-mode management (list, add, edit), glasses setup;
-                              SettingsViewModel
+├── feature/session/          SessionController (state machine), SessionViewModel, main screen: status
+│                             capsule, caption, deck (mode wheel, shutter), conversation sheet
+└── feature/settings/         Settings index and a page per subject (Server, Modes, Camera, Glasses,
+                              Voice, Background), the custom-mode editor, glasses setup;
+                              SettingsViewModel, ModesViewModel
 ```
 
 ```text
@@ -269,7 +272,7 @@ interface ClaudeTransport {
 - `RoutingTransport` is the one `SessionTransport` the app uses. It runs the
   Auto detection (PROTOCOL §3), picks the Channel or Gateway transport, and
   forwards its connection state and events. It also says which server is
-  connected (`serverKind`), for the top bar, the notification and Settings.
+  connected (`serverKind`), for the notification and Settings' connection card.
 - Two states stop a session on a setting, with no retries: `KeyRejected` and
   `WrongServer(found)`, next to the Channel mode's `AuthFailed`.
 - `Endpoint` carries `baseUrl`, token, mode and gateway key. The client is
@@ -755,6 +758,11 @@ Phases 1–5 have **no dependency on DAT, Meta accounts or glasses**. The
   Run it whenever the model, the phrases, the threshold or sherpa-onnx
   changes. It ends with "Process crashed" on the bad `-mobile` model, and the
   voices test fails on the first phrase list (7 of 32 missed).
+- **Screens on the JVM** (opt-in, `-Pscreenshots`): `SessionScreenshotTest` and
+  `SettingsScreenshotTest` draw the session in each state and every Settings page
+  with Robolectric and Roborazzi, into `feature/*/build/outputs/roborazzi/`, for
+  looking at without a phone (android/design/README.md). They are left out of
+  the usual run; the pictures are not compared or checked in.
 - **Device checklist per phase** (manual on the S26 Ultra): permissions,
   routing, screen-off, Samsung battery behavior.
 - **Voice on the emulator** (Phase 4, when the phone is not at hand): an API 36

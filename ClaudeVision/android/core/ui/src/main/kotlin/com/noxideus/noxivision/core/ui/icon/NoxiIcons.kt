@@ -28,11 +28,14 @@ object NoxiIcons {
     val ContentPaste = R.drawable.noxi_ic_content_paste
     val Delete = R.drawable.noxi_ic_delete
     val Download = R.drawable.noxi_ic_download
+    val EditSquare = R.drawable.noxi_ic_edit_square
     val Error = R.drawable.noxi_ic_error
     val Eyeglasses = R.drawable.noxi_ic_eyeglasses
+    val Forum = R.drawable.noxi_ic_forum
     /** Material Symbols "public"; also a mode glyph. */
     val Globe = R.drawable.noxi_mode_public
     val GraphicEq = R.drawable.noxi_ic_graphic_eq
+    val Keyboard = R.drawable.noxi_ic_keyboard
     val Lan = R.drawable.noxi_ic_lan
     val Link = R.drawable.noxi_ic_link
     val LinkOff = R.drawable.noxi_ic_link_off

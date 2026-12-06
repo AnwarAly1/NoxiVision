@@ -3,7 +3,7 @@ package com.noxideus.noxivision.core.model
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
-/** The five session states shown in the state pill (PARITY L2, iOS SessionViewModel). */
+/** The five session states shown in the status capsule (PARITY L2, iOS SessionViewModel). */
 enum class TurnState { DISCONNECTED, READY, LISTENING, THINKING, SPEAKING }
 
 /**

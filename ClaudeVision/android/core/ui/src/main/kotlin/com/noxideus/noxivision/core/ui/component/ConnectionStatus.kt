@@ -112,7 +112,7 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier) {
     )
 }
 
-/** Dot + headline (+ optional detail line). Used in the session top bar and in Settings. */
+/** Dot + headline (+ optional detail line), on Settings' connection card. */
 @Composable
 fun ConnectionStatus(
     state: ConnectionState,

@@ -10,13 +10,11 @@ import com.noxideus.noxivision.core.model.ConnectionState
 import com.noxideus.noxivision.core.model.FrameError
 import com.noxideus.noxivision.core.model.FrameSourceStatus
 import com.noxideus.noxivision.core.model.FrameSourceType
-import com.noxideus.noxivision.core.model.ServerType
 import com.noxideus.noxivision.core.model.TranscriptEntry
 import com.noxideus.noxivision.core.model.TurnState
 import com.noxideus.noxivision.core.model.VisionMode
 import com.noxideus.noxivision.core.model.WakeWordState
 import com.noxideus.noxivision.core.model.isActive
-import com.noxideus.noxivision.core.network.health.ServerKind
 import com.noxideus.noxivision.media.camera.CameraPreviewHost
 import com.noxideus.noxivision.wearables.GlassesPreviewHost
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -81,8 +79,6 @@ enum class NoticeAction {
 
 data class SessionUiState(
     val connection: ConnectionState = ConnectionState.Idle,
-    /** The server last found at the address; null until one answers (PARITY A6). */
-    val serverType: ServerType? = null,
     val turn: TurnState = TurnState.DISCONNECTED,
     val banner: SessionBanner? = null,
     val configured: Boolean = false,
@@ -106,7 +102,7 @@ data class SessionUiState(
     val liveTranscript: String? = null,
     /** False when the phone has no speech recognizer: the mic button shows the mic as off. */
     val micAvailable: Boolean = true,
-    /** The mode pills, in order (PARITY I2, I5). */
+    /** The mode wheel's modes, in order (PARITY I2, I5). */
     val modes: List<VisionMode> = emptyList(),
     val activeMode: VisionMode = BuiltInModes.General,
     /** A code the camera read, offered to send or copy (PARITY D4). */
@@ -206,11 +202,6 @@ class SessionViewModel @Inject constructor(
             val glasses = state.source == FrameSourceType.GLASSES
             return SessionUiState(
                 connection = connection,
-                serverType = when (state.serverKind) {
-                    is ServerKind.Channel -> ServerType.CHANNEL
-                    is ServerKind.Gateway -> ServerType.GATEWAY
-                    ServerKind.Unknown, null -> null
-                },
                 turn = state.turn,
                 banner = state.banner,
                 configured = state.configured,

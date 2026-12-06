@@ -4,13 +4,10 @@ import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import com.noxideus.noxivision.core.model.BuiltInModes
 import com.noxideus.noxivision.core.model.ModeDraft
-import com.noxideus.noxivision.core.model.ModesRepository
 import com.noxideus.noxivision.core.model.ModesState
 import com.noxideus.noxivision.core.model.VisionMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -23,43 +20,6 @@ import org.junit.Test
 /** PARITY I5–I8: the Vision Modes section and the custom mode form. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ModesViewModelTest {
-
-    /** In memory, with the rules of the DataStore repository (tested in core:data). */
-    private class FakeModes(initial: ModesState = ModesState()) : ModesRepository {
-        val stored = MutableStateFlow(initial)
-        override val state: Flow<ModesState> = stored
-        private var ids = 0
-
-        override suspend fun setActive(id: String) {
-            stored.value = stored.value.copy(activeId = id)
-        }
-
-        override suspend fun setBuiltInShown(id: String, shown: Boolean) {
-            val hidden = stored.value.hiddenBuiltInIds
-            stored.value = stored.value.copy(hiddenBuiltInIds = if (shown) hidden - id else hidden + id)
-        }
-
-        override suspend fun addCustom(draft: ModeDraft): VisionMode {
-            val mode = draft.toMode("custom_${++ids}")
-            stored.value = stored.value.copy(custom = stored.value.custom + mode)
-            return mode
-        }
-
-        override suspend fun updateCustom(id: String, draft: ModeDraft) {
-            stored.value = stored.value.copy(custom = stored.value.custom.map { if (it.id == id) draft.toMode(id) else it })
-        }
-
-        override suspend fun deleteCustom(id: String) {
-            val s = stored.value
-            stored.value = s.copy(custom = s.custom.filterNot { it.id == id }, activeId = if (s.activeId == id) "general" else s.activeId)
-        }
-
-        override suspend fun restoreCustom(mode: VisionMode, index: Int, active: Boolean) {
-            val s = stored.value
-            val custom = s.custom.toMutableList().apply { add(index.coerceIn(0, size), mode) }
-            stored.value = s.copy(custom = custom, activeId = if (active) mode.id else s.activeId)
-        }
-    }
 
     private val chef = ModeDraft(name = "Chef", systemPrompt = "You are a chef.", quickActions = "What can I cook?").toMode("custom_chef")
     private val tutor = ModeDraft(name = "Tutor", systemPrompt = "You are a tutor.").toMode("custom_tutor")
@@ -108,7 +68,7 @@ class ModesViewModelTest {
         val vm = ModesViewModel(repo)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
 
-        vm.delete(chef)
+        vm.delete(chef.id)
         assertThat(vm.deleted.value).isEqualTo(DeletedMode(chef, index = 0, wasActive = true))
         assertThat(repo.stored.value.custom).containsExactly(tutor)
         assertThat(repo.stored.value.activeId).isEqualTo("general")
@@ -125,7 +85,7 @@ class ModesViewModelTest {
         val vm = ModesViewModel(repo)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
 
-        vm.delete(tutor)
+        vm.delete(tutor.id)
         vm.deletionSettled(tutor)
         assertThat(vm.deleted.value).isNull()
         vm.undoDelete()
@@ -185,12 +145,25 @@ class ModesViewModelTest {
     }
 
     @Test
-    fun `Delete in the form deletes the mode and closes`() = runTest {
+    fun `Delete in the form works while the list is off screen, and can be undone`() = runTest {
+        val repo = FakeModes(ModesState(custom = listOf(chef, tutor)))
+        val vm = ModesViewModel(repo)
+        // Nobody collects the state: the editor is on screen, not the list.
+        vm.delete("custom_tutor")
+        assertThat(vm.deleted.value).isEqualTo(DeletedMode(tutor, index = 1, wasActive = false))
+        assertThat(repo.stored.value.custom).containsExactly(chef)
+
+        vm.undoDelete()
+        assertThat(repo.stored.value.custom).containsExactly(chef, tutor).inOrder()
+    }
+
+    @Test
+    fun `deleting a mode that is gone does nothing`() = runTest {
         val repo = FakeModes(ModesState(custom = listOf(chef)))
-        val vm = ModeEditorViewModel(repo, SavedStateHandle(mapOf(ModeEditorViewModel.MODE_ID_ARG to "custom_chef")))
-        vm.delete()
-        assertThat(repo.stored.value.custom).isEmpty()
-        assertThat(vm.closed).isTrue()
+        val vm = ModesViewModel(repo)
+        vm.delete("custom_gone")
+        assertThat(vm.deleted.value).isNull()
+        assertThat(repo.stored.value.custom).containsExactly(chef)
     }
 
     @Test

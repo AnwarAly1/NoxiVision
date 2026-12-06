@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings · Noxi Vision proposals</title>
+<link rel="stylesheet" href="../tokens.css">
+<script src="../icons.js"></script>
+<script src="../kit.js"></script>
+<style>
+  .scroll { position: absolute; inset: 36px 0 0; padding: 8px 16px 48px; display: flex; flex-direction: column; gap: 24px; overflow: hidden; }
+  .hdr { display: flex; align-items: center; gap: 12px; min-height: 52px; }
+  .hdr h1 { margin: 0; flex: 1; font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.02em; line-height: 1.15; }
+  .hdr h1.c { font-size: var(--fs-lg); }
+  .iconbtn { width: 44px; height: 44px; border-radius: var(--r-pill); background: var(--surface-2); display: grid; place-items: center; font-size: 20px; flex: none; }
+  .sect { display: flex; flex-direction: column; gap: 8px; }
+  .sect-t { padding: 0 2px; font-size: var(--fs-xs); font-weight: 500; color: var(--label-3); }
+  .sect-b { background: var(--surface); border-radius: var(--r-card); overflow: hidden; }
+  .sect-f { padding: 0 2px; font-size: var(--fs-xs); color: var(--label-3); line-height: 1.5; }
+  .lrow { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 12px 16px; position: relative; width: 100%; text-align: left; }
+  .lrow + .lrow::before { content: ''; position: absolute; left: 16px; right: 0; top: 0; height: 1px; background: var(--sep); }
+  .tiles .lrow + .lrow::before { left: 60px; }
+  .tile { width: 32px; height: 32px; border-radius: var(--r-sm); background: var(--surface-2); display: grid; place-items: center; font-size: 18px; color: var(--label-2); flex: none; }
+  .m { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .t { font-size: var(--fs-md); line-height: 1.3; }
+  .s { font-size: var(--fs-xs); color: var(--label-3); line-height: 1.4; }
+  .v { font-size: var(--fs-md); color: var(--label-3); text-align: right; }
+  .chev { color: var(--label-4); font-size: 20px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .btn-sm { height: 44px; padding: 0 16px; border-radius: var(--r-pill); background: var(--surface-2); font-size: var(--fs-sm); font-weight: 600; flex: none; }
+  .btn { height: 52px; border-radius: var(--r-pill); background: var(--surface-2); font-weight: 600; flex: 1; }
+  .btn.p { background: var(--acc); color: var(--on-acc); }
+  .inl { flex: 1; min-width: 0; text-align: right; font-size: var(--fs-md); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .inl.ph { color: var(--label-3); }
+  .ic { color: var(--label-2); font-size: 20px; width: 40px; height: 40px; display: grid; place-items: center; flex: none; margin: -8px -8px -8px 0; }
+  .seg { display: flex; padding: 3px; border-radius: var(--r-pill); background: var(--surface-2); }
+  .seg button { flex: 1; height: 40px; border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 500; color: var(--label-2); }
+  .seg button.on { color: var(--ink); font-weight: 600; background: var(--acc-soft); box-shadow: inset 0 0 0 1px var(--acc-line); }
+  .sw { width: 50px; height: 30px; border-radius: var(--r-pill); background: var(--surface-3); padding: 3px; display: flex; flex: none; }
+  .sw i { width: 24px; height: 24px; border-radius: 50%; background: var(--label-3); }
+  .sw.on { background: var(--acc); justify-content: flex-end; }
+  .sw.on i { background: var(--on-acc); }
+  .slider { padding: 4px 16px 16px; }
+  .slider .track { height: 4px; border-radius: 2px; background: var(--surface-3); position: relative; margin-top: 12px; }
+  .slider .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--acc); }
+  .slider .knob { position: absolute; top: -10px; width: 24px; height: 24px; border-radius: 50%; background: var(--acc); margin-left: -12px; }
+  .about { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--label-3); font-size: var(--fs-xs); text-align: center; padding-top: 8px; }
+  .about svg { width: 44px; height: auto; margin-bottom: 4px; }
+  .result { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-sm); }
+  .scrim { position: absolute; inset: 0; z-index: 6; background: rgb(0 0 0 / .45); }
+  .sheet { position: absolute; z-index: 7; left: 0; right: 0; bottom: 0; padding-bottom: 40px; background: var(--elevated); border-radius: var(--r-card) var(--r-card) 0 0; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; gap: 16px; }
+  .grab { width: 36px; height: 5px; border-radius: 3px; background: var(--label-4); margin: 8px auto 0; flex: none; }
+  .sheet h2 { margin: 0 24px; font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.02em; }
+  .check { color: var(--acc); font-size: 20px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <h1>Settings · one page per subject</h1>
+    <p class="lede">The single page of nine sections becomes an index of subjects, as NoxForge's Settings is: the connection first, because it is the one thing you come here to do, then a row per subject with what it is set to. A subject opens its own page of grouped rows, and a choice opens a sheet.</p>
+  </div>
+  <div class="frames">
+
+    <div class="frame">
+      <div class="phone"><div class="scroll">
+        <div class="hdr"><button class="iconbtn" data-i="chevron_left"></button><h1>Settings</h1></div>
+        <div class="sect-b"><div class="lrow">
+          <span class="dot" style="background:var(--success)"></span>
+          <span class="m"><span class="t" style="font-weight:600">Connected</span><span class="s">Channel server · 192.168.1.20:18790</span></span>
+          <button class="btn-sm">Disconnect</button>
+        </div></div>
+        <div class="sect-b tiles">
+          <div class="lrow"><span class="tile" data-i="lan"></span><span class="m"><span class="t">Server</span><span class="s">192.168.1.20 · Auto</span></span><span class="chev" data-i="chevron_right"></span></div>
+          <div class="lrow"><span class="tile" data-i="mode_image"></span><span class="m"><span class="t">Modes</span><span class="s">General · 9 shown</span></span><span class="chev" data-i="chevron_right"></span></div>
+          <div class="lrow"><span class="tile" data-i="photo_camera"></span><span class="m"><span class="t">Camera</span><span class="s">Phone · a frame every 1 s</span></span><span class="chev" data-i="chevron_right"></span></div>
+          <div class="lrow"><span class="tile" data-i="eyeglasses"></span><span class="m"><span class="t">Glasses</span><span class="s">Not registered</span></span><span class="chev" data-i="chevron_right"></span></div>
+          <div class="lrow"><span class="tile" data-i="graphic_eq"></span><span class="m"><span class="t">Voice</span><span class="s">Hey Claude on · English (United States)</span></span><span class="chev" data-i="chevron_right"></span></div>
+          <div class="lrow"><span class="tile" data-i="bolt"></span><span class="m"><span class="t">Background</span><span class="s" style="color:var(--warning)">Battery optimised · may stop with the screen off</span></span><span class="chev" data-i="chevron_right"></span></div>
+        </div>
+        <div class="about"><span data-i="noxi_logo"></span><span style="color:var(--label-2);font-weight:500">Noxi Vision</span><span>Version 0.9.0</span></div>
+      </div></div>
+      <div class="frame-t">The index</div>
+      <div class="frame-s">Seven rows instead of a page you scroll through looking for one switch. A problem shows on its row, in its status colour.</div>
+    </div>
+
+    <div class="frame">
+      <div class="phone"><div class="scroll">
+        <div class="hdr"><button class="iconbtn" data-i="chevron_left"></button><h1 class="c">Server</h1></div>
+        <div class="sect">
+          <div class="sect-b">
+            <div class="lrow"><span class="t">Address</span><span class="inl">192.168.1.20</span></div>
+            <div class="lrow"><span class="t">Port</span><span class="inl">18790</span></div>
+            <div class="lrow"><span class="t">Token</span><span class="inl">••••••••••••••</span><span class="ic" data-i="content_paste"></span><span class="ic" data-i="visibility"></span></div>
+          </div>
+          <div class="sect-f">The token is on the server's status page, under Channel token</div>
+        </div>
+        <div class="sect">
+          <div class="sect-t">Server type</div>
+          <div class="seg"><button class="on">Auto</button><button>Channel</button><button>Gateway</button></div>
+          <div class="sect-f">Finds the server on its own: a channel server first, then a Gateway</div>
+        </div>
+        <div style="display:flex;gap:8px"><button class="btn p">Save</button><button class="btn">Test</button></div>
+        <div class="result"><span data-i="check_circle" style="color:var(--success);font-size:20px"></span><span>The channel server answered, and it speaks its replies itself</span></div>
+      </div></div>
+      <div class="frame-t">A subject: Server</div>
+      <div class="frame-s">A form as grouped rows: the name on the left, the value typed on the right. Save and Test side by side at one height.</div>
+    </div>
+
+    <div class="frame">
+      <div class="phone"><div class="scroll">
+        <div class="hdr"><button class="iconbtn" data-i="chevron_left"></button><h1 class="c">Voice</h1></div>
+        <div class="sect">
+          <div class="sect-b"><div class="lrow"><span class="m"><span class="t">Hey Claude</span><span class="s">Listens for it, even with the app closed</span></span><span class="sw on"><i></i></span></div></div>
+        </div>
+        <div class="sect">
+          <div class="sect-t">Speech</div>
+          <div class="sect-b">
+            <div class="lrow"><span class="m"><span class="t">Language</span><span class="s">On this phone</span></span><span class="v">English (United States)</span><span class="chev" data-i="chevron_right"></span></div>
+            <div class="lrow" style="flex-direction:column;align-items:stretch;gap:0;padding-bottom:4px"><div style="display:flex"><span class="t" style="flex:1">Pause before sending</span><span class="v">1.5 s</span></div></div>
+            <div class="slider"><div class="track"><div class="fill" style="width:30%"></div><div class="knob" style="left:30%"></div></div></div>
+          </div>
+        </div>
+        <div class="sect">
+          <div class="sect-t">Replies</div>
+          <div class="sect-b">
+            <div class="lrow"><span class="t" style="flex:1">ElevenLabs key</span><span class="inl ph">Not set</span><span class="ic" data-i="content_paste"></span></div>
+            <div class="lrow"><span class="t" style="flex:1">Voice</span><span class="v">This phone's voice</span></div>
+          </div>
+          <div class="sect-f">With your own ElevenLabs key, replies are read in a voice you choose. The key stays on this phone, encrypted</div>
+        </div>
+      </div></div>
+      <div class="frame-t">A subject: Voice</div>
+      <div class="frame-s">Sentence case section names above their cards, what a section does under it.</div>
+    </div>
+
+    <div class="frame">
+      <div class="phone"><div class="scroll">
+        <div class="hdr"><button class="iconbtn" data-i="chevron_left"></button><h1 class="c">Voice</h1></div>
+      </div>
+        <div class="scrim"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <h2>Speech language</h2>
+          <div class="sect-b" style="margin:0 16px">
+            <div class="lrow"><span class="m"><span class="t">Arabic (Morocco)</span><span class="s">ar-MA · on this phone</span></span></div>
+            <div class="lrow"><span class="m"><span class="t">English (United States)</span><span class="s">en-US · on this phone</span></span><span class="check" data-i="check"></span></div>
+            <div class="lrow"><span class="m"><span class="t">French (France)</span><span class="s">fr-FR · can be downloaded</span></span><span class="ic" data-i="download"></span></div>
+            <div class="lrow"><span class="m"><span class="t">Spanish (Spain)</span><span class="s">es-ES · online only</span></span></div>
+          </div>
+          <div class="sect-f" style="margin:0 18px">Languages on this phone work without a connection</div>
+        </div>
+      </div>
+      <div class="frame-t">A choice: a sheet</div>
+      <div class="frame-s">A list of choices rises from the bottom with a grabber, the current one checked. A tap picks and closes.</div>
+    </div>
+
+  </div>
+</div>
+</body>
+</html>

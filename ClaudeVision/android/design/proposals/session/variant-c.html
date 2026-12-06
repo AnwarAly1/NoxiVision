@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Session, variant C: Assistant card · Noxi Vision proposals</title>
+<link rel="stylesheet" href="../tokens.css">
+<script src="../icons.js"></script>
+<script src="../kit.js"></script>
+<style>
+  .cam { position: absolute; inset: 0; }
+  .top { position: absolute; z-index: 5; top: 44px; left: 16px; right: 16px; display: flex; align-items: center; justify-content: space-between; }
+  .status { height: 44px; padding: 0 16px 0 14px; border-radius: var(--r-pill); background: var(--bar); display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); font-weight: 500; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .iconbtn { width: 44px; height: 44px; border-radius: var(--r-pill); background: var(--bar); display: grid; place-items: center; font-size: 20px; flex: none; }
+  .card { position: absolute; z-index: 5; left: 12px; right: 12px; bottom: 28px; padding: 12px 12px 16px; border-radius: 28px; background: var(--bar);
+          box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: 12px; }
+  .row1 { display: flex; align-items: center; gap: 8px; }
+  .modebtn { height: 44px; padding: 0 12px 0 14px; border-radius: var(--r-pill); background: var(--surface-2); display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); font-weight: 600; }
+  .modebtn .i { font-size: 18px; }
+  .iconbtn.s2 { background: transparent; color: var(--label-2); }
+  .text { padding: 0 8px; font-size: var(--fs-md); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; min-height: 69px; }
+  .text.live { font-size: var(--fs-lg); font-weight: 600; line-height: 1.15; letter-spacing: -.02em; }
+  .row3 { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 16px; }
+  .side { width: 48px; height: 48px; border-radius: var(--r-pill); background: var(--surface-2); display: grid; place-items: center; font-size: 22px; }
+  .side.r { justify-self: end; }
+  .main { width: 68px; height: 68px; border-radius: 50%; background: var(--acc); color: var(--on-acc); display: grid; place-items: center; font-size: 30px; position: relative; }
+  .main.live { background: var(--danger); }
+  .main.live::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 3px solid rgb(242 120 124 / .3); }
+  .scrim { position: absolute; inset: 0; z-index: 6; background: rgb(0 0 0 / .45); }
+  .sheet { position: absolute; z-index: 7; left: 0; right: 0; bottom: 0; background: var(--elevated); border-radius: var(--r-card) var(--r-card) 0 0; box-shadow: var(--shadow-lg); padding-bottom: 32px; }
+  .grab { width: 36px; height: 5px; border-radius: 3px; background: var(--label-4); margin: 8px auto 0; }
+  .sheet h2 { margin: 12px 24px 16px; font-size: var(--fs-lg); font-weight: 600; letter-spacing: -.02em; }
+  .group { margin: 0 16px; border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+  .lrow { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 10px 16px; position: relative; }
+  .lrow + .lrow::before { content: ''; position: absolute; left: 60px; right: 0; top: 0; height: 1px; background: var(--sep); }
+  .tile { width: 32px; height: 32px; border-radius: var(--r-sm); background: var(--surface-2); display: grid; place-items: center; font-size: 18px; color: var(--label-2); flex: none; }
+  .lrow .t { flex: 1; }
+  .lrow .s { font-size: var(--fs-xs); color: var(--label-3); }
+  .check { color: var(--acc); font-size: 20px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <h1>Variant C · Assistant card</h1>
+    <p class="lede">The camera fills the screen and one card floats over it, holding everything: the mode, the source, what Claude said, and the talk button. The card changes with the conversation; the mode is picked from a sheet.</p>
+  </div>
+  <div class="frames">
+
+    <div class="frame">
+      <div class="phone">
+        <div class="cam"></div>
+        <div class="top"><div class="status"><span class="dot" style="background:var(--success)"></span>Ready</div><button class="iconbtn" aria-label="Settings" data-i="settings"></button></div>
+        <div class="card">
+          <div class="row1">
+            <button class="modebtn"><span data-i="mode_image"></span>General<span data-i="expand_more" style="color:var(--label-2)"></span></button>
+            <span style="flex:1"></span>
+            <button class="iconbtn s2" aria-label="Use the glasses" data-i="smartphone"></button>
+            <button class="iconbtn s2" aria-label="Conversation" data-i="forum"></button>
+          </div>
+          <div class="text">That's a pothos in a terracotta pot. The leaves are a healthy green, so the light by the window is fine; move it closer only if new leaves come in small and pale.</div>
+          <div class="row3"><button class="side" aria-label="Type" data-i="keyboard"></button><button class="main" aria-label="Talk" data-i="mic"></button><button class="side r" aria-label="New conversation" data-i="edit_square"></button></div>
+        </div>
+      </div>
+      <div class="frame-t">Ready</div>
+      <div class="frame-s">Everything is in one card in the thumb zone; the camera above it is untouched.</div>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="cam"></div>
+        <div class="top"><div class="status"><span class="dot" style="background:var(--danger)"></span>Listening</div><button class="iconbtn" aria-label="Settings" data-i="settings"></button></div>
+        <div class="card">
+          <div class="row1">
+            <button class="modebtn"><span data-i="mode_image"></span>General<span data-i="expand_more" style="color:var(--label-2)"></span></button>
+            <span style="flex:1"></span>
+            <button class="iconbtn s2" aria-label="Use the glasses" data-i="smartphone"></button>
+            <button class="iconbtn s2" aria-label="Conversation" data-i="forum"></button>
+          </div>
+          <div class="text live">Read me what the screen on the laptop says</div>
+          <div class="row3"><button class="side" aria-label="Type" data-i="keyboard"></button><button class="main live" aria-label="Stop" data-i="mic_filled"></button><button class="side r" aria-label="New conversation" data-i="edit_square"></button></div>
+        </div>
+      </div>
+      <div class="frame-t">Listening</div>
+      <div class="frame-s">The card's text becomes the words heard so far.</div>
+    </div>
+
+    <div class="frame">
+      <div class="phone">
+        <div class="cam"></div>
+        <div class="scrim"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <h2>Mode</h2>
+          <div class="group">
+            <div class="lrow"><span class="tile" data-i="mode_image"></span><span class="t">General</span><span class="check" data-i="check"></span></div>
+            <div class="lrow"><span class="tile" data-i="mode_build"></span><span class="t">Mechanic</span></div>
+            <div class="lrow"><span class="tile" data-i="mode_thermostat"></span><span class="t">HVAC</span></div>
+            <div class="lrow"><span class="tile" data-i="mode_water_drop"></span><span class="t">Plumber</span></div>
+            <div class="lrow"><span class="tile" data-i="mode_bolt"></span><span class="t">Electrician</span></div><div class="lrow"><span class="tile" data-i="mode_qr_code_scanner"></span><span class="t">QR Scanner</span></div><div class="lrow"><span class="tile" data-i="mode_document_scanner"></span><span class="t">Documents</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="frame-t">Picking a mode</div>
+      <div class="frame-s">Two taps instead of one, but the card stays the same size whatever the number of modes.</div>
+    </div>
+
+  </div>
+</div>
+</body>
+</html>

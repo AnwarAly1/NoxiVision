@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -28,7 +29,7 @@ data class ModesUiState(
 /** A custom mode just deleted, kept so the deletion can be undone (PARITY I7 Δ). */
 data class DeletedMode(val mode: VisionMode, val index: Int, val wasActive: Boolean)
 
-/** The Vision Modes section of Settings (iOS SettingsView `modesSection`, PARITY I5–I7). */
+/** Settings' Modes page (iOS SettingsView `modesSection`, PARITY I5–I8), shared by the mode editor. */
 @HiltViewModel
 class ModesViewModel @Inject constructor(
     private val modes: ModesRepository,
@@ -54,12 +55,18 @@ class ModesViewModel @Inject constructor(
         viewModelScope.launch { modes.setBuiltInShown(id, shown) }
     }
 
-    fun delete(mode: VisionMode) {
-        val current = state.value
-        val index = current.custom.indexOfFirst { it.id == mode.id }
-        if (index < 0) return
-        _deleted.value = DeletedMode(mode, index, wasActive = current.active.id == mode.id)
-        viewModelScope.launch { modes.deleteCustom(mode.id) }
+    /**
+     * Deletes custom mode [id], kept in [deleted] so a toast can undo it. Reads the stored modes, so
+     * it is right from the editor too, while the list is not on screen.
+     */
+    fun delete(id: String) {
+        viewModelScope.launch {
+            val stored = modes.state.first()
+            val index = stored.custom.indexOfFirst { it.id == id }
+            if (index < 0) return@launch
+            _deleted.value = DeletedMode(stored.custom[index], index, wasActive = stored.active.id == id)
+            modes.deleteCustom(id)
+        }
     }
 
     fun undoDelete() {

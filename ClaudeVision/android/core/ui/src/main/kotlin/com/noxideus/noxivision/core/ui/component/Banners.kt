@@ -1,6 +1,5 @@
 package com.noxideus.noxivision.core.ui.component
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -45,6 +45,7 @@ fun ErrorBanner(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .shadow(16.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
             .background(Graphite.Surface)
             .border(1.dp, Graphite.Line, shape)
@@ -80,31 +81,6 @@ fun ErrorBanner(
             pressedContainer = Graphite.Surface2,
             tint = Graphite.Label2,
             iconSize = 18.dp,
-        )
-    }
-}
-
-/** Explains why a permission is needed before the system prompt (ARCHITECTURE.md §9). */
-@Composable
-fun PermissionRationaleDialog(
-    @DrawableRes icon: Int,
-    title: String,
-    body: String,
-    onContinue: () -> Unit,
-    onNotNow: () -> Unit,
-) {
-    NoxiDialog(onDismissRequest = onNotNow, title = title, icon = icon, body = body) {
-        NoxiButton(
-            text = stringResource(R.string.noxi_action_continue),
-            onClick = onContinue,
-            style = ButtonStyle.PRIMARY,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        NoxiButton(
-            text = stringResource(R.string.noxi_action_not_now),
-            onClick = onNotNow,
-            style = ButtonStyle.GHOST,
-            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

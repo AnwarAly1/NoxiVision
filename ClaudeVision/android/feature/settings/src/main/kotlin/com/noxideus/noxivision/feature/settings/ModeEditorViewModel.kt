@@ -14,9 +14,10 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * The custom mode form: iOS `AddCustomModeView` (PARITY I6), which here also edits and
- * deletes an existing custom mode (PARITY I8 Δ). The route's `modeId` argument names the mode
- * to edit; without it the form makes a new one. The form survives the process being killed.
+ * The custom mode form: iOS `AddCustomModeView` (PARITY I6), which here also edits an existing
+ * custom mode (PARITY I8 Δ); its Delete goes through [ModesViewModel], so the Modes page can offer
+ * Undo. The route's `modeId` argument names the mode to edit; without it the form makes a new one.
+ * The form survives the process being killed.
  */
 @HiltViewModel
 class ModeEditorViewModel @Inject constructor(
@@ -24,7 +25,8 @@ class ModeEditorViewModel @Inject constructor(
     private val handle: SavedStateHandle,
 ) : ViewModel() {
 
-    private val modeId: String? = handle[MODE_ID_ARG]
+    /** The custom mode being edited; null for a new one. */
+    val modeId: String? = handle[MODE_ID_ARG]
 
     val isNew: Boolean get() = modeId == null
 
@@ -36,7 +38,7 @@ class ModeEditorViewModel @Inject constructor(
     var loaded by mutableStateOf(isNew || handle.contains(KEY_NAME))
         private set
 
-    /** Set once the form is saved, deleted, or its mode is gone: the screen closes. */
+    /** Set once the form is saved or its mode is gone: the screen closes. */
     var closed by mutableStateOf(false)
         private set
 
@@ -73,16 +75,6 @@ class ModeEditorViewModel @Inject constructor(
         viewModelScope.launch {
             val id = modeId
             if (id == null) modes.addCustom(current) else modes.updateCustom(id, current)
-            closed = true
-        }
-    }
-
-    fun delete() {
-        val id = modeId ?: return
-        if (busy) return
-        busy = true
-        viewModelScope.launch {
-            modes.deleteCustom(id)
             closed = true
         }
     }

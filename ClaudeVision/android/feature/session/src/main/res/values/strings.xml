@@ -1,19 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="session_open_settings">Settings</string>
-    <string name="session_mode_channel">Channel mode</string>
-    <string name="session_mode_gateway">Gateway mode</string>
 
     <string name="session_welcome_title">Connect to your computer</string>
     <string name="session_welcome_body">Noxi Vision talks to the channel server running next to Claude Code on your computer. Enter its address and channel token in Settings.</string>
     <string name="session_server">Server %1$s</string>
 
-    <string name="session_action_open_settings">Open Settings</string>
+    <string name="session_action_open_settings">Open settings</string>
     <string name="session_action_connect">Connect</string>
-    <string name="session_action_disconnect">Disconnect</string>
     <string name="session_action_retry_now">Retry now</string>
     <string name="session_action_send">Send</string>
-    <string name="session_action_reset">Reset</string>
     <string name="session_main_connecting">Connecting</string>
     <string name="session_main_cancel">Stop waiting for the reply</string>
     <string name="session_main_talk">Talk to Claude. Hold to talk until you let go</string>
@@ -28,13 +24,11 @@
     <string name="session_with_image">Sent with a camera frame</string>
     <string name="session_tools_used">Tools used: %1$s</string>
 
-    <string name="session_camera_status">Camera: %1$s</string>
     <string name="session_camera_off_title">Claude can\'t see</string>
     <string name="session_camera_off_body">Allow the camera so Claude sees what your phone sees. Messages work without it.</string>
     <string name="session_camera_off_body_settings">Camera access is off for Noxi Vision. Turn it on in app settings so Claude sees what your phone sees.</string>
     <string name="session_camera_allow">Allow camera</string>
     <string name="session_camera_unavailable">Claude can\'t see: %1$s.</string>
-    <string name="session_glasses_status">Glasses: %1$s</string>
     <!-- Bottom-bar source toggle (iOS "iPhone" / "Glasses", PARITY H12). -->
     <string name="session_source_phone">Phone</string>
     <string name="session_source_glasses">Glasses</string>
@@ -94,4 +88,15 @@
     <string name="session_code_send">Send code to Claude</string>
     <string name="session_code_dismiss">Close</string>
     <string name="session_code_clip_label">%1$s code</string>
+    <!-- The redesign (android/design/DESIGN.md §9): capsule, caption, deck and conversation sheet. -->
+    <string name="session_type">Type a message</string>
+    <string name="session_status_not_set_up">Not set up</string>
+    <string name="session_caption_open">Open the conversation</string>
+    <string name="session_caption_listening">Listening</string>
+    <string name="session_caption_you">You · %1$s</string>
+    <string name="session_caption_thinking">Thinking</string>
+    <string name="session_conversation_title">Conversation</string>
+    <string name="session_new_conversation">New conversation</string>
+    <string name="session_conversation_close">Close</string>
+    <string name="session_conversation_empty">Ask about anything you point at</string>
 </resources>

@@ -39,7 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.noxideus.noxivision.core.ui.icon.NoxiIcons
 import com.noxideus.noxivision.core.ui.theme.Graphite
 import com.noxideus.noxivision.core.ui.theme.Radius
@@ -276,37 +275,5 @@ fun ScreenHeader(
             subtitle?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Graphite.Label3) }
         }
         actions()
-    }
-}
-
-/**
- * A NoxForge sheet as a dialog: the elevated ground, radius 22, the title at 24 / 600, the body
- * in label 2, and full-width pill buttons stacked at the foot (the primary one first).
- */
-@Composable
-fun NoxiDialog(
-    onDismissRequest: () -> Unit,
-    title: String,
-    modifier: Modifier = Modifier,
-    @DrawableRes icon: Int? = null,
-    body: String? = null,
-    content: (@Composable ColumnScope.() -> Unit)? = null,
-    buttons: @Composable ColumnScope.() -> Unit,
-) {
-    Dialog(onDismissRequest = onDismissRequest) {
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(Radius.Card))
-                .background(Graphite.Elevated)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            icon?.let { IconTile(it, tint = Graphite.Ink, size = 48.dp, iconSize = 24.dp, radius = Radius.Tile) }
-            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-            body?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = Graphite.Label2) }
-            content?.invoke(this)
-            Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = buttons)
-        }
     }
 }
