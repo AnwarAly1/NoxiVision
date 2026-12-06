@@ -16,6 +16,7 @@ import com.noxideus.noxivision.core.model.WakeWordState
 import com.noxideus.noxivision.core.model.wireText
 import com.noxideus.noxivision.core.network.ServerEvent
 import com.noxideus.noxivision.feature.session.SessionController.Companion.AUDIO_SETTLE_MS
+import com.noxideus.noxivision.feature.session.SessionController.Companion.CAMERA_LINGER_MS
 import com.noxideus.noxivision.feature.session.SessionController.Companion.CONVERSATION_QUIET_MS
 import com.noxideus.noxivision.feature.session.SessionController.Companion.FIRST_FRAME_WAIT_MS
 import com.noxideus.noxivision.feature.session.SessionController.Companion.GLASSES_AUTO_LISTEN_MS
@@ -357,8 +358,32 @@ class SessionWakeTest {
         assertThat(controller.state.value.conversation).isTrue()
         advanceTimeBy(CONVERSATION_QUIET_MS + 1)
         assertThat(controller.state.value.conversation).isFalse()
-        assertThat(phone.running).isFalse()
         assertThat(wake.calls).containsExactly("start", "stop (recognizer listening)", "start").inOrder()
+        // The camera rests a little later.
+        assertThat(phone.running).isTrue()
+        advanceTimeBy(CAMERA_LINGER_MS + 1)
+        assertThat(phone.running).isFalse()
+    }
+
+    @Test
+    fun `Hey Claude soon after a conversation finds the camera running, and its picture goes at once`() = runWakeTest {
+        val controller = controller()
+        cameraReady()
+        wake.hear(atMs = 50_000)
+        say("What is this?")
+        transport.events.emit(ServerEvent.Reply("r1", "A blue mug.", audioUrl = null))
+        output.finish()
+        advanceTimeBy(AUDIO_SETTLE_MS + NO_SPEECH_TIMEOUT_MS + CONVERSATION_QUIET_MS + 1)
+        assertThat(controller.state.value.conversation).isFalse()
+        val starts = phone.starts.size
+
+        advanceTimeBy(CAMERA_LINGER_MS / 2)
+        wake.hear(atMs = 80_000)
+        say("And now?")
+        assertThat(phone.running).isTrue()
+        assertThat(phone.starts).hasSize(starts)
+        assertThat(transport.sent.last().text).isEqualTo(wire("And now?"))
+        assertThat(transport.sent.last().jpeg).isEqualTo(FRAME)
     }
 
     @Test

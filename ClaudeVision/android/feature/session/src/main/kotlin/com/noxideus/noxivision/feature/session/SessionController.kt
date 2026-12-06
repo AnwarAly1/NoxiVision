@@ -333,6 +333,13 @@ class SessionController @Inject constructor(
     /** Wake mode: a conversation is going on, so the camera runs and the wake word rests. */
     private val conversation = MutableStateFlow(false)
 
+    /**
+     * Wake mode: the camera runs during a conversation and [CAMERA_LINGER_MS] after it, so "Hey Claude"
+     * again soon finds it running instead of starting it cold (the glasses take 3 to 4 s).
+     */
+    private val cameraWanted = MutableStateFlow(false)
+    private var cameraLingerJob: Job? = null
+
     /** This utterance began with the wake phrase, which the recognizer may have heard the end of. */
     private var afterWake = false
 
@@ -412,8 +419,8 @@ class SessionController @Inject constructor(
         scope.launch {
             var startedAttempt = glassesGate.value.attempt
             combine(
-                combine(uiVisible, background.active, wakeMode, conversation) { visible, inBackground, wake, talking ->
-                    CameraWindow(onScreen = visible, running = (visible || inBackground) && (!wake || talking))
+                combine(uiVisible, background.active, wakeMode, cameraWanted) { visible, inBackground, wake, wanted ->
+                    CameraWindow(onScreen = visible, running = (visible || inBackground) && (!wake || wanted))
                 },
                 _state.map { it.cameraAccess == PermissionAccess.GRANTED }.distinctUntilChanged(),
                 _frameSource,
@@ -1280,7 +1287,7 @@ class SessionController @Inject constructor(
         }
         if (on) {
             val current = _state.value
-            if (current.listening || current.awaitingReply || current.speaking) beginConversation()
+            if (current.listening || current.awaitingReply || current.speaking) beginConversation() else restCamera()
         } else {
             endConversation()
         }
@@ -1300,18 +1307,34 @@ class SessionController @Inject constructor(
         if (_state.value.listening) wakeWord.stop()
     }
 
-    /** Wake mode: the camera starts, and the wake word rests until the conversation is over. */
+    /** Wake mode: the camera starts (or keeps running), and the wake word rests until the conversation is over. */
     private fun beginConversation() {
         if (!wakeMode.value || conversation.value) return
+        cameraLingerJob?.cancel()
+        cameraWanted.value = true
         conversation.value = true
         _state.update { it.copy(conversation = true) }
     }
 
+    /** The wake word listens again; the camera rests a little later, or at once without a connection. */
     private fun endConversation() {
         if (!conversation.value) return
         Log.d(TAG, "wake word: conversation over")
         conversation.value = false
         _state.update { it.copy(conversation = false) }
+        if (_state.value.connection != ConnectionState.Connected) return restCamera()
+        cameraLingerJob?.cancel()
+        cameraLingerJob = scope.launch {
+            delay(CAMERA_LINGER_MS)
+            Log.d(TAG, "wake word: camera rests")
+            cameraWanted.value = false
+        }
+    }
+
+    private fun restCamera() {
+        cameraLingerJob?.cancel()
+        cameraLingerJob = null
+        cameraWanted.value = false
     }
 
     /** A call, or another app took the audio (PARITY G4): stop listening and speaking. */
@@ -1431,6 +1454,9 @@ class SessionController @Inject constructor(
 
         /** A conversation with nothing going on (no mic, no wait, no voice) for this long is over. */
         const val CONVERSATION_QUIET_MS = 2_000L
+
+        /** Wake mode: how long the camera keeps running after a conversation (see [cameraWanted]). */
+        const val CAMERA_LINGER_MS = 15_000L
 
         /** Wake mode: how long a message waits for the starting camera's first frame (glasses: 3–4 s). */
         const val FIRST_FRAME_WAIT_MS = 6_000L

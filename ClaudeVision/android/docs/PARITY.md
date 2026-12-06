@@ -65,7 +65,7 @@ iOS file abbreviations: `SVM` = ViewModels/SessionViewModel.swift,
 | C7 | Camera starts after `status: connected` | `SVM:121-130` | CAMERA is asked for after the first connection, as iOS starts the camera then. Once granted, the camera runs whenever the app is in the foreground (Settings included), so the preview shows before connecting. Off screen it stops, also under the session service (L7), as iOS's does in the background; a frame is only sent with a message, and only while the camera status is Connected **Δ** | P3 | L |
 | C8 | Frame-source status (Disconnected / Connecting / Connected / Error) | `FS:30-48` | Same sealed `FrameSourceStatus`. A dot on the source button in the deck while connecting or on error; the source's notice and the Camera page say it in words | P3 | L |
 | C9 | Keep the screen awake while the app is open | `CV:139-144` | `FLAG_KEEP_SCREEN_ON` on the activity window, so Settings is covered too, as under the iOS settings sheet | P3 | L |
-| C10 | The camera runs whenever the session does | `SVM:121-130` | Same (the phone camera only with the app on screen, C7), unless "Hey Claude" is on (E10): then only during a conversation, and a message waits up to 6 s for the starting camera's first frame **Δ** | P8 | L |
+| C10 | The camera runs whenever the session does | `SVM:121-130` | Same (the phone camera only with the app on screen, C7), unless "Hey Claude" is on (E10): then during a conversation and 15 s after it (so "Hey Claude" again soon finds it running), and a message waits up to 6 s for the starting camera's first frame **Δ** | P8 | L |
 
 ## D. QR / barcode detection (phone camera only, as on iOS)
 

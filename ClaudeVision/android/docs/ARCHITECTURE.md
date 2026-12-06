@@ -461,8 +461,8 @@ and only launch the app, so the app listens for its own phrase.
   4. The reply is read aloud.
   5. The app listens again for a follow-up (E6).
   6. After 8 s with no words the mic closes, with a falling chime. Two
-     seconds later the conversation is over: the camera stops and the spotter
-     listens again.
+     seconds later the conversation is over: the spotter listens again, and
+     the camera stops 15 s later.
 
   A mic tap or a typed message also starts a conversation.
 - **Chimes** (`ChimeEarcons`), as Meta's glasses give for "Hey Meta": rising
@@ -475,11 +475,17 @@ and only launch the app, so the app listens for its own phrase.
   starts with 180 ms of silence: an idle Bluetooth output clips the start of a
   sound that short while it wakes, and the first build's 200 ms
   `ToneGenerator` beep could be lost entirely. No chimes without wake mode.
-- **Camera:** runs only during a conversation, and the phone camera only with
-  the app on screen (§8). A message waits up to 6 s for the starting camera's
-  first frame (the glasses take 3–4 s), and goes without one if the camera
-  fails after starting or the time runs out. Off screen on the phone source no
-  camera starts, so it goes at once.
+- **Camera:** runs during a conversation and 15 s after it
+  (`CAMERA_LINGER_MS`), and the phone camera only with the app on screen (§8).
+  A message waits up to 6 s for the starting camera's first frame (the glasses
+  take 3–4 s), and goes without one if the camera fails after starting or the
+  time runs out. Off screen on the phone source no camera starts, so it goes
+  at once. A new glasses session waits for the last one to stop before it
+  asks DAT anything: on the S26, "Hey Claude" 1.3 s after a conversation
+  ended had its camera-permission check hang for 10 s and fail while the old
+  session was stopping, so the question went without a picture
+  (2026-12-06). With the camera still running for 15 s, a quick follow-up
+  no longer restarts the glasses at all.
 - **When the spotter listens:** wake mode is on, the session is connected, the
   mic is allowed, the app is visible or the session service runs (§8; its
   microphone type lets it go on with the screen off), and no conversation is

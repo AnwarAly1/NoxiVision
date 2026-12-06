@@ -164,10 +164,13 @@ class GlassesSource @Inject constructor(
     private suspend fun runOnce(): Attempt = coroutineScope {
         lastError = null
         precheck()?.let { return@coroutineScope Attempt(it) }
+        // First, before anything else asks DAT about the glasses: on the S26 (2026-12-06) a camera
+        // permission check made 1.3 s after a stop, while that session was still stopping, hung for
+        // 10 s and failed, so "Hey Claude" right after a conversation went without a picture.
+        awaitStopped()
         awaitGlasses()?.let { return@coroutineScope Attempt(it) }
         _status.value = FrameSourceStatus.Connecting
         cameraPermission()?.let { return@coroutineScope Attempt(it) }
-        awaitStopped()
 
         val created = Wearables.createSession(AutoDeviceSelector())
         val session = created.getOrNull()
