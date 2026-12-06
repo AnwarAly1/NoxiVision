@@ -383,8 +383,8 @@ Asked for on 2026-12-05: the glasses should not stream all the time. As with
 and only launch the app, so the app listens for its own phrase.
 
 - **Engine:** sherpa-onnx 2.0.3's keyword spotter (Apache-2.0) with
-  `sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile`. It is a
-  3.3 M-parameter English streaming model: an int8 encoder (4.0 MB), an fp32
+  `sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01`. It is a
+  3.3 M-parameter English streaming model: an int8 encoder (4.8 MB), an fp32
   decoder (1.1 MB) and an int8 joiner (0.16 MB). It runs on the phone and
   needs no key or account. Neither the AAR nor the model is on Maven Central:
   - Gradle downloads both from sherpa-onnx's GitHub releases, through ivy
@@ -393,6 +393,18 @@ and only launch the app, so the app listens for its own phrase.
   - `extractWakeModel` unpacks the four model files into generated assets.
   - The native libraries (ONNX Runtime and sherpa-onnx) add about 33 MB per
     ABI, so the app ships arm64-v8a and x86_64 only.
+  - **Not the `-mobile` archive** of the same model. Its two encoders went
+    through an offline graph optimizer that dropped the `Expand` padding a
+    16-frame chunk with zero copies of its last frame. The downsample then
+    gets 17 frames, ONNX Runtime throws in native code
+    (`/downsample/Reshape_1`), and the app ends on the first decode. Found on
+    the S26 on 2026-12-05.
+  - One decode (0.32 s of audio) takes a few milliseconds on the S26's single
+    spotter thread: 10 s of audio took 0.77 s including the model load.
+- **Native crash guard:** no `try` catches a crash in the native code. So the
+  first decodes of each installed version run under a mark in no-backup
+  storage. If the app ended during them, the next start reports the wake word
+  as failed (a banner) instead of crashing again. An update tries again.
 - **Phrases:** `assets/wakeword/keywords.txt` lists "hey Claude", "hi Claude",
   and "hey clod" / "hey clawed" (the same sounds spelled differently). Each is
   written as the model's word pieces by `tools/wakeword/encode_keywords.py`, a
@@ -672,6 +684,15 @@ Phases 1–5 have **no dependency on DAT, Meta accounts or glasses**. The
   token and no ElevenLabs key, plays Claude's side over MCP stdio (`reply`,
   `edit_message`), and checks connect, 401, events, and stop → reconnect.
   Run with `-PchannelServer=/abs/path/channel/server.ts`; skipped otherwise.
+- **Wake-word model on a phone** (instrumented, `./gradlew
+  :media:audio:connectedDebugAndroidTest`): loads the app's model with the
+  app's settings and native libraries, then:
+  - decodes 10 s of noise without a wake;
+  - spots "light up" in the model archive's sample recording;
+  - does not hear "Hey Claude" in that recording.
+
+  Run it whenever the model or sherpa-onnx changes. It ends with "Process
+  crashed" on the bad `-mobile` model.
 - **Device checklist per phase** (manual on the S26 Ultra): permissions,
   routing, screen-off, Samsung battery behavior.
 - **Voice on the emulator** (Phase 4, when the phone is not at hand): an API 36

@@ -21,9 +21,9 @@
             <sha256 value="4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50" origin="Downloaded from the v2.0.3 GitHub release"/>
          </artifact>
       </component>
-      <component group="com.k2fsa.sherpa-onnx.models" name="sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile" version="kws-models">
-         <artifact name="sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile-kws-models.tar.bz2">
-            <sha256 value="2e6ac2577310bfa2f4b6b5fab0478b868c9d0b2cb2c51b3e13b50581b588864d" origin="kws-models release checksum.txt"/>
+      <component group="com.k2fsa.sherpa-onnx.models" name="sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01" version="kws-models">
+         <artifact name="sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-kws-models.tar.bz2">
+            <sha256 value="f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a" origin="kws-models release checksum.txt"/>
          </artifact>
       </component>
    </components>

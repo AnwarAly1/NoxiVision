@@ -7,11 +7,17 @@ plugins {
 
 android {
     namespace = "com.noxideus.visionclaude.media.audio"
+
+    defaultConfig {
+        // On-device tests run the wake-word model with the phone's own native libraries.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
 }
 
 /**
  * The "Hey Claude" keyword model (ARCHITECTURE.md §6.6): sherpa-onnx's English keyword spotter,
- * Apache-2.0. Only the files the app loads go into its assets, under `wakeword/`.
+ * Apache-2.0. Only the files the app loads go into its assets, under `wakeword/`; one of the
+ * archive's sample recordings goes into the on-device tests' assets only.
  */
 val wakeModel: Configuration by configurations.creating {
     isCanBeConsumed = false
@@ -22,44 +28,68 @@ abstract class ExtractWakeModel : DefaultTask() {
     @get:InputFiles
     abstract val archive: ConfigurableFileCollection
 
+    /** Paths in the archive (under its top folder) to the names they get under [folder]. */
+    @get:Input
+    abstract val wanted: MapProperty<String, String>
+
+    @get:Input
+    abstract val folder: Property<String>
+
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
     @get:Inject
-    abstract val files: FileSystemOperations
+    abstract val fileSystem: FileSystemOperations
 
     @get:Inject
     abstract val archives: ArchiveOperations
 
     @TaskAction
     fun extract() {
-        val wanted = mapOf(
-            "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx" to "encoder.int8.onnx",
-            "decoder-epoch-12-avg-2-chunk-16-left-64.onnx" to "decoder.onnx",
-            "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx" to "joiner.int8.onnx",
-            "tokens.txt" to "tokens.txt",
-        )
-        files.sync {
+        val wanted = wanted.get()
+        val folder = folder.get()
+        fun FileTreeElement.inArchive() = relativePath.segments.drop(1).joinToString("/")
+        fileSystem.sync {
             from(archives.tarTree(archives.bzip2(archive.singleFile))) {
-                include { it.isDirectory || it.name in wanted }
-                eachFile { path = "wakeword/" + wanted.getValue(name) }
+                include { it.isDirectory || it.inArchive() in wanted }
+                eachFile { path = "$folder/" + wanted.getValue(inArchive()) }
                 includeEmptyDirs = false
             }
             into(outputDir)
         }
-        val found = outputDir.get().dir("wakeword").asFile.list()?.toSet().orEmpty()
-        check(found == wanted.values.toSet()) { "wake-word model files missing: ${wanted.values - found}" }
+        val found = outputDir.get().dir(folder).asFile.list()?.toSet().orEmpty()
+        check(found == wanted.values.toSet()) { "wake-word files missing: ${wanted.values - found}" }
     }
 }
 
 val extractWakeModel = tasks.register<ExtractWakeModel>("extractWakeModel") {
     archive.from(wakeModel)
+    wanted.set(
+        mapOf(
+            "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx" to "encoder.int8.onnx",
+            "decoder-epoch-12-avg-2-chunk-16-left-64.onnx" to "decoder.onnx",
+            "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx" to "joiner.int8.onnx",
+            "tokens.txt" to "tokens.txt",
+        ),
+    )
+    folder.set("wakeword")
     outputDir.set(layout.buildDirectory.dir("generated/wakeword/assets"))
+}
+
+/** "After early nightfall the yellow lamps would light up here and there …" (16 kHz mono). */
+val extractWakeTestAudio = tasks.register<ExtractWakeModel>("extractWakeTestAudio") {
+    archive.from(wakeModel)
+    wanted.set(mapOf("test_wavs/0.wav" to "light-up.wav"))
+    folder.set("wakeword-test")
+    outputDir.set(layout.buildDirectory.dir("generated/wakeword-test/assets"))
 }
 
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(extractWakeModel, ExtractWakeModel::outputDir)
+        variant.deviceTests.values.forEach { test ->
+            test.sources.assets?.addGeneratedSourceDirectory(extractWakeTestAudio, ExtractWakeModel::outputDir)
+        }
     }
 }
 
@@ -84,4 +114,8 @@ dependencies {
             extension = "tar.bz2"
         }
     }
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.truth)
 }
