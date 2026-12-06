@@ -115,5 +115,6 @@ noxivision-android-application = { id = "noxivision.android.application" }
 noxivision-android-library = { id = "noxivision.android.library" }
 noxivision-android-compose = { id = "noxivision.android.compose" }
 noxivision-android-feature = { id = "noxivision.android.feature" }
+noxivision-android-screenshots = { id = "noxivision.android.screenshots" }
 noxivision-hilt = { id = "noxivision.hilt" }
 noxivision-jvm-library = { id = "noxivision.jvm.library" }

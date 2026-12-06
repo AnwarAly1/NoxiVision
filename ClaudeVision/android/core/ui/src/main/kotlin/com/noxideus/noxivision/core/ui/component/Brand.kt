@@ -5,32 +5,30 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import com.noxideus.noxivision.core.ui.R
 import com.noxideus.noxivision.core.ui.icon.NoxiIcons
-import com.noxideus.noxivision.core.ui.theme.Graphite
 
-/** The outlines' own proportions (ClaudeVision/brand/trace.py). */
-private const val LOGO_ASPECT = 1076f / 1019f
+/** The logo image's own proportions (ClaudeVision/brand/noxivision-logo.png). */
+internal const val LOGO_ASPECT = 1535f / 1024f
 
 /**
- * The noxi lockup, the ∞ above "noxi ✦", [width] wide in one ink (ARCHITECTURE.md §15). It names the
- * app for TalkBack unless [decorative], where the name is written next to it.
+ * The Noxi Vision logo, the ∞ and its mascot above the wordmark, [width] wide in its own colours
+ * (ARCHITECTURE.md §15). It names the app for TalkBack unless [decorative], where the name is
+ * written next to it.
  */
 @Composable
-fun NoxiLogo(width: Dp, modifier: Modifier = Modifier, tint: Color = Graphite.Ink, decorative: Boolean = false) {
-    Icon(
+fun NoxiLogo(width: Dp, modifier: Modifier = Modifier, decorative: Boolean = false) {
+    Image(
         painter = painterResource(NoxiIcons.Logo),
         contentDescription = if (decorative) null else stringResource(R.string.noxi_brand_name),
-        tint = tint,
         modifier = modifier.width(width).aspectRatio(LOGO_ASPECT),
     )
 }

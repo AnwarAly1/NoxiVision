@@ -269,7 +269,7 @@ ClaudeVision/
 │   │   └── routes/             # REST endpoints
 │   └── skills/                 # Built-in skills
 ├── android/                    # Noxi Vision for Android (Kotlin/Compose)
-├── brand/                      # The noxi logo: SVGs and trace.py
+├── brand/                      # Logos: the noxi SVGs (trace.py), the Noxi Vision logo (noxivision.py)
 ├── ios/                        # iOS app, upstream VisionClaude (Swift/SwiftUI)
 │   ├── Models/                 # Config, API types
 │   ├── Services/               # Camera, speech, Ray-Ban, bridge

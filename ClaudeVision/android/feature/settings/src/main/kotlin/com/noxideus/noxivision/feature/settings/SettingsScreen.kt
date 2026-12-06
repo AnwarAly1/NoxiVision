@@ -291,13 +291,8 @@ private fun AboutFooter() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        NoxiLogo(width = 44.dp, tint = Graphite.Label3, decorative = true)
-        Text(
-            text = stringResource(R.string.settings_about_name),
-            style = MaterialTheme.typography.labelMedium,
-            color = Graphite.Label2,
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        // The wordmark names the app; TalkBack reads "Noxi Vision".
+        NoxiLogo(width = 120.dp, modifier = Modifier.padding(bottom = 4.dp))
         rememberAppVersion()?.let {
             Text(
                 text = stringResource(R.string.settings_about_version, it),

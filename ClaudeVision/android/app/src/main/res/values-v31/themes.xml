@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+: the system's launch screen is the splash's own ground, with no icon, so the
+         app's splash (core/ui component/Splash.kt) starts from the same dark and draws the logo itself. -->
+    <style name="Theme.NoxiVision" parent="Base.Theme.NoxiVision">
+        <item name="android:windowSplashScreenBackground">@color/noxi_splash_ground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
+</resources>

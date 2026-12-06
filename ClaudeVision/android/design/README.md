@@ -13,17 +13,17 @@ The values live in code, not here: `core/ui/.../theme/` (`Color.kt`, `Type.kt`, 
 
 ## Screenshots
 
-The session screen and every Settings page are drawn on the JVM with Robolectric and Roborazzi, so
-they can be looked at without a phone:
+The session screen, every Settings page and the splash at six moments are drawn on the JVM with
+Robolectric and Roborazzi, so they can be looked at without a phone:
 
 ```sh
 ./gradlew :feature:session:testDebugUnitTest :feature:settings:testDebugUnitTest \
-  -Pscreenshots --tests '*ScreenshotTest*'
+  :core:ui:testDebugUnitTest -Pscreenshots --tests '*ScreenshotTest*'
 ```
 
-The pictures land in `feature/session/build/outputs/roborazzi/` and
-`feature/settings/build/outputs/roborazzi/`, at 411 × 891 dp (xxhdpi). The tests are
-`SessionScreenshotTest` and `SettingsScreenshotTest`; a painted desk stands in for the camera.
+The pictures land in `build/outputs/roborazzi/` under `feature/session`, `feature/settings` and
+`core/ui`, at 411 × 891 dp (xxhdpi). The tests are `SessionScreenshotTest`, `SettingsScreenshotTest`
+and `SplashScreenshotTest`; a painted desk stands in for the camera.
 
 Without `-Pscreenshots` they are left out of the test run: the first run downloads an Android image,
 and the pictures are for looking at, not for comparing. They are not checked in.

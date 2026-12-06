@@ -844,12 +844,25 @@ noxi logo from MetaNoxi-AI, your earlier glasses app: the ∞ above the
   - `noxi-icon.svg`, the lockup on the app icon's tile, for the READMEs;
   - `favicon.svg`, the ∞ on a small tile.
 
-  It also writes the Android drawables:
-  - the launcher foreground on the Graphite ground, also used as the themed
-    icon;
-  - the notification icon (the ∞);
-  - `noxi_logo` and `noxi_mark`, used on the welcome card and in Settings'
-    About footer.
+  It also writes the Android notification icon (the ∞).
 
   `channel/status.html` inlines the lockup's path and the favicon. Rerun the
   script instead of editing the paths by hand, then copy them into the page.
+- **New logo (2026-12-06, later that day):** you gave the app a new logo,
+  the ∞ with an orange mascot above the "NoxiVision" wordmark
+  (`ClaudeVision/brand/noxivision-logo.png`), and designed its launch splash
+  (android/design/DECISIONS.md). `ClaudeVision/brand/noxivision.py` makes
+  from it:
+  - `noxi_logo.webp`, the whole logo, on the welcome card, in Settings'
+    footer and in the splash;
+  - the launcher icon: the mark without the wordmark, in the adaptive
+    icon's safe circle on the splash's ground (`#0B0C11`), and the themed
+    icon from its light parts.
+
+  The splash is `NoxiSplash` in `core:ui` (`Splash.kt`, its timeline in
+  `SplashTimeline.kt`); `MainActivity` lays it over the session on a launch
+  from the launcher. On Android 12+ the system's launch screen is the
+  splash's ground with no icon (`values-v31/themes.xml`). The status line
+  is set in DM Mono (SIL OFL 1.1, licence in
+  `core/ui/src/main/assets/licenses/`). The channel server's page, the
+  Gateway's banner and the READMEs still show the noxi lockup.

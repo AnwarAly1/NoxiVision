@@ -78,3 +78,30 @@ Built first on `Bar` (the ground at 88 %), as NoxForge's floating bars. Over the
 behind it, the picture's shapes showed through the shutter and the wheel, and a white mug read as a
 second button. The deck now sits on the ground, opaque, as a camera app's own band; the status capsule
 and the caption stay on `Bar`, since they float over the picture rather than end it (`DESIGN.md` §8, §9).
+
+## 2026-12-06 · New logo, app icon and launch splash
+
+**Owner:** "I want to integrate a new logo … for the app icon, and also I want to create a splash
+screen for the app. I made you one." The logo is `logo/logo.png` (kept as
+`ClaudeVision/brand/noxivision-logo.png`), the splash `logo/NoxiVision Splash.html`.
+
+- **The logo** replaces the noxi lockup on the welcome card and at the foot of Settings, in its own
+  colours. Its wordmark names the app there, so the footer no longer writes "Noxi Vision" under it.
+- **The app icon** is the logo's mark, the ∞ and the mascot, without the wordmark: words do not read at
+  launcher size, and the launcher writes the name under the icon. It sits in the adaptive icon's
+  66 dp safe circle on the splash's ground, `#0B0C11`. The themed icon (Android 13+) is the mark's
+  light parts in one ink, so the loops and the mascot's eyes stay open.
+- **The splash** is the owner's design, ported to Compose with the same timeline, curves, colours and
+  type (DM Mono, bundled): the brackets and the glow, the traced ∞ with its comet, the scan line, the
+  ∞ resolving, the mascot's drop, "Noxi" then "Vision", the sheen, and the status walking through
+  "Waking up", "Pairing glasses", "Linking Claude Code" and "Ready". It is exempt from `DESIGN.md` §12
+  (gradients, capitals, a second colour); nothing else borrows from it.
+- **What the port adds.** The design runs once and stops; the app needs an end. "Ready" holds for
+  0.4 s, then the splash fades into the session (5 s in all), which has started underneath, so the
+  connection is under way when it appears. A tap skips it. It plays once per process, from the
+  launcher only: not when Meta AI or a notification brings the app back, not over a session that
+  "Hey Claude" kept running, and not with animations turned off. "Linking Claude" replaces "Linking
+  Claude Code" when the app talks to the Gateway (the design's `service` setting). Android 12+ shows
+  its own launch screen first; it is the splash's ground with no icon, so the two meet seamlessly.
+- **The status lines are the design's script**, timed, not a report: "Pairing glasses" shows even when
+  the phone's camera is the source (the app always starts on it).

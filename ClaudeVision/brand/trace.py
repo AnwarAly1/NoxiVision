@@ -10,9 +10,9 @@ edges, smoothed, simplified, and written out as:
   noxi-icon.svg      the lockup on the app icon's Graphite tile (the READMEs)
   favicon.svg        the ∞ on a small Graphite tile (the channel's status page)
 
-With an Android project root as a third argument it also writes the app's drawables from the same
-outlines: the launcher foreground (and themed icon), the notification icon, and the lockup and ∞
-used on screen.
+With an Android project root as a third argument it also writes the app's notification icon (the ∞)
+from the same outlines. The app's logo and launcher icon now come from the Noxi Vision logo of
+2026-12-06, through noxivision.py.
 
 Run it from anywhere with `python3 -I -B trace.py <logo.png> <out dir> [<android root>]`; it needs
 only Pillow.
@@ -183,17 +183,10 @@ def vector(group, comment, color, box=None, fit=None, size=None):
                          d=to_path(group, ox, oy, scale, 2))
 
 
-def android(root, shapes, mark):
-    root = Path(root)
-    ui = root / "core/ui/src/main/res/drawable"
-    (root / "app/src/main/res/drawable/ic_launcher_foreground.xml").write_text(vector(
-        shapes, "The noxi lockup, 48dp wide in the 108dp adaptive canvas: inside its 66dp safe circle.",
-        "#FFE9E9EB", box=108, fit=48))
+def android(root, mark):
+    ui = Path(root) / "core/ui/src/main/res/drawable"
     (ui / "noxi_ic_notification.xml").write_text(vector(
         mark, "The ∞ for the status bar: white on clear, 22dp wide in 24dp.", "#FFFFFFFF", box=24, fit=22))
-    (ui / "noxi_logo.xml").write_text(vector(shapes, "The noxi lockup: the ∞ above \"noxi ✦\".", "#FFFFFFFF",
-                                             size=96))
-    (ui / "noxi_mark.xml").write_text(vector(mark, "The ∞ alone.", "#FFFFFFFF", size=24))
 
 
 def tile(shapes, size, fit, radius, title=None):
@@ -240,7 +233,7 @@ def main(src, out_dir, android_root=None):
         x0, y0, x1, y1 = bbox(group)
         print(f"{name}: {len(group)} shapes, {sum(len(s) for s in group)} points, {x1 - x0:.0f}×{y1 - y0:.0f}")
     if android_root:
-        android(android_root, shapes, mark)
+        android(android_root, mark)
 
 
 if __name__ == "__main__":

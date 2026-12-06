@@ -25,7 +25,7 @@
     <string name="noxi_cause_wrong_server_channel">The channel server answers here, and the mode is Gateway</string>
     <string name="noxi_cause_wrong_server_other">This address isn\'t a Noxi Vision server</string>
 
-    <!-- Session state pill (PARITY L2, iOS SessionState raw values) -->
+    <!-- Session state, in the status capsule (PARITY L2, iOS SessionState raw values) -->
     <string name="noxi_turn_disconnected">Disconnected</string>
     <string name="noxi_turn_ready">Ready</string>
     <string name="noxi_turn_listening">Listening</string>
@@ -60,4 +60,13 @@
     <string name="noxi_action_dismiss">Dismiss</string>
     <string name="noxi_action_continue">Continue</string>
     <string name="noxi_action_not_now">Not now</string>
+
+    <!-- The launch splash (the owner's design, 2026-12-06): its status lines, shown in capitals -->
+    <string name="noxi_splash_waking">Waking up</string>
+    <string name="noxi_splash_glasses">Pairing glasses</string>
+    <string name="noxi_splash_linking">Linking %1$s</string>
+    <string name="noxi_splash_claude_code" translatable="false">Claude Code</string>
+    <string name="noxi_splash_claude" translatable="false">Claude</string>
+    <string name="noxi_splash_ready">Ready</string>
+    <string name="noxi_splash_skip">Skip</string>
 </resources>

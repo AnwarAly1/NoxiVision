@@ -203,7 +203,6 @@
     <string name="glasses_setup_trouble_lost">Connection lost: tap Try again, or switch to the phone and back. Restart the glasses if it keeps failing</string>
     <string name="glasses_setup_link_docs">Meta wearables developer docs</string>
     <string name="glasses_setup_link_forum">Community forum</string>
-    <string name="settings_about_name">Noxi Vision</string>
     <string name="settings_about_version">Version %1$s</string>
     <string name="settings_about_notice">Not made or endorsed by Meta, Anthropic or ElevenLabs. Based on VisionClaude by MR Dula Solutions (MIT licence).</string>
     <!-- Settings as an index of subjects (android/design/DECISIONS.md, 2026-12-06) -->

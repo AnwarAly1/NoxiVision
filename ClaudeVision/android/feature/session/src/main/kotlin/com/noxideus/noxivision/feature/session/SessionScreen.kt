@@ -326,7 +326,7 @@ private fun EmptyState(content: @Composable () -> Unit) {
 /** Not set up: the logo, what the app needs, one action (DESIGN.md §9, empty state). */
 @Composable
 private fun WelcomeContent(actions: SessionActions) {
-    NoxiLogo(width = 72.dp, modifier = Modifier.padding(bottom = 8.dp))
+    NoxiLogo(width = 176.dp, modifier = Modifier.padding(bottom = 4.dp))
     Text(
         text = stringResource(R.string.session_welcome_title),
         style = MaterialTheme.typography.titleLarge,

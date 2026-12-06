@@ -34,6 +34,10 @@ gradlePlugin {
             id = libs.plugins.noxivision.android.compose.get().pluginId
             implementationClass = "AndroidComposeConventionPlugin"
         }
+        register("androidScreenshots") {
+            id = libs.plugins.noxivision.android.screenshots.get().pluginId
+            implementationClass = "AndroidScreenshotsConventionPlugin"
+        }
         register("androidFeature") {
             id = libs.plugins.noxivision.android.feature.get().pluginId
             implementationClass = "AndroidFeatureConventionPlugin"

@@ -178,6 +178,7 @@ status capsule and the caption; every control lives in the deck.
 | **subject row** | the Settings index: a 32 dp tile in `Surface2`, the subject, what it is set to |
 | **buttons** | pills: 52 dp, or 44 dp beside text. Primary (accent), tinted (`Surface2`), ghost, danger (outlined, never filled) |
 | **empty state** | the logo or a glyph, a title, one sentence, one action. Never an illustration |
+| **splash** | the owner's design, once per launch from the launcher: the ∞ traced, the logo assembled, a status line. A tap skips it; it fades into the session, which starts underneath. Not shown with animations off (§12, the exception) |
 
 Every target is at least 48 dp, by its own size or by a padding skirt; 44 dp only for an inline pill.
 
@@ -214,6 +215,10 @@ From NoxForge's list, plus what a camera app adds:
 - a sheet that closes itself to open another
 - text laid straight on the camera picture
 - a control that only says what it is, never what it will do
+
+**One exception: the launch splash** (`core/ui/.../component/Splash.kt`), the owner's own design
+(`DECISIONS.md`, 2026-12-06). Its glow, gradients, orange and tracked capitals stay in it: no other
+screen borrows them. The logo's orange appears only in the logo, the launcher icon and the splash.
 
 ## 13. Not applicable yet
 

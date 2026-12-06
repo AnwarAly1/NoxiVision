@@ -3,14 +3,12 @@ package com.noxideus.noxivision.core.ui.icon
 import com.noxideus.noxivision.core.ui.R
 
 /**
- * Material Symbols Outlined, imported as vector drawables (ARCHITECTURE.md §2), and the noxi marks
- * traced by ClaudeVision/brand/trace.py (§15).
+ * Material Symbols Outlined, imported as vector drawables (ARCHITECTURE.md §2), and the brand: the
+ * logo from ClaudeVision/brand/noxivision.py and the ∞ traced by brand/trace.py (§15).
  */
 object NoxiIcons {
-    /** The noxi lockup: the ∞ above "noxi ✦". Draw it with [com.noxideus.noxivision.core.ui.component.NoxiLogo]. */
+    /** The Noxi Vision logo, in colour. Draw it with [com.noxideus.noxivision.core.ui.component.NoxiLogo]. */
     val Logo = R.drawable.noxi_logo
-    /** The ∞ alone. */
-    val Mark = R.drawable.noxi_mark
     /** The ∞ sized for the status bar: white on clear, as Android wants a notification icon. */
     val Notification = R.drawable.noxi_ic_notification
     val AddCircle = R.drawable.noxi_ic_add_circle
