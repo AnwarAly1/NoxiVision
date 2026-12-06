@@ -1,4 +1,4 @@
-# VisionClaude for Android: architecture
+# Noxi Vision for Android: architecture
 
 Native Android client with feature parity with the iOS app
 ([PARITY.md](PARITY.md)), speaking the existing server protocol unchanged
@@ -17,7 +17,7 @@ Native Android client with feature parity with the iOS app
 | compileSdk / targetSdk | compileSdk **37.2** (`compileSdk = 37` + `compileSdkMinor = 2`: Compose 1.13 AARs require 37.1 or later); targetSdk **37** (Android 17, stable since 2026-06-16; on the S26 Ultra since One UI 9) | developer.android.com, AAR metadata |
 | Kotlin | **2.4.21** (DAT needs ≥ 2.2). Not 2.5.0: Hilt 2.61 cannot read Kotlin 2.5 metadata yet | Meta DAT docs, Phase 1 build |
 | JDK | Toolchain 21, bytecode target 17 | AGP requirement; Meta sample uses `JVM_17` |
-| applicationId | **`com.noxideus.visionclaude`**; DAT callback URI scheme **`visionclaude`** | Decision 2026-12-04 |
+| applicationId | **`com.noxideus.noxivision`**; DAT callback URI scheme **`noxivision`** | Decision 2026-12-04; renamed 2026-12-06 (§15) |
 | Server changes | none | Brief |
 
 Library **versions** were resolved to the latest stable releases in Phase 1
@@ -516,7 +516,7 @@ and only launch the app, so the app listens for its own phrase.
 1. `Wearables.initialize(context)` in `Application.onCreate`.
 2. Registration: `Wearables.startRegistration(activity)`. Observe
    `Wearables.registrationState` and `Wearables.registrationErrorStream`.
-   Meta AI calls back through the `visionclaude` URI scheme; `MainActivity`
+   Meta AI calls back through the `noxivision` URI scheme; `MainActivity`
    forwards the intent to `Wearables.handleIntent(...)` in `onCreate` and
    `onNewIntent`.
 3. Permission: `Wearables.checkPermissionStatus(Permission.CAMERA)`. If not
@@ -590,7 +590,7 @@ Any API detail not covered by these docs is looked up through
 - `mwdat-mockdevice` is a `debugImplementation` dependency. MockDeviceKit
   simulates pairing (`pairGlasses`), registration (`setRegistrationResult`,
   `MockDeviceKitConfig.isDevMode`), and a camera feed (`setCameraFeed`).
-- Launched with `adb shell am start -n com.noxideus.visionclaude/.MainActivity
+- Launched with `adb shell am start -n com.noxideus.noxivision/.MainActivity
   --ez mwdat_ui_testing true`, a debug build turns the simulated glasses on and
   starts `MockDeviceKit.startTestServer(8237)` (Meta's documented setup), so
   the plugin's MockDevice MCP (`mock_connect`, then `mock_power_off`/`on`,
@@ -783,8 +783,9 @@ Phases 1–5 have **no dependency on DAT, Meta accounts or glasses**. The
 2. **Module layout:** as in §3.
 3. **Glasses frames:** HEVC + MediaCodec (§7.3 option B). Fall back to option A
    only if the decoder misbehaves on the S26 Ultra.
-4. **applicationId:** `com.noxideus.visionclaude`; callback scheme
-   `visionclaude`. This is the id to register in the Wearables Developer
+4. **applicationId:** `com.noxideus.noxivision`; callback scheme
+   `noxivision` (until 2026-12-06 `com.noxideus.visionclaude` and
+   `visionclaude`; see §15). This is the id to register in the Wearables Developer
    Center if you ever leave Developer Mode.
 5. **Speech language:** setting with en-US (default), fr-FR and Arabic (locales
    from what the S26's recognizer supports). System TTS follows it. Mode prompts
@@ -797,3 +798,50 @@ Phases 1–5 have **no dependency on DAT, Meta accounts or glasses**. The
    are untracked and git-ignored; `.mcp.json.example` is the template.
 9. **Developer Mode:** you enable it before Dec 9 and report the Meta AI app
    and glasses firmware versions.
+
+## 15. Name and brand (2026-12-06)
+
+You renamed the product from VisionClaude to **Noxi Vision** and gave it the
+noxi logo from MetaNoxi-AI, your earlier glasses app: the ∞ above the
+"noxi ✦" wordmark. Your choices, made on 2026-12-06:
+
+- **Name:** "Noxi Vision". "Meta Noxi Vision" was dropped: Meta's Wearables
+  Developer Terms (§10.4, Brand Attribution) forbid suggesting that Meta
+  partners with, sponsors or endorses an app.
+- **Logo:** the ∞ + noxi lockup, as MetaNoxi uses it. The ∞ is Meta's own
+  logo. You were told that §10.4 grants no use of Meta's brand features and
+  that Meta AI shows the app's icon to people, and kept it.
+- **Look:** Graphite, as in the app since the restyle. It now also covers the
+  channel server's status page and the Gateway's console banner.
+- **Identifiers:** all renamed.
+  - Android: the applicationId and Kotlin packages are
+    `com.noxideus.noxivision`, and the DAT callback scheme is `noxivision`.
+    The convention plugins are `noxivision.*`, components are `Noxi*`,
+    resources `noxi_*`, and the log tag is `NoxiVision`.
+  - A new applicationId installs as a new app. It has to be registered with
+    Meta AI again, and its token and settings entered again.
+  - Channel server: the MCP server is `noxivision` (`server:noxivision`,
+    `mcp__noxivision__*`). `NOXIVISION_PORT` and `NOXIVISION_TOKEN` replace
+    the `VISIONCLAUDE_*` names, which still work. State lives in
+    `~/.claude/channels/noxivision`. If only an older `visionclaude` folder
+    exists, the server keeps using it, so its token stays valid.
+- **Kept:**
+  - The iOS app: upstream VisionClaude, which only builds on a Mac.
+  - The wire protocol.
+  - The repo's folder names (`ClaudeVision/`, …).
+  - Upstream's MIT notice in `LICENSE`.
+- **Assets:** `ClaudeVision/brand/trace.py` traces MetaNoxi's `logo.png` into
+  outlines. It writes:
+  - `noxi-logo.svg`, `noxi-mark.svg` and `noxi-wordmark.svg`;
+  - `noxi-icon.svg`, the lockup on the app icon's tile, for the READMEs;
+  - `favicon.svg`, the ∞ on a small tile.
+
+  It also writes the Android drawables:
+  - the launcher foreground on the Graphite ground, also used as the themed
+    icon;
+  - the notification icon (the ∞);
+  - `noxi_logo` and `noxi_mark`, used on the welcome card and in Settings'
+    About footer.
+
+  `channel/status.html` inlines the lockup's path and the favicon. Rerun the
+  script instead of editing the paths by hand, then copy them into the page.

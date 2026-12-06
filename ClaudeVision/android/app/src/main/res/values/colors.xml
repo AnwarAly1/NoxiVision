@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- NoxForge Graphite: the ground (core/ui theme/Color.kt `Graphite.Ground`). -->
-    <color name="vc_ground">#1F2123</color>
+    <color name="noxi_ground">#1F2123</color>
     <color name="ic_launcher_background">#1F2123</color>
 </resources>

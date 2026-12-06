@@ -1,9 +1,9 @@
 {
-  "name": "visionclaude",
-  "description": "VisionClaude — Let Claude see the world through your eyes. Camera + voice + Meta Ray-Ban glasses bridge for Claude Code via iOS app.",
+  "name": "noxivision",
+  "description": "Noxi Vision — let Claude see the world through your eyes. Camera, voice and Meta glasses bridge for Claude Code, through the Noxi Vision phone app.",
   "version": "1.0.0",
   "keywords": [
-    "visionclaude",
+    "noxivision",
     "vision",
     "camera",
     "rayban",
@@ -12,6 +12,7 @@
     "voice",
     "channel",
     "mcp",
+    "android",
     "ios"
   ]
 }

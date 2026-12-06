@@ -1,6 +1,6 @@
-# Contributing to VisionClaude
+# Contributing to Noxi Vision
 
-Thanks for your interest in contributing to VisionClaude! This guide will help you get started.
+Thanks for your interest in contributing to Noxi Vision! This guide will help you get started.
 
 ## Getting Started
 

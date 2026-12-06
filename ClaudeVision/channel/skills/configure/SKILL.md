@@ -1,18 +1,20 @@
 ---
-name: visionclaude-configure
-description: Configure VisionClaude channel settings — ElevenLabs API key, voice, and port
+name: noxivision-configure
+description: Configure Noxi Vision channel settings — ElevenLabs API key, voice, and port
 ---
 
-# Configure VisionClaude Channel
+# Configure Noxi Vision Channel
 
-The VisionClaude channel stores its settings in `~/.claude/channels/visionclaude/.env`.
+The Noxi Vision channel stores its settings in `~/.claude/channels/noxivision/.env`.
+An install from before the rename keeps using `~/.claude/channels/visionclaude/` as long as no
+`noxivision` folder exists; edit the `.env` in whichever of the two is there.
 
 ## Setup Steps
 
 1. **Create the env file** if it doesn't exist:
    ```
-   mkdir -p ~/.claude/channels/visionclaude
-   touch ~/.claude/channels/visionclaude/.env
+   mkdir -p ~/.claude/channels/noxivision
+   touch ~/.claude/channels/noxivision/.env
    ```
 
 2. **Set the ElevenLabs API key** for voice responses:
@@ -38,15 +40,15 @@ The VisionClaude channel stores its settings in `~/.claude/channels/visionclaude
 
 4. **Set the port** (optional, defaults to 18790):
    ```
-   VISIONCLAUDE_PORT=18790
+   NOXIVISION_PORT=18790
    ```
 
 5. **Restart the channel** — Claude Code will re-spawn it automatically.
 
-## Connecting the iOS App
+## Connecting the Phone App
 
-1. Make sure your iPhone is on the same WiFi network as your Mac
-2. Open VisionClaude on your phone
-3. Go to Settings → Gateway Host
-4. Enter your Mac's local IP and port (e.g., `192.168.1.100:18790`)
-5. The app connects via WebSocket — you'll see "Connected" in the status bar
+1. Make sure your phone is on the same Wi-Fi network as your computer
+2. Open Noxi Vision on your phone (Android), or the VisionClaude iOS app
+3. Go to Settings and enter your computer's local IP, the port (`18790`) and the channel token
+   from the status page (`http://localhost:18790`)
+4. The app connects via WebSocket — you'll see "Connected" in the status bar

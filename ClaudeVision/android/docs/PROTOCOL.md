@@ -1,6 +1,6 @@
-# VisionClaude wire protocol: the contract the Android client implements
+# Noxi Vision wire protocol: the contract the Android client implements
 
-This is the exact contract between a VisionClaude client and the two existing
+This is the exact contract between a Noxi Vision client and the two existing
 servers. Everything here was read from the code at commit `a6e9cc3`. Line
 numbers refer to that commit. **The Android app requires no server change.**
 Where the server behaves unexpectedly, this document records the behavior and
@@ -25,7 +25,7 @@ All traffic is plain `ws://` / `http://` on the LAN. Neither server offers TLS.
 - The token is accepted if `Authorization` is exactly `Bearer <TOKEN>`, **or** the
   query parameter `token` equals `<TOKEN>` (string equality, `:69`, `:72`).
 - The token is `VISIONCLAUDE_TOKEN` if set. Otherwise it is a 32-hex-char value
-  generated on first run and persisted to `~/.claude/channels/visionclaude/.channel-token`
+  generated on first run and persisted to `~/.claude/channels/noxivision/.channel-token` (or the `visionclaude` folder of an older install, if only that exists)
   (`:50-64`). An existing file of 16 or more chars is reused.
 - On failure the server returns HTTP **401** with JSON
   `{"error":"unauthorized","hint":"Set the channel token in iOS app Settings → Channel Token"}`.
@@ -94,7 +94,7 @@ Rules the client must follow:
 | `id` | string | no | `msg.id ?? nextId()` (`:499`). Forwarded to Claude as `meta.message_id`. Opaque to the server. |
 | `text` | string | no | Trimmed (`:514`) |
 | `source` | `"iphone"` \| `"rayban"` | no, defaults to `"iphone"` | Cast **without validation** (`:500`). It becomes `chat_id` and part of the saved filename. |
-| `image` | string (standard base64 of JPEG bytes, **no** `data:` prefix) | no | Decoded and written to `~/.claude/channels/visionclaude/inbox/<ms>-<source>.jpg` (`:504-511`). Always saved as `.jpg`. |
+| `image` | string (standard base64 of JPEG bytes, **no** `data:` prefix) | no | Decoded and written to `~/.claude/channels/noxivision/inbox/<ms>-<source>.jpg` (`:504-511`). Always saved as `.jpg`. |
 
 - **`source` values are fixed:** Android sends `"iphone"` for the phone camera
   and `"rayban"` for the glasses, whatever the glasses model (Oakley Meta HSTN
@@ -239,7 +239,7 @@ Android shows each case apart (PARITY K5):
 | 401 | Gateway key rejected; the session stops | Not sent |
 | 429 | Rate limited, with a countdown; sending is blocked until it ends | Not sent |
 | Other 4xx / 5xx | "The Gateway couldn't answer (HTTP `<code>`)" plus its `error` text (at most 160 characters) | Sent (the gateway got it) |
-| 200 that does not parse | "The Gateway sent an answer VisionClaude can't read" | Sent |
+| 200 that does not parse | "The Gateway sent an answer Noxi Vision can't read" | Sent |
 | No answer in 120 s | The reply timeout banner | Sent |
 | Connection lost | "The message didn't reach the Gateway"; the `/health` loop reconnects | Not sent |
 
@@ -309,7 +309,7 @@ The connection-mode setting is **Auto** (default), **Channel** or **Gateway**.
 
 ---
 
-## 4. ElevenLabs (client-side TTS; not a VisionClaude server)
+## 4. ElevenLabs (client-side TTS; not a Noxi Vision server)
 
 Used when a reply has no `audio_url` (Channel edits, Channel without a server
 key, all Gateway replies) **and** the user entered an ElevenLabs key in the app.

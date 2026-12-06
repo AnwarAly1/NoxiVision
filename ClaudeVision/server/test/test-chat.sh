@@ -1,5 +1,5 @@
 #!/bin/bash
-# VisionClaude Gateway test scripts
+# Noxi Vision Gateway test scripts
 
 BASE_URL="${1:-http://localhost:18790}"
 

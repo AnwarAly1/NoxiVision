@@ -113,7 +113,7 @@ async function main() {
 
   // ── Graceful shutdown ──
   const shutdown = async () => {
-    console.log(c.orange("\n   ▸ Shutting down VisionClaude Gateway..."));
+    console.log(c.accent("\n   ▸ Shutting down the Noxi Vision Gateway..."));
     conversations.destroy();
     await mcpManager.shutdown();
     server.close(() => {

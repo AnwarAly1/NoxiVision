@@ -1,6 +1,6 @@
 import com.android.build.api.dsl.CommonExtension
-import com.noxideus.visionclaude.buildlogic.lib
-import com.noxideus.visionclaude.buildlogic.libs
+import com.noxideus.noxivision.buildlogic.lib
+import com.noxideus.noxivision.buildlogic.libs
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.dependencies

@@ -1,12 +1,12 @@
 import javax.inject.Inject
 
 plugins {
-    alias(libs.plugins.visionclaude.android.library)
-    alias(libs.plugins.visionclaude.hilt)
+    alias(libs.plugins.noxivision.android.library)
+    alias(libs.plugins.noxivision.hilt)
 }
 
 android {
-    namespace = "com.noxideus.visionclaude.media.audio"
+    namespace = "com.noxideus.noxivision.media.audio"
 
     defaultConfig {
         // On-device tests run the wake-word model with the phone's own native libraries.

@@ -1,5 +1,5 @@
 plugins {
-    alias(libs.plugins.visionclaude.jvm.library)
+    alias(libs.plugins.noxivision.jvm.library)
 }
 
 dependencies {

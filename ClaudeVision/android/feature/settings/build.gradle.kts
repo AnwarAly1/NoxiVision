@@ -1,9 +1,9 @@
 plugins {
-    alias(libs.plugins.visionclaude.android.feature)
+    alias(libs.plugins.noxivision.android.feature)
 }
 
 android {
-    namespace = "com.noxideus.visionclaude.feature.settings"
+    namespace = "com.noxideus.noxivision.feature.settings"
 }
 
 dependencies {

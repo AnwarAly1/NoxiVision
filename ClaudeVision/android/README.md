@@ -1,6 +1,6 @@
-# VisionClaude for Android
+# Noxi Vision for Android
 
-Native Android client for the VisionClaude channel server (`../channel/server.ts`)
+Native Android client for the Noxi Vision channel server (`../channel/server.ts`)
 and, from Phase 7, the Gateway server (`../server/`). Plan and status:
 [docs/PARITY.md](docs/PARITY.md), [docs/PROTOCOL.md](docs/PROTOCOL.md),
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -30,12 +30,12 @@ Integration test against the real channel server (starts it with a temporary
 
 ## Connecting the app
 
-1. Use the channel server that Claude Code starts: the `visionclaude` MCP server
+1. Use the channel server that Claude Code starts: the `noxivision` MCP server
    from the repo's `.mcp.json` (copy `.mcp.json.example`) already listens on port
    18790, and it is the one that passes your messages to Claude. For Claude to
    receive them, start Claude Code from the repo root with the channel loaded
    (see `../README.md`):
-   `claude --dangerously-load-development-channels "server:visionclaude"`.
+   `claude --dangerously-load-development-channels "server:noxivision"`.
    Run `bun server.ts` in `../channel` yourself only when Claude Code is not
    running (connection tests only: nobody reads the messages); two servers
    cannot share port 18790. On Linux, `open` must be on `PATH` (PROTOCOL §6 Q5).

@@ -13,7 +13,7 @@ export interface Skill {
 const HOME = process.env.HOME || "~";
 
 const SKILL_SEARCH_PATHS = [
-  // ── VisionClaude's own skills ──
+  // ── Noxi Vision's own skills ──
   path.join(process.cwd(), "..", "skills"),
   path.join(process.cwd(), "skills"),
 

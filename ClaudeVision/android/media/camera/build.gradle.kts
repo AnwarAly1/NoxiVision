@@ -1,11 +1,11 @@
 plugins {
-    alias(libs.plugins.visionclaude.android.library)
-    alias(libs.plugins.visionclaude.android.compose)
-    alias(libs.plugins.visionclaude.hilt)
+    alias(libs.plugins.noxivision.android.library)
+    alias(libs.plugins.noxivision.android.compose)
+    alias(libs.plugins.noxivision.hilt)
 }
 
 android {
-    namespace = "com.noxideus.visionclaude.media.camera"
+    namespace = "com.noxideus.noxivision.media.camera"
 }
 
 dependencies {

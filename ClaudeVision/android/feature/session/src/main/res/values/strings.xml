@@ -5,7 +5,7 @@
     <string name="session_mode_gateway">Gateway mode</string>
 
     <string name="session_welcome_title">Connect to your computer</string>
-    <string name="session_welcome_body">VisionClaude talks to the channel server running next to Claude Code on your computer. Enter its address and channel token in Settings.</string>
+    <string name="session_welcome_body">Noxi Vision talks to the channel server running next to Claude Code on your computer. Enter its address and channel token in Settings.</string>
     <string name="session_server">Server %1$s</string>
 
     <string name="session_action_open_settings">Open Settings</string>
@@ -31,7 +31,7 @@
     <string name="session_camera_status">Camera: %1$s</string>
     <string name="session_camera_off_title">Claude can\'t see</string>
     <string name="session_camera_off_body">Allow the camera so Claude sees what your phone sees. Messages work without it.</string>
-    <string name="session_camera_off_body_settings">Camera access is off for VisionClaude. Turn it on in app settings so Claude sees what your phone sees.</string>
+    <string name="session_camera_off_body_settings">Camera access is off for Noxi Vision. Turn it on in app settings so Claude sees what your phone sees.</string>
     <string name="session_camera_allow">Allow camera</string>
     <string name="session_camera_unavailable">Claude can\'t see: %1$s.</string>
     <string name="session_glasses_status">Glasses: %1$s</string>
@@ -42,13 +42,13 @@
     <string name="session_source_use_glasses">use the glasses</string>
 
     <string name="session_banner_setup">Set the computer address in Settings, and the channel token if you use the channel server.</string>
-    <string name="session_banner_lan_needed">VisionClaude needs local network access to reach your computer.</string>
-    <string name="session_banner_lan_denied">Local network access was denied, so VisionClaude can\'t reach your computer.</string>
+    <string name="session_banner_lan_needed">Noxi Vision needs local network access to reach your computer.</string>
+    <string name="session_banner_lan_denied">Local network access was denied, so Noxi Vision can\'t reach your computer.</string>
     <string name="session_banner_token">Token rejected. Copy the channel token from the dashboard on your computer.</string>
     <string name="session_banner_gateway_key">The Gateway rejected the gateway key. Check it in Settings.</string>
     <string name="session_banner_wrong_server_gateway">The Gateway server runs at this address, but the connection mode is Channel. Choose Auto or Gateway in Settings.</string>
     <string name="session_banner_wrong_server_channel">The channel server runs at this address, but the connection mode is Gateway. Choose Auto or Channel in Settings.</string>
-    <string name="session_banner_wrong_server_other">Something answers at this address, but it isn\'t a VisionClaude server. Check the address and port in Settings.</string>
+    <string name="session_banner_wrong_server_other">Something answers at this address, but it isn\'t a Noxi Vision server. Check the address and port in Settings.</string>
     <plurals name="session_banner_rate_limited">
         <item quantity="one">Too many messages for the Gateway. You can send again in %1$d second.</item>
         <item quantity="other">Too many messages for the Gateway. You can send again in %1$d seconds.</item>
@@ -56,12 +56,12 @@
     <string name="session_banner_rate_limit_over">You can send again.</string>
     <string name="session_banner_gateway_error">The Gateway couldn\'t answer (HTTP %1$d).</string>
     <string name="session_banner_gateway_error_message">The Gateway couldn\'t answer (HTTP %1$d): %2$s</string>
-    <string name="session_banner_gateway_invalid">The Gateway sent an answer VisionClaude can\'t read.</string>
+    <string name="session_banner_gateway_invalid">The Gateway sent an answer Noxi Vision can\'t read.</string>
     <string name="session_banner_gateway_unreachable">The message didn\'t reach the Gateway. Check that the computer is on and the server is running.</string>
     <string name="session_banner_not_sent">Not connected. The message was not sent.</string>
     <string name="session_banner_reply_timeout">No reply after 2 minutes. You can send another message; a late reply still shows up.</string>
     <string name="session_banner_mic_denied">Microphone access was denied, so Claude can\'t hear you. You can still type.</string>
-    <string name="session_banner_mic_denied_settings">Microphone access is off for VisionClaude. Turn it on in app settings to talk to Claude. You can still type.</string>
+    <string name="session_banner_mic_denied_settings">Microphone access is off for Noxi Vision. Turn it on in app settings to talk to Claude. You can still type.</string>
     <string name="session_banner_speech_unavailable">This phone has no speech recognition service, so voice input is off. You can still type.</string>
     <string name="session_banner_speech_error">Mic: %1$s</string>
     <string name="session_banner_voice_fallback">The phone\'s voice can\'t speak %1$s, so replies are read in English. Add the voice in Android\'s text-to-speech settings.</string>
@@ -75,7 +75,7 @@
     <string name="session_wake_mic_title">“Hey Claude” needs the microphone</string>
     <string name="session_wake_mic_body">Tap the mic button to allow it.</string>
     <string name="session_banner_bluetooth_denied">The glasses need Nearby devices access to connect over Bluetooth.</string>
-    <string name="session_banner_bluetooth_denied_settings">Nearby devices access is off for VisionClaude. Turn it on in app settings to use the glasses.</string>
+    <string name="session_banner_bluetooth_denied_settings">Nearby devices access is off for Noxi Vision. Turn it on in app settings to use the glasses.</string>
     <string name="session_stt_no_speech">nothing was heard.</string>
     <string name="session_stt_no_permission">microphone access is off.</string>
     <string name="session_stt_audio">the microphone could not record. Another app may be using it.</string>

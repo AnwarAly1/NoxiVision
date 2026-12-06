@@ -1,10 +1,10 @@
 plugins {
-    alias(libs.plugins.visionclaude.android.library)
-    alias(libs.plugins.visionclaude.android.compose)
+    alias(libs.plugins.noxivision.android.library)
+    alias(libs.plugins.noxivision.android.compose)
 }
 
 android {
-    namespace = "com.noxideus.visionclaude.core.ui"
+    namespace = "com.noxideus.noxivision.core.ui"
 }
 
 dependencies {

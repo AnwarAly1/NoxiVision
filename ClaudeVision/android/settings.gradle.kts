@@ -38,7 +38,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "VisionClaude"
+rootProject.name = "NoxiVision"
 
 include(":app")
 include(":core:model")

@@ -1,15 +1,16 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════════════
-# VisionClaude Setup — Interactive installer for the VisionClaude system
+# Noxi Vision Setup — Interactive installer for the Noxi Vision system
 # ═══════════════════════════════════════════════════════════════════════
 
 set -e
 
 # ── Colors ──────────────────────────────────────────────────────────────
 # Anthropic orange palette
-ORANGE='\033[38;2;255;149;0m'
-DARK_ORANGE='\033[38;2;204;119;0m'
-LIGHT_ORANGE='\033[38;2;255;183;77m'
+ACCENT='\033[38;2;210;218;229m'   # Graphite: the pale steel accent
+ACCENT_DIM='\033[38;2;172;173;175m'  # the ink at .70
+INK='\033[38;2;233;233;235m'
+ACCENT_TEXT='\033[38;2;194;207;224m'
 WHITE='\033[1;37m'
 GRAY='\033[0;90m'
 GREEN='\033[0;32m'
@@ -21,8 +22,8 @@ DIM='\033[2m'
 RESET='\033[0m'
 
 # ── Helpers ─────────────────────────────────────────────────────────────
-print_orange() { echo -e "${ORANGE}$1${RESET}"; }
-print_step() { echo -e "\n${ORANGE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"; echo -e "${WHITE}  $1${RESET}"; echo -e "${ORANGE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"; }
+print_accent() { echo -e "${ACCENT}$1${RESET}"; }
+print_step() { echo -e "\n${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"; echo -e "${WHITE}  $1${RESET}"; echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"; }
 print_ok() { echo -e "  ${GREEN}✓${RESET} $1"; }
 print_fail() { echo -e "  ${RED}✗${RESET} $1"; }
 print_warn() { echo -e "  ${YELLOW}⚠${RESET} $1"; }
@@ -30,13 +31,13 @@ print_info() { echo -e "  ${CYAN}→${RESET} $1"; }
 print_dim() { echo -e "  ${DIM}$1${RESET}"; }
 
 prompt_input() {
-    echo -ne "  ${LIGHT_ORANGE}▸${RESET} $1 "
+    echo -ne "  ${ACCENT_TEXT}▸${RESET} $1 "
     read -r REPLY
     echo "$REPLY"
 }
 
 prompt_confirm() {
-    echo -ne "  ${LIGHT_ORANGE}▸${RESET} $1 ${DIM}[Y/n]${RESET} "
+    echo -ne "  ${ACCENT_TEXT}▸${RESET} $1 ${DIM}[Y/n]${RESET} "
     read -r REPLY
     case "$REPLY" in
         [nN][oO]|[nN]) return 1 ;;
@@ -45,7 +46,7 @@ prompt_confirm() {
 }
 
 prompt_secret() {
-    echo -ne "  ${LIGHT_ORANGE}▸${RESET} $1 "
+    echo -ne "  ${ACCENT_TEXT}▸${RESET} $1 "
     read -rs REPLY
     echo ""
     echo "$REPLY"
@@ -58,7 +59,7 @@ spin() {
     local i=0
     while kill -0 "$pid" 2>/dev/null; do
         local c=${spinstr:i%${#spinstr}:1}
-        echo -ne "\r  ${ORANGE}${c}${RESET} ${msg}"
+        echo -ne "\r  ${ACCENT}${c}${RESET} ${msg}"
         i=$((i + 1))
         sleep 0.1
     done
@@ -69,26 +70,26 @@ spin() {
 # ── ASCII Logo ──────────────────────────────────────────────────────────
 show_logo() {
     echo ""
-    echo -e "${ORANGE}         ██████╗██╗      █████╗ ██╗   ██╗██████╗ ███████╗${RESET}"
-    echo -e "${ORANGE}        ██╔════╝██║     ██╔══██╗██║   ██║██╔══██╗██╔════╝${RESET}"
-    echo -e "${DARK_ORANGE}        ██║     ██║     ███████║██║   ██║██║  ██║█████╗  ${RESET}"
-    echo -e "${DARK_ORANGE}        ██║     ██║     ██╔══██║██║   ██║██║  ██║██╔══╝  ${RESET}"
-    echo -e "${LIGHT_ORANGE}        ╚██████╗███████╗██║  ██║╚██████╔╝██████╔╝███████╗${RESET}"
-    echo -e "${LIGHT_ORANGE}         ╚═════╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝${RESET}"
+    echo -e "${INK}       ███╗   ██╗ ██████╗ ██╗  ██╗██╗${RESET} ${ACCENT}✦${RESET}"
+    echo -e "${INK}       ████╗  ██║██╔═══██╗╚██╗██╔╝██║${RESET}"
+    echo -e "${INK}       ██╔██╗ ██║██║   ██║ ╚███╔╝ ██║${RESET}"
+    echo -e "${INK}       ██║╚██╗██║██║   ██║ ██╔██╗ ██║${RESET}"
+    echo -e "${INK}       ██║ ╚████║╚██████╔╝██╔╝ ██╗██║${RESET}"
+    echo -e "${INK}       ╚═╝  ╚═══╝ ╚═════╝ ╚═╝  ╚═╝╚═╝${RESET}"
     echo ""
-    echo -e "${ORANGE}        ██╗   ██╗██╗███████╗██╗ ██████╗ ███╗   ██╗${RESET}"
-    echo -e "${ORANGE}        ██║   ██║██║██╔════╝██║██╔═══██╗████╗  ██║${RESET}"
-    echo -e "${DARK_ORANGE}        ██║   ██║██║███████╗██║██║   ██║██╔██╗ ██║${RESET}"
-    echo -e "${DARK_ORANGE}        ╚██╗ ██╔╝██║╚════██║██║██║   ██║██║╚██╗██║${RESET}"
-    echo -e "${LIGHT_ORANGE}         ╚████╔╝ ██║███████║██║╚██████╔╝██║ ╚████║${RESET}"
-    echo -e "${LIGHT_ORANGE}          ╚═══╝  ╚═╝╚══════╝╚═╝ ╚═════╝ ╚═╝  ╚═══╝${RESET}"
+    echo -e "${ACCENT_DIM}       ██╗   ██╗██╗███████╗██╗ ██████╗ ███╗   ██╗${RESET}"
+    echo -e "${ACCENT_DIM}       ██║   ██║██║██╔════╝██║██╔═══██╗████╗  ██║${RESET}"
+    echo -e "${ACCENT_DIM}       ██║   ██║██║███████╗██║██║   ██║██╔██╗ ██║${RESET}"
+    echo -e "${ACCENT_DIM}       ╚██╗ ██╔╝██║╚════██║██║██║   ██║██║╚██╗██║${RESET}"
+    echo -e "${ACCENT_DIM}        ╚████╔╝ ██║███████║██║╚██████╔╝██║ ╚████║${RESET}"
+    echo -e "${ACCENT_DIM}         ╚═══╝  ╚═╝╚══════╝╚═╝ ╚═════╝ ╚═╝  ╚═══╝${RESET}"
     echo ""
     echo -e "${GRAY}        ───────────────────────────────────────────${RESET}"
     echo -e "${WHITE}       Let Claude see the world through your eyes${RESET}"
     echo -e "${GRAY}        ───────────────────────────────────────────${RESET}"
     echo ""
-    echo -e "${DIM}            Built by ${LIGHT_ORANGE}@mrdulasolutions${RESET}"
-    echo -e "${DIM}            ${CYAN}github.com/mrdulasolutions${RESET}"
+    echo -e "${DIM}       Based on VisionClaude by MR Dula Solutions (MIT)${RESET}"
+    echo -e "${DIM}       ${CYAN}github.com/mrdulasolutions/visionclaude${RESET}"
     echo ""
     echo -e "${DIM}        This project is not affiliated with, endorsed${RESET}"
     echo -e "${DIM}        by, or officially connected to Anthropic, PBC${RESET}"
@@ -100,12 +101,12 @@ show_logo() {
 
 # ── Welcome ─────────────────────────────────────────────────────────────
 show_welcome() {
-    echo -e "${ORANGE}  This installer will set up:${RESET}"
+    echo -e "${ACCENT}  This installer will set up:${RESET}"
     echo ""
-    echo -e "  ${WHITE}1.${RESET} ${LIGHT_ORANGE}Claude Gateway Server${RESET} ${DIM}(Node.js — runs on your Mac)${RESET}"
+    echo -e "  ${WHITE}1.${RESET} ${ACCENT_TEXT}Claude Gateway Server${RESET} ${DIM}(Node.js — runs on your Mac)${RESET}"
     echo -e "     ${DIM}Connects Claude API + your MCP tools (email, calendar, etc.)${RESET}"
     echo ""
-    echo -e "  ${WHITE}2.${RESET} ${LIGHT_ORANGE}VisionClaude iOS App${RESET} ${DIM}(Swift — runs on your iPhone)${RESET}"
+    echo -e "  ${WHITE}2.${RESET} ${ACCENT_TEXT}VisionClaude iOS App${RESET} ${DIM}(Swift — runs on your iPhone)${RESET}"
     echo -e "     ${DIM}Camera + voice → Claude sees & speaks back${RESET}"
     echo ""
     echo -e "${GRAY}  ─────────────────────────────────────────────────────────${RESET}"
@@ -195,7 +196,7 @@ check_dependencies() {
         echo ""
 
         if ! command -v node &>/dev/null; then
-            echo -e "  ${ORANGE}Install Node.js:${RESET}"
+            echo -e "  ${ACCENT}Install Node.js:${RESET}"
             echo -e "    ${CYAN}brew install node${RESET}"
             echo -e "    ${DIM}— or download from https://nodejs.org${RESET}"
             echo ""
@@ -253,7 +254,7 @@ configure_api_key() {
 
     # Prompt for key
     if [[ -z "$api_key" ]]; then
-        echo -e "  ${WHITE}You need an Anthropic API key to use VisionClaude.${RESET}"
+        echo -e "  ${WHITE}You need an Anthropic API key to use Noxi Vision.${RESET}"
         echo -e "  ${DIM}Get one at: ${CYAN}https://console.anthropic.com/settings/keys${RESET}"
         echo ""
         api_key=$(prompt_secret "Enter your Anthropic API key:")
@@ -281,7 +282,7 @@ EOF
 
     # ElevenLabs TTS (optional)
     echo ""
-    echo -e "  ${ORANGE}Optional: ElevenLabs TTS${RESET}"
+    echo -e "  ${ACCENT}Optional: ElevenLabs TTS${RESET}"
     echo -e "  ${DIM}For natural-sounding voice responses (much better than Apple TTS)${RESET}"
     echo -e "  ${DIM}Get a key at: ${CYAN}https://elevenlabs.io/app/settings/api-keys${RESET}"
     echo ""
@@ -402,7 +403,7 @@ build_ios() {
     fi
 
     echo ""
-    echo -e "  ${ORANGE}iOS App — Next Steps:${RESET}"
+    echo -e "  ${ACCENT}iOS App — Next Steps:${RESET}"
     echo ""
     echo -e "  ${WHITE}1.${RESET} Open the project in Xcode:"
     echo -e "     ${CYAN}open \"$SCRIPT_DIR/ios/ClaudeVision.xcodeproj\"${RESET}"
@@ -434,9 +435,9 @@ build_ios() {
     # Ray-Ban setup
     if prompt_confirm "Do you have Meta Ray-Ban Smart Glasses?"; then
         echo ""
-        echo -e "  ${ORANGE}╔═══════════════════════════════════════════════════════╗${RESET}"
-        echo -e "  ${ORANGE}║${RESET}  ${WHITE}Meta Ray-Ban — Developer Mode Setup${RESET}               ${ORANGE}║${RESET}"
-        echo -e "  ${ORANGE}╚═══════════════════════════════════════════════════════╝${RESET}"
+        echo -e "  ${ACCENT}╔═══════════════════════════════════════════════════════╗${RESET}"
+        echo -e "  ${ACCENT}║${RESET}  ${WHITE}Meta Ray-Ban — Developer Mode Setup${RESET}               ${ACCENT}║${RESET}"
+        echo -e "  ${ACCENT}╚═══════════════════════════════════════════════════════╝${RESET}"
         echo ""
         echo -e "  ${WHITE}Prerequisites:${RESET}"
         echo -e "     ${DIM}• Meta Ray-Ban Smart Glasses (any model)${RESET}"
@@ -444,15 +445,15 @@ build_ios() {
         echo -e "     ${DIM}• Meta Developer Account${RESET}"
         echo -e "       ${CYAN}https://developers.meta.com${RESET}"
         echo ""
-        echo -e "  ${WHITE}Step 1:${RESET} Open the ${LIGHT_ORANGE}Meta View${RESET} app on your iPhone"
+        echo -e "  ${WHITE}Step 1:${RESET} Open the ${ACCENT_TEXT}Meta View${RESET} app on your iPhone"
         echo -e "  ${WHITE}Step 2:${RESET} Sign in with your Meta account"
         echo -e "  ${WHITE}Step 3:${RESET} Pair your glasses via Bluetooth (if not already)"
-        echo -e "  ${WHITE}Step 4:${RESET} Go to ${LIGHT_ORANGE}Settings → your glasses → Developer Mode${RESET}"
-        echo -e "  ${WHITE}Step 5:${RESET} Toggle ${LIGHT_ORANGE}Developer Mode ON${RESET}"
+        echo -e "  ${WHITE}Step 4:${RESET} Go to ${ACCENT_TEXT}Settings → your glasses → Developer Mode${RESET}"
+        echo -e "  ${WHITE}Step 5:${RESET} Toggle ${ACCENT_TEXT}Developer Mode ON${RESET}"
         echo -e "  ${WHITE}Step 6:${RESET} Restart your glasses:"
         echo -e "         ${DIM}• Hold the button for 15 seconds to power off${RESET}"
         echo -e "         ${DIM}• Press the button to power back on${RESET}"
-        echo -e "  ${WHITE}Step 7:${RESET} In VisionClaude app, tap the ${LIGHT_ORANGE}eyeglasses icon${RESET}"
+        echo -e "  ${WHITE}Step 7:${RESET} In VisionClaude app, tap the ${ACCENT_TEXT}eyeglasses icon${RESET}"
         echo -e "         ${DIM}or go to Settings → Camera Source → Meta Ray-Ban${RESET}"
         echo ""
         echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
@@ -488,25 +489,25 @@ show_summary() {
     hostname=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
 
     echo -e "  ${GREEN}╔═══════════════════════════════════════════════════════╗${RESET}"
-    echo -e "  ${GREEN}║${RESET}  ${WHITE}VisionClaude is ready to go!${RESET}                         ${GREEN}║${RESET}"
+    echo -e "  ${GREEN}║${RESET}  ${WHITE}Noxi Vision is ready to go! ${RESET}                         ${GREEN}║${RESET}"
     echo -e "  ${GREEN}╚═══════════════════════════════════════════════════════╝${RESET}"
     echo ""
-    echo -e "  ${ORANGE}Start the gateway server:${RESET}"
+    echo -e "  ${ACCENT}Start the gateway server:${RESET}"
     echo ""
     echo -e "    ${CYAN}cd \"$(pwd)/server\" && npm start${RESET}"
     echo ""
-    echo -e "  ${ORANGE}Or use the quick-start command:${RESET}"
+    echo -e "  ${ACCENT}Or use the quick-start command:${RESET}"
     echo ""
     echo -e "    ${CYAN}./start.sh${RESET}"
     echo ""
     echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
     echo ""
-    echo -e "  ${ORANGE}Endpoints:${RESET}"
+    echo -e "  ${ACCENT}Endpoints:${RESET}"
     echo -e "    ${WHITE}Health${RESET}  ${CYAN}http://${hostname}.local:18790/health${RESET}"
     echo -e "    ${WHITE}Tools${RESET}   ${CYAN}http://${hostname}.local:18790/tools${RESET}"
     echo -e "    ${WHITE}Chat${RESET}    ${CYAN}POST http://${hostname}.local:18790/chat${RESET}"
     echo ""
-    echo -e "  ${ORANGE}Test it:${RESET}"
+    echo -e "  ${ACCENT}Test it:${RESET}"
     echo -e "    ${CYAN}curl -s http://localhost:18790/health | python3 -m json.tool${RESET}"
     echo ""
     echo -e "    ${CYAN}curl -s -X POST http://localhost:18790/chat \\${RESET}"
@@ -515,14 +516,14 @@ show_summary() {
     echo ""
     echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
     echo ""
-    echo -e "  ${ORANGE}How it works:${RESET}"
+    echo -e "  ${ACCENT}How it works:${RESET}"
     echo ""
-    echo -e "    ${DIM}Phone Camera${RESET}  ${ORANGE}→${RESET}  ${DIM}Gateway Server${RESET}  ${ORANGE}→${RESET}  ${DIM}Claude API${RESET}"
-    echo -e "    ${DIM}Your Voice${RESET}    ${ORANGE}→${RESET}  ${DIM}  (on your Mac)${RESET} ${ORANGE}→${RESET}  ${DIM}MCP Tools${RESET}"
-    echo -e "    ${DIM}Claude Reply${RESET}  ${ORANGE}←${RESET}  ${DIM}               ${RESET} ${ORANGE}←${RESET}  ${DIM}(email, etc.)${RESET}"
+    echo -e "    ${DIM}Phone Camera${RESET}  ${ACCENT}→${RESET}  ${DIM}Gateway Server${RESET}  ${ACCENT}→${RESET}  ${DIM}Claude API${RESET}"
+    echo -e "    ${DIM}Your Voice${RESET}    ${ACCENT}→${RESET}  ${DIM}  (on your Mac)${RESET} ${ACCENT}→${RESET}  ${DIM}MCP Tools${RESET}"
+    echo -e "    ${DIM}Claude Reply${RESET}  ${ACCENT}←${RESET}  ${DIM}               ${RESET} ${ACCENT}←${RESET}  ${DIM}(email, etc.)${RESET}"
     echo ""
     echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
-    echo -e "  ${DIM}  Built by ${LIGHT_ORANGE}@mrdulasolutions${RESET}  ${DIM}•${RESET}  ${DIM}${CYAN}github.com/mrdulasolutions${RESET}"
+    echo -e "  ${DIM}  Built by ${ACCENT_TEXT}@mrdulasolutions${RESET}  ${DIM}•${RESET}  ${DIM}${CYAN}github.com/mrdulasolutions${RESET}"
     echo -e "  ${DIM}  Not affiliated with or endorsed by Anthropic or Meta.${RESET}"
     echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
     echo ""
@@ -534,13 +535,13 @@ show_summary() {
 create_start_script() {
     cat > "$SCRIPT_DIR/start.sh" << 'STARTEOF'
 #!/bin/bash
-ORANGE='\033[38;2;255;149;0m'
+ACCENT='\033[38;2;210;218;229m'
 WHITE='\033[1;37m'
 RESET='\033[0m'
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 echo ""
-echo -e "${ORANGE}  ▸ Starting VisionClaude Gateway...${RESET}"
+echo -e "${ACCENT}  ▸ Starting Noxi Vision Gateway...${RESET}"
 echo ""
 
 cd "$SCRIPT_DIR/server"

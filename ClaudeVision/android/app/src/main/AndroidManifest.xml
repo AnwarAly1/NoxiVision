@@ -46,7 +46,7 @@
     <!-- Secrets are Keystore-encrypted and the key is never backed up, so backup and
          device transfer are disabled (ARCHITECTURE.md §2, PARITY J9). -->
     <application
-        android:name=".VisionClaudeApp"
+        android:name=".NoxiVisionApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
@@ -54,7 +54,7 @@
         android:label="@string/app_name"
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
-        android:theme="@style/Theme.VisionClaude">
+        android:theme="@style/Theme.NoxiVision">
 
         <!-- Meta Wearables Device Access Toolkit (ARCHITECTURE.md §7.5, PARITY H15): from
              local.properties, "0" in Developer Mode. Never the iOS app's IDs. -->
@@ -86,7 +86,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="visionclaude" />
+                <data android:scheme="noxivision" />
             </intent-filter>
         </activity>
 

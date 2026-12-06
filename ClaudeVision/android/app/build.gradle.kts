@@ -1,17 +1,17 @@
 import java.util.Properties
 
 plugins {
-    alias(libs.plugins.visionclaude.android.application)
-    alias(libs.plugins.visionclaude.android.compose)
-    alias(libs.plugins.visionclaude.hilt)
+    alias(libs.plugins.noxivision.android.application)
+    alias(libs.plugins.noxivision.android.compose)
+    alias(libs.plugins.noxivision.hilt)
     alias(libs.plugins.kotlin.serialization)
 }
 
 android {
-    namespace = "com.noxideus.visionclaude"
+    namespace = "com.noxideus.noxivision"
 
     defaultConfig {
-        applicationId = "com.noxideus.visionclaude"
+        applicationId = "com.noxideus.noxivision"
         versionCode = 1
         versionName = "0.1.0"
 

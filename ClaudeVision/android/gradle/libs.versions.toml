@@ -106,9 +106,9 @@ ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 
 # Convention plugins (build-logic/convention)
-visionclaude-android-application = { id = "visionclaude.android.application" }
-visionclaude-android-library = { id = "visionclaude.android.library" }
-visionclaude-android-compose = { id = "visionclaude.android.compose" }
-visionclaude-android-feature = { id = "visionclaude.android.feature" }
-visionclaude-hilt = { id = "visionclaude.hilt" }
-visionclaude-jvm-library = { id = "visionclaude.jvm.library" }
+noxivision-android-application = { id = "noxivision.android.application" }
+noxivision-android-library = { id = "noxivision.android.library" }
+noxivision-android-compose = { id = "noxivision.android.compose" }
+noxivision-android-feature = { id = "noxivision.android.feature" }
+noxivision-hilt = { id = "noxivision.hilt" }
+noxivision-jvm-library = { id = "noxivision.jvm.library" }

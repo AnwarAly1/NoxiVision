@@ -1,15 +1,16 @@
 #!/bin/bash
 # ═══════════════════════════════════════════════════════════════════════
-# VisionClaude Setup — Interactive installer for the VisionClaude system
+# Noxi Vision Setup — Interactive installer for the Noxi Vision system
 # ═══════════════════════════════════════════════════════════════════════
 
 set -e
 
 # ── Colors ──────────────────────────────────────────────────────────────
 # Anthropic orange palette
-ORANGE='\033[38;2;255;149;0m'
-DARK_ORANGE='\033[38;2;204;119;0m'
-LIGHT_ORANGE='\033[38;2;255;183;77m'
+ACCENT='\033[38;2;210;218;229m'   # Graphite: the pale steel accent
+ACCENT_DIM='\033[38;2;172;173;175m'  # the ink at .70
+INK='\033[38;2;233;233;235m'
+ACCENT_TEXT='\033[38;2;194;207;224m'
 WHITE='\033[1;37m'
 GRAY='\033[0;90m'
 GREEN='\033[0;32m'
@@ -21,8 +22,8 @@ DIM='\033[2m'
 RESET='\033[0m'
 
 # ── Helpers ─────────────────────────────────────────────────────────────
-print_orange() { echo -e "${ORANGE}$1${RESET}"; }
-print_step() { echo -e "\n${ORANGE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"; echo -e "${WHITE}  $1${RESET}"; echo -e "${ORANGE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"; }
+print_accent() { echo -e "${ACCENT}$1${RESET}"; }
+print_step() { echo -e "\n${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"; echo -e "${WHITE}  $1${RESET}"; echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"; }
 print_ok() { echo -e "  ${GREEN}✓${RESET} $1"; }
 print_fail() { echo -e "  ${RED}✗${RESET} $1"; }
 print_warn() { echo -e "  ${YELLOW}⚠${RESET} $1"; }
@@ -30,13 +31,13 @@ print_info() { echo -e "  ${CYAN}→${RESET} $1"; }
 print_dim() { echo -e "  ${DIM}$1${RESET}"; }
 
 prompt_input() {
-    echo -ne "  ${LIGHT_ORANGE}▸${RESET} $1 "
+    echo -ne "  ${ACCENT_TEXT}▸${RESET} $1 "
     read -r REPLY
     echo "$REPLY"
 }
 
 prompt_confirm() {
-    echo -ne "  ${LIGHT_ORANGE}▸${RESET} $1 ${DIM}[Y/n]${RESET} "
+    echo -ne "  ${ACCENT_TEXT}▸${RESET} $1 ${DIM}[Y/n]${RESET} "
     read -r REPLY
     case "$REPLY" in
         [nN][oO]|[nN]) return 1 ;;
@@ -45,7 +46,7 @@ prompt_confirm() {
 }
 
 prompt_secret() {
-    echo -ne "  ${LIGHT_ORANGE}▸${RESET} $1 "
+    echo -ne "  ${ACCENT_TEXT}▸${RESET} $1 "
     read -rs REPLY
     echo ""
     echo "$REPLY"
@@ -58,7 +59,7 @@ spin() {
     local i=0
     while kill -0 "$pid" 2>/dev/null; do
         local c=${spinstr:i%${#spinstr}:1}
-        echo -ne "\r  ${ORANGE}${c}${RESET} ${msg}"
+        echo -ne "\r  ${ACCENT}${c}${RESET} ${msg}"
         i=$((i + 1))
         sleep 0.1
     done
@@ -69,26 +70,26 @@ spin() {
 # ── ASCII Logo ──────────────────────────────────────────────────────────
 show_logo() {
     echo ""
-    echo -e "${ORANGE}       ██╗   ██╗██╗███████╗██╗ ██████╗ ███╗   ██╗${RESET}"
-    echo -e "${ORANGE}       ██║   ██║██║██╔════╝██║██╔═══██╗████╗  ██║${RESET}"
-    echo -e "${DARK_ORANGE}       ██║   ██║██║███████╗██║██║   ██║██╔██╗ ██║${RESET}"
-    echo -e "${DARK_ORANGE}       ╚██╗ ██╔╝██║╚════██║██║██║   ██║██║╚██╗██║${RESET}"
-    echo -e "${LIGHT_ORANGE}        ╚████╔╝ ██║███████║██║╚██████╔╝██║ ╚████║${RESET}"
-    echo -e "${LIGHT_ORANGE}         ╚═══╝  ╚═╝╚══════╝╚═╝ ╚═════╝ ╚═╝  ╚═══╝${RESET}"
+    echo -e "${INK}       ███╗   ██╗ ██████╗ ██╗  ██╗██╗${RESET} ${ACCENT}✦${RESET}"
+    echo -e "${INK}       ████╗  ██║██╔═══██╗╚██╗██╔╝██║${RESET}"
+    echo -e "${INK}       ██╔██╗ ██║██║   ██║ ╚███╔╝ ██║${RESET}"
+    echo -e "${INK}       ██║╚██╗██║██║   ██║ ██╔██╗ ██║${RESET}"
+    echo -e "${INK}       ██║ ╚████║╚██████╔╝██╔╝ ██╗██║${RESET}"
+    echo -e "${INK}       ╚═╝  ╚═══╝ ╚═════╝ ╚═╝  ╚═╝╚═╝${RESET}"
     echo ""
-    echo -e "${ORANGE}        ██████╗██╗      █████╗ ██╗   ██╗██████╗ ███████╗${RESET}"
-    echo -e "${ORANGE}       ██╔════╝██║     ██╔══██╗██║   ██║██╔══██╗██╔════╝${RESET}"
-    echo -e "${DARK_ORANGE}       ██║     ██║     ███████║██║   ██║██║  ██║█████╗  ${RESET}"
-    echo -e "${DARK_ORANGE}       ██║     ██║     ██╔══██║██║   ██║██║  ██║██╔══╝  ${RESET}"
-    echo -e "${LIGHT_ORANGE}       ╚██████╗███████╗██║  ██║╚██████╔╝██████╔╝███████╗${RESET}"
-    echo -e "${LIGHT_ORANGE}        ╚═════╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚═════╝ ╚══════╝${RESET}"
+    echo -e "${ACCENT_DIM}       ██╗   ██╗██╗███████╗██╗ ██████╗ ███╗   ██╗${RESET}"
+    echo -e "${ACCENT_DIM}       ██║   ██║██║██╔════╝██║██╔═══██╗████╗  ██║${RESET}"
+    echo -e "${ACCENT_DIM}       ██║   ██║██║███████╗██║██║   ██║██╔██╗ ██║${RESET}"
+    echo -e "${ACCENT_DIM}       ╚██╗ ██╔╝██║╚════██║██║██║   ██║██║╚██╗██║${RESET}"
+    echo -e "${ACCENT_DIM}        ╚████╔╝ ██║███████║██║╚██████╔╝██║ ╚████║${RESET}"
+    echo -e "${ACCENT_DIM}         ╚═══╝  ╚═╝╚══════╝╚═╝ ╚═════╝ ╚═╝  ╚═══╝${RESET}"
     echo ""
     echo -e "${GRAY}       ───────────────────────────────────────────${RESET}"
     echo -e "${WHITE}      Let Claude see the world through your eyes${RESET}"
     echo -e "${GRAY}       ───────────────────────────────────────────${RESET}"
     echo ""
-    echo -e "${DIM}            Built by ${LIGHT_ORANGE}@mrdulasolutions${RESET}"
-    echo -e "${DIM}            ${CYAN}github.com/mrdulasolutions${RESET}"
+    echo -e "${DIM}       Based on VisionClaude by MR Dula Solutions (MIT)${RESET}"
+    echo -e "${DIM}       ${CYAN}github.com/mrdulasolutions/visionclaude${RESET}"
     echo ""
     echo -e "${DIM}        This project is not affiliated with, endorsed${RESET}"
     echo -e "${DIM}        by, or officially connected to Anthropic, PBC${RESET}"
@@ -100,17 +101,17 @@ show_logo() {
 
 # ── Welcome ─────────────────────────────────────────────────────────────
 show_welcome() {
-    echo -e "${ORANGE}  This installer will set up:${RESET}"
+    echo -e "${ACCENT}  This installer will set up:${RESET}"
     echo ""
-    echo -e "  ${WHITE}1.${RESET} ${LIGHT_ORANGE}⚡ Channel Mode${RESET} ${DIM}(Recommended — connects to Claude Code)${RESET}"
+    echo -e "  ${WHITE}1.${RESET} ${ACCENT_TEXT}⚡ Channel Mode${RESET} ${DIM}(Recommended — connects to Claude Code)${RESET}"
     echo -e "     ${DIM}Direct integration with your Claude Code / Cowork session${RESET}"
     echo -e "     ${DIM}ALL your MCP tools + skills available through voice${RESET}"
     echo ""
-    echo -e "  ${WHITE}2.${RESET} ${LIGHT_ORANGE}VisionClaude iOS App${RESET} ${DIM}(Swift — runs on your iPhone)${RESET}"
+    echo -e "  ${WHITE}2.${RESET} ${ACCENT_TEXT}VisionClaude iOS App${RESET} ${DIM}(Swift — runs on your iPhone)${RESET}"
     echo -e "     ${DIM}iPhone camera (1080p) or Meta Ray-Ban glasses (720p) → Claude${RESET}"
     echo -e "     ${DIM}9 Quick Modes + QR/barcode scanning + custom modes${RESET}"
     echo ""
-    echo -e "  ${WHITE}3.${RESET} ${LIGHT_ORANGE}ElevenLabs TTS${RESET} ${DIM}(optional — premium voice responses)${RESET}"
+    echo -e "  ${WHITE}3.${RESET} ${ACCENT_TEXT}ElevenLabs TTS${RESET} ${DIM}(optional — premium voice responses)${RESET}"
     echo -e "     ${DIM}10 selectable voices with low-latency flash model${RESET}"
     echo ""
     echo -e "  ${DIM}  Or choose Gateway Mode (standalone, uses Claude API key directly)${RESET}"
@@ -225,7 +226,7 @@ check_dependencies() {
         echo ""
 
         if ! command -v node &>/dev/null; then
-            echo -e "  ${ORANGE}Install Node.js:${RESET}"
+            echo -e "  ${ACCENT}Install Node.js:${RESET}"
             echo -e "    ${CYAN}brew install node${RESET}"
             echo -e "    ${DIM}— or download from https://nodejs.org${RESET}"
             echo ""
@@ -296,7 +297,7 @@ configure_api_key() {
 
     # Prompt for key
     if [[ -z "$api_key" ]]; then
-        echo -e "  ${WHITE}You need an Anthropic API key to use VisionClaude.${RESET}"
+        echo -e "  ${WHITE}You need an Anthropic API key to use Noxi Vision.${RESET}"
         echo -e "  ${DIM}Get one at: ${CYAN}https://console.anthropic.com/settings/keys${RESET}"
         echo ""
         api_key=$(prompt_secret "Enter your Anthropic API key:")
@@ -330,22 +331,22 @@ configure_elevenlabs() {
     print_step "Step 3/7 — ElevenLabs Voice (Optional)"
     echo ""
 
-    echo -e "  ${ORANGE}ElevenLabs provides premium text-to-speech voices.${RESET}"
+    echo -e "  ${ACCENT}ElevenLabs provides premium text-to-speech voices.${RESET}"
     echo -e "  ${DIM}Much more natural than Apple's built-in TTS.${RESET}"
     echo -e "  ${DIM}Free tier: ~10,000 characters/month.${RESET}"
     echo ""
     echo -e "  ${WHITE}Available voices:${RESET}"
     echo ""
-    echo -e "    ${LIGHT_ORANGE}Rachel${RESET}  ${DIM}— Calm & warm (female)${RESET}        ${DIM}[default]${RESET}"
-    echo -e "    ${LIGHT_ORANGE}Drew${RESET}    ${DIM}— Well-rounded (male)${RESET}"
-    echo -e "    ${LIGHT_ORANGE}Clyde${RESET}   ${DIM}— Deep & strong (male)${RESET}"
-    echo -e "    ${LIGHT_ORANGE}Paul${RESET}    ${DIM}— Ground news (male)${RESET}"
-    echo -e "    ${LIGHT_ORANGE}Domi${RESET}    ${DIM}— Assertive (female)${RESET}"
-    echo -e "    ${LIGHT_ORANGE}Dave${RESET}    ${DIM}— British conversational (male)${RESET}"
-    echo -e "    ${LIGHT_ORANGE}Fin${RESET}     ${DIM}— Irish (male)${RESET}"
-    echo -e "    ${LIGHT_ORANGE}Sarah${RESET}   ${DIM}— Soft & young (female)${RESET}"
-    echo -e "    ${LIGHT_ORANGE}Antoni${RESET}  ${DIM}— Well-rounded (male)${RESET}"
-    echo -e "    ${LIGHT_ORANGE}Elli${RESET}    ${DIM}— Young & emotional (female)${RESET}"
+    echo -e "    ${ACCENT_TEXT}Rachel${RESET}  ${DIM}— Calm & warm (female)${RESET}        ${DIM}[default]${RESET}"
+    echo -e "    ${ACCENT_TEXT}Drew${RESET}    ${DIM}— Well-rounded (male)${RESET}"
+    echo -e "    ${ACCENT_TEXT}Clyde${RESET}   ${DIM}— Deep & strong (male)${RESET}"
+    echo -e "    ${ACCENT_TEXT}Paul${RESET}    ${DIM}— Ground news (male)${RESET}"
+    echo -e "    ${ACCENT_TEXT}Domi${RESET}    ${DIM}— Assertive (female)${RESET}"
+    echo -e "    ${ACCENT_TEXT}Dave${RESET}    ${DIM}— British conversational (male)${RESET}"
+    echo -e "    ${ACCENT_TEXT}Fin${RESET}     ${DIM}— Irish (male)${RESET}"
+    echo -e "    ${ACCENT_TEXT}Sarah${RESET}   ${DIM}— Soft & young (female)${RESET}"
+    echo -e "    ${ACCENT_TEXT}Antoni${RESET}  ${DIM}— Well-rounded (male)${RESET}"
+    echo -e "    ${ACCENT_TEXT}Elli${RESET}    ${DIM}— Young & emotional (female)${RESET}"
     echo ""
     echo -e "  ${DIM}Get a key at: ${CYAN}https://elevenlabs.io/app/settings/api-keys${RESET}"
     echo ""
@@ -360,7 +361,7 @@ configure_elevenlabs() {
             echo -e "  ${DIM}Settings → Voice → ElevenLabs Key → paste key${RESET}"
             echo -e "  ${DIM}Then select your preferred voice from the picker.${RESET}"
             echo ""
-            echo -e "  ${DIM}Using ${LIGHT_ORANGE}eleven_flash_v2_5${RESET} ${DIM}model for low-latency responses.${RESET}"
+            echo -e "  ${DIM}Using ${ACCENT_TEXT}eleven_flash_v2_5${RESET} ${DIM}model for low-latency responses.${RESET}"
             echo -e "  ${DIM}Voice + settings persist between app launches.${RESET}"
         fi
     else
@@ -405,7 +406,7 @@ build_server() {
         local server_count
         server_count=$(python3 -c "import json; d=json.load(open('$mcp_config')); print(len(d.get('mcpServers',{})))" 2>/dev/null || echo "0")
         print_ok "Found Claude Desktop config with ${server_count} MCP server(s)"
-        print_dim "These MCP tools will be available through VisionClaude"
+        print_dim "These MCP tools will be available through Noxi Vision"
     else
         print_warn "No Claude Desktop config found — gateway will work without MCP tools"
         print_dim "MCP servers can be added later via Claude Desktop settings"
@@ -416,21 +417,21 @@ build_server() {
 
     # MCP server setup guide
     echo ""
-    echo -e "  ${ORANGE}╔═══════════════════════════════════════════════════════╗${RESET}"
-    echo -e "  ${ORANGE}║${RESET}  ${WHITE}Adding MCP Servers (Tools for Claude)${RESET}              ${ORANGE}║${RESET}"
-    echo -e "  ${ORANGE}╚═══════════════════════════════════════════════════════╝${RESET}"
+    echo -e "  ${ACCENT}╔═══════════════════════════════════════════════════════╗${RESET}"
+    echo -e "  ${ACCENT}║${RESET}  ${WHITE}Adding MCP Servers (Tools for Claude)${RESET}              ${ACCENT}║${RESET}"
+    echo -e "  ${ACCENT}╚═══════════════════════════════════════════════════════╝${RESET}"
     echo ""
-    echo -e "  ${WHITE}VisionClaude supports local and remote MCP servers.${RESET}"
+    echo -e "  ${WHITE}Noxi Vision supports local and remote MCP servers.${RESET}"
     echo -e "  ${DIM}Edit: ~/Library/Application Support/Claude/claude_desktop_config.json${RESET}"
     echo ""
-    echo -e "  ${LIGHT_ORANGE}Local server${RESET} ${DIM}(runs a command on your Mac):${RESET}"
+    echo -e "  ${ACCENT_TEXT}Local server${RESET} ${DIM}(runs a command on your Mac):${RESET}"
     echo -e "  ${CYAN}\"slack\": {${RESET}"
     echo -e "  ${CYAN}  \"command\": \"npx\",${RESET}"
     echo -e "  ${CYAN}  \"args\": [\"-y\", \"@anthropic/mcp-slack\"],${RESET}"
     echo -e "  ${CYAN}  \"env\": { \"SLACK_BOT_TOKEN\": \"xoxb-...\" }${RESET}"
     echo -e "  ${CYAN}}${RESET}"
     echo ""
-    echo -e "  ${LIGHT_ORANGE}Remote server${RESET} ${DIM}(connects to an HTTP/SSE endpoint):${RESET}"
+    echo -e "  ${ACCENT_TEXT}Remote server${RESET} ${DIM}(connects to an HTTP/SSE endpoint):${RESET}"
     echo -e "  ${CYAN}\"paysponge\": {${RESET}"
     echo -e "  ${CYAN}  \"url\": \"https://api.wallet.paysponge.com/mcp\",${RESET}"
     echo -e "  ${CYAN}  \"headers\": { \"Authorization\": \"Bearer sk-...\" }${RESET}"
@@ -496,15 +497,15 @@ build_ios() {
     fi
 
     echo ""
-    echo -e "  ${ORANGE}╔═══════════════════════════════════════════════════════╗${RESET}"
-    echo -e "  ${ORANGE}║${RESET}  ${WHITE}iOS App — Build & Deploy${RESET}                            ${ORANGE}║${RESET}"
-    echo -e "  ${ORANGE}╚═══════════════════════════════════════════════════════╝${RESET}"
+    echo -e "  ${ACCENT}╔═══════════════════════════════════════════════════════╗${RESET}"
+    echo -e "  ${ACCENT}║${RESET}  ${WHITE}iOS App — Build & Deploy${RESET}                            ${ACCENT}║${RESET}"
+    echo -e "  ${ACCENT}╚═══════════════════════════════════════════════════════╝${RESET}"
     echo ""
     echo -e "  ${WHITE}1.${RESET} Open the project in Xcode:"
     echo -e "     ${CYAN}open \"$SCRIPT_DIR/ios/ClaudeVision.xcodeproj\"${RESET}"
     echo ""
     echo -e "  ${WHITE}2.${RESET} Select your Apple Developer Team:"
-    echo -e "     ${DIM}Click the ${LIGHT_ORANGE}ClaudeVision${RESET} ${DIM}project in the left sidebar${RESET}"
+    echo -e "     ${DIM}Click the ${ACCENT_TEXT}ClaudeVision${RESET} ${DIM}project in the left sidebar${RESET}"
     echo -e "     ${DIM}→ \"Signing & Capabilities\" tab → pick your Team${RESET}"
     echo ""
     echo -e "  ${WHITE}3.${RESET} Connect your iPhone via USB cable:"
@@ -513,7 +514,7 @@ build_ios() {
     echo -e "     ${DIM}→ Select your iPhone under \"Connected Devices\"${RESET}"
     echo -e "     ${DIM}   ${YELLOW}⚠${RESET} ${DIM}Do NOT use a Simulator — camera/mic/glasses won't work${RESET}"
     echo ""
-    echo -e "  ${WHITE}4.${RESET} Build and run: ${LIGHT_ORANGE}⌘R${RESET}"
+    echo -e "  ${WHITE}4.${RESET} Build and run: ${ACCENT_TEXT}⌘R${RESET}"
     echo -e "     ${DIM}First time: Xcode will download the Meta DAT SDK (~30s)${RESET}"
     echo -e "     ${DIM}and may take a moment to prepare your device${RESET}"
     echo ""
@@ -529,7 +530,7 @@ build_ios() {
 
     echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
     echo ""
-    echo -e "  ${ORANGE}Camera Specs:${RESET}"
+    echo -e "  ${ACCENT}Camera Specs:${RESET}"
     echo -e "    ${WHITE}iPhone${RESET}          ${DIM}1920×1080 (1080p) @ 30fps${RESET}"
     echo -e "    ${WHITE}Meta Ray-Ban${RESET}    ${DIM}1280×720  (720p)  @ 30fps${RESET}"
     echo ""
@@ -537,9 +538,9 @@ build_ios() {
     # Ray-Ban setup
     if prompt_confirm "Do you have Meta Ray-Ban Smart Glasses?"; then
         echo ""
-        echo -e "  ${ORANGE}╔═══════════════════════════════════════════════════════╗${RESET}"
-        echo -e "  ${ORANGE}║${RESET}  ${WHITE}Meta Ray-Ban — Developer Mode Setup${RESET}               ${ORANGE}║${RESET}"
-        echo -e "  ${ORANGE}╚═══════════════════════════════════════════════════════╝${RESET}"
+        echo -e "  ${ACCENT}╔═══════════════════════════════════════════════════════╗${RESET}"
+        echo -e "  ${ACCENT}║${RESET}  ${WHITE}Meta Ray-Ban — Developer Mode Setup${RESET}               ${ACCENT}║${RESET}"
+        echo -e "  ${ACCENT}╚═══════════════════════════════════════════════════════╝${RESET}"
         echo ""
         echo -e "  ${WHITE}Prerequisites:${RESET}"
         echo -e "     ${DIM}• Meta Ray-Ban Smart Glasses (any model)${RESET}"
@@ -549,11 +550,11 @@ build_ios() {
         echo ""
         echo -e "  ${WHITE}Pairing & Developer Mode:${RESET}"
         echo ""
-        echo -e "  ${WHITE}Step 1:${RESET} Open the ${LIGHT_ORANGE}Meta AI${RESET} app on your iPhone"
+        echo -e "  ${WHITE}Step 1:${RESET} Open the ${ACCENT_TEXT}Meta AI${RESET} app on your iPhone"
         echo -e "  ${WHITE}Step 2:${RESET} Sign in with your Meta account"
         echo -e "  ${WHITE}Step 3:${RESET} Pair your glasses via Bluetooth (if not already)"
-        echo -e "  ${WHITE}Step 4:${RESET} Go to ${LIGHT_ORANGE}Settings → your glasses → Developer Mode${RESET}"
-        echo -e "  ${WHITE}Step 5:${RESET} Toggle ${LIGHT_ORANGE}Developer Mode ON${RESET}"
+        echo -e "  ${WHITE}Step 4:${RESET} Go to ${ACCENT_TEXT}Settings → your glasses → Developer Mode${RESET}"
+        echo -e "  ${WHITE}Step 5:${RESET} Toggle ${ACCENT_TEXT}Developer Mode ON${RESET}"
         echo -e "  ${WHITE}Step 6:${RESET} Restart your glasses:"
         echo -e "         ${DIM}• Hold the button for 15 seconds to power off${RESET}"
         echo -e "         ${DIM}• Press the button to power back on${RESET}"
@@ -564,15 +565,15 @@ build_ios() {
         echo -e "  ${WHITE}Step 8:${RESET} Create a new app → select \"Wearables\""
         echo -e "  ${WHITE}Step 9:${RESET} In App Configuration → iOS → Add app details:"
         echo -e "         ${DIM}• Team ID: your Apple Developer Team ID${RESET}"
-        echo -e "         ${DIM}• Bundle ID: ${LIGHT_ORANGE}com.claudevision.app${RESET}"
+        echo -e "         ${DIM}• Bundle ID: ${ACCENT_TEXT}com.claudevision.app${RESET}"
         echo -e "         ${DIM}• Universal link: leave blank${RESET}"
         echo -e "  ${WHITE}Step 10:${RESET} Create a version and assign to a release channel"
         echo ""
         echo -e "  ${WHITE}In VisionClaude:${RESET}"
         echo ""
-        echo -e "  ${WHITE}Step 11:${RESET} Open VisionClaude → Settings → ${LIGHT_ORANGE}Connect Glasses via Meta AI${RESET}"
+        echo -e "  ${WHITE}Step 11:${RESET} Open VisionClaude → Settings → ${ACCENT_TEXT}Connect Glasses via Meta AI${RESET}"
         echo -e "  ${WHITE}Step 12:${RESET} Approve the connection in Meta AI when prompted"
-        echo -e "  ${WHITE}Step 13:${RESET} Switch camera source to ${LIGHT_ORANGE}Meta Ray-Ban${RESET}"
+        echo -e "  ${WHITE}Step 13:${RESET} Switch camera source to ${ACCENT_TEXT}Meta Ray-Ban${RESET}"
         echo -e "         ${DIM}You should see the live video feed from your glasses${RESET}"
         echo ""
         echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
@@ -604,9 +605,9 @@ setup_channel_mode() {
     print_step "Step 6/7 — Channel Mode Setup (Recommended)"
     echo ""
 
-    echo -e "  ${ORANGE}╔═══════════════════════════════════════════════════════╗${RESET}"
-    echo -e "  ${ORANGE}║${RESET}  ${WHITE}⚡ Channel Mode — Direct Claude Code Integration${RESET}     ${ORANGE}║${RESET}"
-    echo -e "  ${ORANGE}╚═══════════════════════════════════════════════════════╝${RESET}"
+    echo -e "  ${ACCENT}╔═══════════════════════════════════════════════════════╗${RESET}"
+    echo -e "  ${ACCENT}║${RESET}  ${WHITE}⚡ Channel Mode — Direct Claude Code Integration${RESET}     ${ACCENT}║${RESET}"
+    echo -e "  ${ACCENT}╚═══════════════════════════════════════════════════════╝${RESET}"
     echo ""
     echo -e "  ${DIM}Channel Mode connects your phone directly to your Claude${RESET}"
     echo -e "  ${DIM}Code session. ALL your MCP tools and skills are available${RESET}"
@@ -660,26 +661,26 @@ setup_channel_mode() {
     local mcp_json="$SCRIPT_DIR/../.mcp.json"
 
     if [[ -f "$mcp_json" ]]; then
-        print_dim ".mcp.json already exists — checking for visionclaude entry"
-        if grep -q "visionclaude" "$mcp_json" 2>/dev/null; then
-            print_ok "VisionClaude already configured in .mcp.json"
+        print_dim ".mcp.json already exists — checking for noxivision entry"
+        if grep -q "noxivision" "$mcp_json" 2>/dev/null; then
+            print_ok "Noxi Vision already configured in .mcp.json"
         else
-            print_warn ".mcp.json exists but doesn't have visionclaude — add it manually"
+            print_warn ".mcp.json exists but doesn't have noxivision — add it manually"
             echo -e "    ${DIM}Add this to your .mcp.json mcpServers:${RESET}"
-            echo -e "    ${CYAN}\"visionclaude\": { \"command\": \"bun\", \"args\": [\"run\", \"$channel_path\"] }${RESET}"
+            echo -e "    ${CYAN}\"noxivision\": { \"command\": \"bun\", \"args\": [\"run\", \"$channel_path\"] }${RESET}"
         fi
     else
         cat > "$mcp_json" << MCPEOF
 {
   "mcpServers": {
-    "visionclaude": {
+    "noxivision": {
       "command": "bun",
       "args": ["run", "$channel_path"]
     }
   }
 }
 MCPEOF
-        print_ok "Created .mcp.json with VisionClaude channel"
+        print_ok "Created .mcp.json with Noxi Vision channel"
     fi
 
     echo ""
@@ -687,18 +688,18 @@ MCPEOF
     echo ""
     echo -e "  ${WHITE}How to connect your phone:${RESET}"
     echo ""
-    echo -e "  ${LIGHT_ORANGE}1.${RESET} Start Claude Code with the channel:"
-    echo -e "     ${CYAN}claude --dangerously-load-development-channels \"server:visionclaude\"${RESET}"
+    echo -e "  ${ACCENT_TEXT}1.${RESET} Start Claude Code with the channel:"
+    echo -e "     ${CYAN}claude --dangerously-load-development-channels \"server:noxivision\"${RESET}"
     echo ""
-    echo -e "  ${LIGHT_ORANGE}2.${RESET} Dashboard opens at ${CYAN}http://localhost:18790${RESET}"
+    echo -e "  ${ACCENT_TEXT}2.${RESET} Dashboard opens at ${CYAN}http://localhost:18790${RESET}"
     echo -e "     ${DIM}Shows your Token, Mac IP, and copy buttons${RESET}"
     echo ""
-    echo -e "  ${LIGHT_ORANGE}3.${RESET} In the iOS app → Settings:"
+    echo -e "  ${ACCENT_TEXT}3.${RESET} In the iOS app → Settings:"
     echo -e "     ${DIM}• Host → your Mac IP (from dashboard)${RESET}"
     echo -e "     ${DIM}• Port → 18790${RESET}"
     echo -e "     ${DIM}• Channel Token → copy from dashboard${RESET}"
     echo ""
-    echo -e "  ${LIGHT_ORANGE}4.${RESET} Tap Connect → green status = ready!"
+    echo -e "  ${ACCENT_TEXT}4.${RESET} Tap Connect → green status = ready!"
     echo ""
     echo -e "  ${DIM}You can also send setup info to your phone via iMessage${RESET}"
     echo -e "  ${DIM}directly from the dashboard — no manual copy needed.${RESET}"
@@ -716,16 +717,16 @@ show_summary() {
     hostname=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
 
     echo -e "  ${GREEN}╔═══════════════════════════════════════════════════════╗${RESET}"
-    echo -e "  ${GREEN}║${RESET}  ${WHITE}VisionClaude is ready to go!${RESET}                         ${GREEN}║${RESET}"
+    echo -e "  ${GREEN}║${RESET}  ${WHITE}Noxi Vision is ready to go! ${RESET}                         ${GREEN}║${RESET}"
     echo -e "  ${GREEN}╚═══════════════════════════════════════════════════════╝${RESET}"
     echo ""
     echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
-    echo -e "  ${ORANGE}⚡ CHANNEL MODE (Recommended)${RESET}"
+    echo -e "  ${ACCENT}⚡ CHANNEL MODE (Recommended)${RESET}"
     echo -e "  ${DIM}  Connect directly to your Claude Code session${RESET}"
     echo -e "  ${DIM}  ALL your MCP tools + skills available through voice${RESET}"
     echo ""
     echo -e "  ${WHITE}1. Start the channel:${RESET}"
-    echo -e "    ${CYAN}claude --dangerously-load-development-channels \"server:visionclaude\"${RESET}"
+    echo -e "    ${CYAN}claude --dangerously-load-development-channels \"server:noxivision\"${RESET}"
     echo ""
     echo -e "  ${WHITE}2. Dashboard opens automatically at:${RESET}"
     echo -e "    ${CYAN}http://localhost:18790${RESET}"
@@ -733,13 +734,13 @@ show_summary() {
     echo -e "  ${WHITE}3. Copy Token + IP from dashboard → paste into iOS app Settings${RESET}"
     echo ""
     echo -e "  ${WHITE}4. For hands-free (no permission prompts):${RESET}"
-    echo -e "    ${CYAN}claude --dangerously-load-development-channels \"server:visionclaude\" -p bypassPermissions${RESET}"
+    echo -e "    ${CYAN}claude --dangerously-load-development-channels \"server:noxivision\" --permission-mode bypassPermissions${RESET}"
     echo ""
     echo -e "  ${DIM}  Note: Requires .mcp.json in your project directory with the${RESET}"
-    echo -e "  ${DIM}  visionclaude MCP server configured. See README for details.${RESET}"
+    echo -e "  ${DIM}  noxivision MCP server configured. See README for details.${RESET}"
     echo ""
     echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
-    echo -e "  ${ORANGE}🌐 GATEWAY MODE (Standalone alternative)${RESET}"
+    echo -e "  ${ACCENT}🌐 GATEWAY MODE (Standalone alternative)${RESET}"
     echo -e "  ${DIM}  Uses Claude API directly — no Claude Code needed${RESET}"
     echo ""
     echo -e "  ${WHITE}Start the gateway:${RESET}"
@@ -754,22 +755,22 @@ show_summary() {
     echo -e "    ${DIM}Skills${RESET}  ${CYAN}http://${hostname}.local:18790/skills${RESET}"
     echo ""
     echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
-    echo -e "  ${ORANGE}🕶️ QUICK MODES${RESET}"
+    echo -e "  ${ACCENT}🕶️ QUICK MODES${RESET}"
     echo -e "  ${DIM}  Swipe the mode bar in the app to switch Claude's expertise:${RESET}"
     echo ""
     echo -e "    ${WHITE}General${RESET}  ${DIM}Default vision assistant${RESET}"
     echo -e "    ${CYAN}Mechanic${RESET}  ${DIM}Parts, OBD codes, torque specs, repairs${RESET}"
     echo -e "    ${RED}HVAC${RESET}  ${DIM}Model plates, refrigerants, BTU ratings${RESET}"
     echo -e "    ${CYAN}Plumber${RESET}  ${DIM}Pipe sizes, fittings, valves, codes${RESET}"
-    echo -e "    ${LIGHT_ORANGE}Electrician${RESET}  ${DIM}Breaker panels, wire gauges, NEC refs${RESET}"
+    echo -e "    ${ACCENT_TEXT}Electrician${RESET}  ${DIM}Breaker panels, wire gauges, NEC refs${RESET}"
     echo -e "    ${GREEN}QR Scanner${RESET}  ${DIM}Auto-detects QR/barcodes + processes them${RESET}"
     echo -e "    ${WHITE}Inventory${RESET}  ${DIM}Count items, read labels/SKUs${RESET}"
     echo -e "    ${RED}Safety${RESET}  ${DIM}OSHA checklists, hazard identification${RESET}"
     echo -e "    ${WHITE}Documents${RESET}  ${DIM}OCR text, receipts, business cards${RESET}"
-    echo -e "    ${LIGHT_ORANGE}+ Custom${RESET}  ${DIM}Create your own in Settings${RESET}"
+    echo -e "    ${ACCENT_TEXT}+ Custom${RESET}  ${DIM}Create your own in Settings${RESET}"
     echo ""
     echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
-    echo -e "  ${ORANGE}📱 iOS APP FEATURES${RESET}"
+    echo -e "  ${ACCENT}📱 iOS APP FEATURES${RESET}"
     echo ""
     echo -e "    ${DIM}• 1080p iPhone camera / 720p Ray-Ban glasses${RESET}"
     echo -e "    ${DIM}• QR/barcode scanning (auto-detect in any mode)${RESET}"
@@ -780,26 +781,26 @@ show_summary() {
     echo -e "    ${DIM}• iMessage setup info from Mac dashboard${RESET}"
     echo ""
     echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
-    echo -e "  ${DIM}  Built by ${LIGHT_ORANGE}@mrdulasolutions${RESET}  ${DIM}•${RESET}  ${DIM}${CYAN}github.com/mrdulasolutions/visionclaude${RESET}"
+    echo -e "  ${DIM}  Built by ${ACCENT_TEXT}@mrdulasolutions${RESET}  ${DIM}•${RESET}  ${DIM}${CYAN}github.com/mrdulasolutions/visionclaude${RESET}"
     echo -e "  ${DIM}  Not affiliated with or endorsed by Anthropic, Meta, or ElevenLabs.${RESET}"
     echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
     echo ""
 
     # Offer to launch now
-    echo -e "  ${ORANGE}▸ Ready to launch?${RESET}"
+    echo -e "  ${ACCENT}▸ Ready to launch?${RESET}"
     echo ""
 
-    if command -v claude &>/dev/null && [[ -f "$SCRIPT_DIR/../.mcp.json" ]] && grep -q "visionclaude" "$SCRIPT_DIR/../.mcp.json" 2>/dev/null; then
+    if command -v claude &>/dev/null && [[ -f "$SCRIPT_DIR/../.mcp.json" ]] && grep -q "noxivision" "$SCRIPT_DIR/../.mcp.json" 2>/dev/null; then
         # Channel Mode available
         if prompt_confirm "Launch Channel Mode now? (opens dashboard + Claude Code)"; then
             echo ""
-            print_info "Starting VisionClaude channel..."
+            print_info "Starting Noxi Vision channel..."
             echo -e "  ${DIM}Dashboard will open at ${CYAN}http://localhost:18790${RESET}"
             echo -e "  ${DIM}Copy Token + IP → paste into iOS app → Connect${RESET}"
             echo -e "  ${DIM}Press Ctrl+C to stop.${RESET}"
             echo ""
             cd "$SCRIPT_DIR/.."
-            exec claude --dangerously-load-development-channels "server:visionclaude"
+            exec claude --dangerously-load-development-channels "server:noxivision"
         fi
     fi
 
@@ -807,7 +808,7 @@ show_summary() {
         # Gateway Mode available
         if prompt_confirm "Launch Gateway Mode now?"; then
             echo ""
-            print_info "Starting VisionClaude gateway server..."
+            print_info "Starting Noxi Vision gateway server..."
             echo -e "  ${DIM}Press Ctrl+C to stop.${RESET}"
             echo ""
             cd "$SCRIPT_DIR/server"
@@ -816,9 +817,9 @@ show_summary() {
     fi
 
     echo ""
-    echo -e "  ${DIM}You can start VisionClaude anytime with:${RESET}"
+    echo -e "  ${DIM}You can start Noxi Vision anytime with:${RESET}"
     if command -v claude &>/dev/null; then
-        echo -e "    ${CYAN}cd \"$(cd "$SCRIPT_DIR/.." && pwd)\" && claude --dangerously-load-development-channels \"server:visionclaude\"${RESET}"
+        echo -e "    ${CYAN}cd \"$(cd "$SCRIPT_DIR/.." && pwd)\" && claude --dangerously-load-development-channels \"server:noxivision\"${RESET}"
     else
         echo -e "    ${CYAN}cd \"$SCRIPT_DIR/server\" && npm start${RESET}"
     fi
@@ -831,13 +832,13 @@ show_summary() {
 create_start_script() {
     cat > "$SCRIPT_DIR/start.sh" << 'STARTEOF'
 #!/bin/bash
-ORANGE='\033[38;2;255;149;0m'
+ACCENT='\033[38;2;210;218;229m'
 WHITE='\033[1;37m'
 RESET='\033[0m'
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 echo ""
-echo -e "${ORANGE}  ▸ Starting VisionClaude Gateway...${RESET}"
+echo -e "${ACCENT}  ▸ Starting Noxi Vision Gateway...${RESET}"
 echo ""
 
 cd "$SCRIPT_DIR/server"
@@ -878,11 +879,11 @@ main() {
 
     # Ask user which mode they want
     echo ""
-    echo -e "  ${ORANGE}╔═══════════════════════════════════════════════════════╗${RESET}"
-    echo -e "  ${ORANGE}║${RESET}  ${WHITE}Choose your connection mode:${RESET}                         ${ORANGE}║${RESET}"
-    echo -e "  ${ORANGE}╚═══════════════════════════════════════════════════════╝${RESET}"
+    echo -e "  ${ACCENT}╔═══════════════════════════════════════════════════════╗${RESET}"
+    echo -e "  ${ACCENT}║${RESET}  ${WHITE}Choose your connection mode:${RESET}                         ${ACCENT}║${RESET}"
+    echo -e "  ${ACCENT}╚═══════════════════════════════════════════════════════╝${RESET}"
     echo ""
-    echo -e "  ${LIGHT_ORANGE}⚡ Channel Mode (Recommended)${RESET}"
+    echo -e "  ${ACCENT_TEXT}⚡ Channel Mode (Recommended)${RESET}"
     echo -e "     ${DIM}Connects directly to Claude Code on your Mac${RESET}"
     echo -e "     ${DIM}ALL your MCP tools + skills via voice${RESET}"
     echo -e "     ${DIM}No API key needed on the phone${RESET}"

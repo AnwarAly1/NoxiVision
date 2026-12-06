@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
 /**
- * VisionClaude Channel for Claude Code.
+ * Noxi Vision Channel for Claude Code.
  *
- * Bridges an iOS app (camera + voice + Meta Ray-Ban glasses) into a running
- * Claude Code session via the MCP channel contract. Messages from the phone
- * arrive over WebSocket/HTTP and are pushed as channel notifications. Claude
- * replies via the reply tool, which forwards back to the iOS app.
+ * Bridges the Noxi Vision phone app (camera + voice + Meta glasses) into a
+ * running Claude Code session via the MCP channel contract. Messages from the
+ * phone arrive over WebSocket/HTTP and are pushed as channel notifications.
+ * Claude replies via the reply tool, which forwards back to the phone.
  *
  * Supports:
  *  - Text messages (voice transcriptions)
@@ -27,8 +27,8 @@ import { join, extname, basename } from 'path'
 import type { ServerWebSocket } from 'bun'
 
 // ── Config ──────────────────────────────────────────────────────────────────
-const PORT = Number(process.env.VISIONCLAUDE_PORT ?? 18790)
-const STATE_DIR = join(homedir(), '.claude', 'channels', 'visionclaude')
+const PORT = Number(process.env.NOXIVISION_PORT ?? process.env.VISIONCLAUDE_PORT ?? 18790) // VISIONCLAUDE_*: the names before Noxi Vision
+const STATE_DIR = ['noxivision', 'visionclaude'].map(n => join(homedir(), '.claude', 'channels', n)).find(d => existsSync(d)) ?? join(homedir(), '.claude', 'channels', 'noxivision') // an older install's folder keeps its token
 const INBOX_DIR = join(STATE_DIR, 'inbox')    // images from phone
 const OUTBOX_DIR = join(STATE_DIR, 'outbox')  // files from Claude
 const ENV_FILE = join(STATE_DIR, '.env')
@@ -61,7 +61,7 @@ function loadOrCreateToken(): string {
   writeFileSync(tokenFile, token, { mode: 0o600 })
   return token
 }
-const CHANNEL_TOKEN = process.env.VISIONCLAUDE_TOKEN ?? loadOrCreateToken()
+const CHANNEL_TOKEN = process.env.NOXIVISION_TOKEN ?? process.env.VISIONCLAUDE_TOKEN ?? loadOrCreateToken()
 
 function checkAuth(req: Request): boolean {
   // Check Authorization header: "Bearer <token>"
@@ -105,7 +105,7 @@ function broadcast(m: WireOut) {
 }
 
 function log(msg: string) {
-  process.stderr.write(`[visionclaude] ${msg}\n`)
+  process.stderr.write(`[noxivision] ${msg}\n`)
 }
 
 // ── ElevenLabs TTS ──────────────────────────────────────────────────────────
@@ -144,16 +144,16 @@ async function generateTTS(text: string): Promise<string | undefined> {
 
 // ── MCP Channel Server ──────────────────────────────────────────────────────
 const mcp = new Server(
-  { name: 'visionclaude', version: '1.0.0' },
+  { name: 'noxivision', version: '1.0.0' },
   {
     capabilities: {
       tools: {},
       experimental: { 'claude/channel': {} },
     },
     instructions: [
-      'VisionClaude bridges an iOS app with camera, voice, and Meta Ray-Ban glasses.',
+      'Noxi Vision bridges a phone app (Android or iOS) with camera, voice, and Meta glasses.',
       '',
-      'Messages arrive as <channel source="visionclaude" ...>.',
+      'Messages arrive as <channel source="noxivision" ...>.',
       'If the tag has a file_path attribute, Read that file — it is an image from the phone camera or glasses.',
       '',
       'IMPORTANT VISION INSTRUCTIONS:',
@@ -163,9 +163,9 @@ const mcp = new Server(
       '- Note spatial relationships: "to the left of", "behind the", "on top of".',
       '- Be conversational — the user is wearing glasses or holding a phone, speak naturally.',
       '',
-      'Reply ONLY through the reply tool — your transcript output never reaches the iOS app.',
+      'Reply ONLY through the reply tool — your transcript output never reaches the phone.',
       'Keep replies concise (1-3 sentences) for voice responses unless asked for detail.',
-      `The iOS app connects via WebSocket at ws://localhost:${PORT}/ws.`,
+      `The phone app connects via WebSocket at ws://localhost:${PORT}/ws.`,
     ].join('\n'),
   },
 )
@@ -175,7 +175,7 @@ mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [
     {
       name: 'reply',
-      description: 'Send a text reply to the VisionClaude iOS app. If ElevenLabs is configured, TTS audio is generated automatically.',
+      description: 'Send a text reply to the Noxi Vision phone app. If ElevenLabs is configured, TTS audio is generated automatically.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -349,7 +349,7 @@ Bun.serve({
       return unauthorized()
     }
 
-    // ── Image upload from iOS app ───────────────────────────────────────
+    // ── Image upload from the phone ─────────────────────────────────────
     if (url.pathname === '/upload' && req.method === 'POST') {
       return (async () => {
         const form = await req.formData()
@@ -520,7 +520,7 @@ Bun.serve({
   },
 })
 
-log(`🚀 VisionClaude channel running on http://0.0.0.0:${PORT}`)
+log(`🚀 Noxi Vision channel running on http://0.0.0.0:${PORT}`)
 log(`   WebSocket: ws://localhost:${PORT}/ws`)
 log(`   Health:    http://localhost:${PORT}/health`)
 log(`   Upload:    POST http://localhost:${PORT}/upload`)
@@ -528,7 +528,7 @@ log(`   TTS:       ${ELEVENLABS_KEY ? '✅ ElevenLabs configured' : '❌ No Elev
 log(``)
 log(`   🔐 Channel Token: ${CHANNEL_TOKEN}`)
 log(`   Dashboard:  http://localhost:${PORT}`)
-log(`   Enter token in iOS app → Settings → Channel Token`)
+log(`   Enter the token in the app → Settings → Channel Token`)
 
 // Auto-open dashboard in default browser
 Bun.spawn(['open', `http://localhost:${PORT}`], { stdout: 'ignore', stderr: 'ignore' })

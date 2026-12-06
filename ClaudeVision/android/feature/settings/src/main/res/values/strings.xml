@@ -35,15 +35,15 @@
     <string name="settings_glasses_simulated">Simulated glasses</string>
     <string name="settings_glasses_simulated_help">Debug build only: Meta\'s MockDeviceKit stands in for real glasses and streams a test pattern.</string>
     <string name="settings_glasses_footer_default">Pair your Meta glasses in the Meta AI app to use their camera and microphone.</string>
-    <string name="settings_glasses_footer_register">Tap \'Connect glasses via Meta AI\' to register. Meta AI opens and asks you to approve VisionClaude.</string>
+    <string name="settings_glasses_footer_register">Tap \'Connect glasses via Meta AI\' to register. Meta AI opens and asks you to approve Noxi Vision.</string>
     <string name="settings_glasses_footer_not_streaming">Registered, but the stream isn\'t running. Make sure the glasses are on, with the hinges open, and that Developer Mode is on in Meta AI.</string>
     <string name="settings_glasses_footer_unavailable">Meta AI reports no glasses ready to register. Pair them in Meta AI and turn them on, then tap \'Connect glasses via Meta AI\' (see Setup instructions).</string>
     <string name="settings_glasses_problem_meta_ai">Meta AI isn\'t installed. Install it, pair your glasses there, then connect again.</string>
-    <string name="settings_glasses_problem_unauthorized">Meta AI didn\'t allow VisionClaude. Turn on Developer Mode in Meta AI (see Setup instructions), then connect again.</string>
+    <string name="settings_glasses_problem_unauthorized">Meta AI didn\'t allow Noxi Vision. Turn on Developer Mode in Meta AI (see Setup instructions), then connect again.</string>
     <string name="settings_glasses_problem_failed">Registration didn\'t finish. Try connecting again.</string>
     <string name="settings_glasses_get_meta_ai">Get Meta AI</string>
     <string name="settings_glasses_bluetooth_denied">The glasses need the Nearby devices permission.</string>
-    <string name="settings_glasses_bluetooth_denied_settings">Nearby devices is off for VisionClaude. Turn it on in Android Settings to use the glasses.</string>
+    <string name="settings_glasses_bluetooth_denied_settings">Nearby devices is off for Noxi Vision. Turn it on in Android Settings to use the glasses.</string>
     <string name="settings_open_android_settings">Open Settings</string>
 
     <string name="settings_section_voice">Voice &amp; speech</string>
@@ -61,12 +61,12 @@
     <string name="settings_wake_word">“Hey Claude”</string>
     <string name="settings_wake_word_help">Say it to start talking: a chime tells you it\'s listening. Say “Claude” the English way, like “klawd”. Until then only the phone listens, for its name, and the camera stays off. Uses the phone\'s mic, also with the glasses. It keeps listening after you close the app; Stop in its notification ends it. After the phone restarts, open the app once.</string>
     <string name="settings_wake_word_mic_denied">“Hey Claude” needs the microphone to listen for its name.</string>
-    <string name="settings_wake_word_mic_denied_settings">The microphone is off for VisionClaude. Turn it on in app settings to use “Hey Claude”.</string>
+    <string name="settings_wake_word_mic_denied_settings">The microphone is off for Noxi Vision. Turn it on in app settings to use “Hey Claude”.</string>
     <string name="settings_pause_value">%1$.1f s</string>
     <string name="settings_reply_voice">Reply voice</string>
     <string name="settings_reply_voice_system">System voice</string>
     <string name="settings_reply_voice_elevenlabs">ElevenLabs</string>
-    <string name="settings_voice_help">How long VisionClaude waits after you stop speaking before it sends your words. Lower values feel snappier. Hold the mic button to talk until you let go.</string>
+    <string name="settings_voice_help">How long Noxi Vision waits after you stop speaking before it sends your words. Lower values feel snappier. Hold the mic button to talk until you let go.</string>
     <string name="settings_voice_server_note">When the channel server has its own ElevenLabs key, its replies arrive with audio in the server\'s voice, and the settings here don\'t change it. They apply to replies without audio.</string>
 
     <string name="settings_section_elevenlabs">ElevenLabs</string>
@@ -134,7 +134,7 @@
     <string name="settings_test_gateway_key">The Gateway rejected this key. Use the GATEWAY_API_KEY value from the server\'s .env file.</string>
     <string name="settings_test_wrong_gateway">The Gateway server answers here, but the mode is Channel. Choose Auto or Gateway.</string>
     <string name="settings_test_wrong_channel">The channel server answers here, but the mode is Gateway. Choose Auto or Channel.</string>
-    <string name="settings_test_unknown">Something answered, but it is not a VisionClaude server. Check the port.</string>
+    <string name="settings_test_unknown">Something answered, but it is not a Noxi Vision server. Check the port.</string>
     <string name="settings_test_no_handshake">The server is up but did not confirm the WebSocket connection.</string>
     <string name="settings_test_invalid">That address is not valid.</string>
     <string name="settings_test_permission">Local network access is needed to reach your computer.</string>
@@ -185,7 +185,7 @@
     <string name="glasses_setup_title">Glasses setup</string>
     <string name="glasses_setup_heading">Meta glasses setup</string>
     <string name="glasses_setup_subheading">Developer Mode configuration</string>
-    <string name="glasses_setup_verification">From 9 December 2026, Meta requires a verified developer organization (business or identity verification) and a designated test account for Developer Mode. Without them, Meta AI may refuse to register VisionClaude.</string>
+    <string name="glasses_setup_verification">From 9 December 2026, Meta requires a verified developer organization (business or identity verification) and a designated test account for Developer Mode. Without them, Meta AI may refuse to register Noxi Vision.</string>
     <string name="glasses_setup_prerequisites">Prerequisites</string>
     <string name="glasses_setup_pre_glasses">Ray-Ban Meta, Ray-Ban Meta Optics, Meta Ray-Ban Display, Oakley Meta HSTN or Oakley Meta Vanguard glasses</string>
     <string name="glasses_setup_pre_meta_ai">The Meta AI app (version 292 or later) on this phone, and glasses software version 130 or later</string>
@@ -199,17 +199,20 @@
     <string name="glasses_setup_step2">Step 2: Turn on Developer Mode</string>
     <string name="glasses_setup_step_app_info">In Meta AI, open Settings → App Info, then tap the App version number five times</string>
     <string name="glasses_setup_step_dev_mode">Turn on Developer Mode, then tap Enable to confirm</string>
-    <string name="glasses_setup_step3">Step 3: Connect in VisionClaude</string>
-    <string name="glasses_setup_step_return">Come back to VisionClaude and open Settings</string>
-    <string name="glasses_setup_step_connect">Tap \'Connect glasses via Meta AI\'. Meta AI opens: approve VisionClaude there</string>
-    <string name="glasses_setup_step_source">Back in VisionClaude, pick Glasses as the camera source (here in Settings or in the bottom bar) and allow Nearby devices</string>
-    <string name="glasses_setup_step_camera">The first time, Meta AI asks to share the glasses camera with VisionClaude: tap Allow</string>
-    <string name="glasses_setup_step_done">The glasses\' camera feed appears in VisionClaude, and their microphone hears you</string>
+    <string name="glasses_setup_step3">Step 3: Connect in Noxi Vision</string>
+    <string name="glasses_setup_step_return">Come back to Noxi Vision and open Settings</string>
+    <string name="glasses_setup_step_connect">Tap \'Connect glasses via Meta AI\'. Meta AI opens: approve Noxi Vision there</string>
+    <string name="glasses_setup_step_source">Back in Noxi Vision, pick Glasses as the camera source (here in Settings or in the bottom bar) and allow Nearby devices</string>
+    <string name="glasses_setup_step_camera">The first time, Meta AI asks to share the glasses camera with Noxi Vision: tap Allow</string>
+    <string name="glasses_setup_step_done">The glasses\' camera feed appears in Noxi Vision, and their microphone hears you</string>
     <string name="glasses_setup_troubleshooting">Troubleshooting</string>
     <string name="glasses_setup_trouble_not_found">No glasses found: power them on, open the hinges and put them on</string>
-    <string name="glasses_setup_trouble_refused">Meta AI refuses VisionClaude: check that Developer Mode is on (Step 2). Meta AI keeps one Developer Mode app at a time: remove others under Meta AI Settings → App connections → Developer mode apps</string>
+    <string name="glasses_setup_trouble_refused">Meta AI refuses Noxi Vision: check that Developer Mode is on (Step 2). Meta AI keeps one Developer Mode app at a time: remove others under Meta AI Settings → App connections → Developer mode apps</string>
     <string name="glasses_setup_trouble_update">Update needed: open Meta AI and install the updates it offers</string>
     <string name="glasses_setup_trouble_lost">Connection lost: tap Try again, or switch to the phone and back. Restart the glasses if it keeps failing</string>
     <string name="glasses_setup_link_docs">Meta wearables developer docs</string>
     <string name="glasses_setup_link_forum">Community forum</string>
+    <string name="settings_about_name">Noxi Vision</string>
+    <string name="settings_about_version">Version %1$s</string>
+    <string name="settings_about_notice">Not made or endorsed by Meta, Anthropic or ElevenLabs. Based on VisionClaude by MR Dula Solutions (MIT licence).</string>
 </resources>

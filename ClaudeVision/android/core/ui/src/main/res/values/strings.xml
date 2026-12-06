@@ -1,62 +1,63 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Connection status (PARITY A6, A10) -->
-    <string name="vc_status_idle">Disconnected</string>
-    <string name="vc_status_connecting">Connecting…</string>
-    <string name="vc_status_connected">Connected</string>
-    <string name="vc_status_reconnecting_in">Reconnecting in %1$d s</string>
-    <string name="vc_status_reconnecting_now">Reconnecting…</string>
-    <string name="vc_status_token_rejected">Token rejected</string>
-    <string name="vc_status_key_rejected">Gateway key rejected</string>
-    <string name="vc_status_wrong_server">Wrong server</string>
+    <string name="noxi_brand_name" translatable="false">Noxi Vision</string>
+    <string name="noxi_status_idle">Disconnected</string>
+    <string name="noxi_status_connecting">Connecting…</string>
+    <string name="noxi_status_connected">Connected</string>
+    <string name="noxi_status_reconnecting_in">Reconnecting in %1$d s</string>
+    <string name="noxi_status_reconnecting_now">Reconnecting…</string>
+    <string name="noxi_status_token_rejected">Token rejected</string>
+    <string name="noxi_status_key_rejected">Gateway key rejected</string>
+    <string name="noxi_status_wrong_server">Wrong server</string>
 
-    <string name="vc_cause_timeout">No answer from the server (timeout)</string>
-    <string name="vc_cause_refused">Connection refused. Is the server running?</string>
-    <string name="vc_cause_dns">Host name not found</string>
-    <string name="vc_cause_no_route">Network unreachable</string>
-    <string name="vc_cause_unreachable">Server unreachable</string>
-    <string name="vc_cause_http">Server error (HTTP %1$d)</string>
-    <string name="vc_cause_handshake">The server did not confirm the connection</string>
-    <string name="vc_cause_dropped">Connection lost</string>
-    <string name="vc_cause_token">The server rejected the channel token</string>
-    <string name="vc_cause_key">The Gateway rejected the gateway key</string>
-    <string name="vc_cause_wrong_server_gateway">The Gateway server answers here, and the mode is Channel</string>
-    <string name="vc_cause_wrong_server_channel">The channel server answers here, and the mode is Gateway</string>
-    <string name="vc_cause_wrong_server_other">This address isn\'t a VisionClaude server</string>
+    <string name="noxi_cause_timeout">No answer from the server (timeout)</string>
+    <string name="noxi_cause_refused">Connection refused. Is the server running?</string>
+    <string name="noxi_cause_dns">Host name not found</string>
+    <string name="noxi_cause_no_route">Network unreachable</string>
+    <string name="noxi_cause_unreachable">Server unreachable</string>
+    <string name="noxi_cause_http">Server error (HTTP %1$d)</string>
+    <string name="noxi_cause_handshake">The server did not confirm the connection</string>
+    <string name="noxi_cause_dropped">Connection lost</string>
+    <string name="noxi_cause_token">The server rejected the channel token</string>
+    <string name="noxi_cause_key">The Gateway rejected the gateway key</string>
+    <string name="noxi_cause_wrong_server_gateway">The Gateway server answers here, and the mode is Channel</string>
+    <string name="noxi_cause_wrong_server_channel">The channel server answers here, and the mode is Gateway</string>
+    <string name="noxi_cause_wrong_server_other">This address isn\'t a Noxi Vision server</string>
 
     <!-- Session state pill (PARITY L2, iOS SessionState raw values) -->
-    <string name="vc_turn_disconnected">Disconnected</string>
-    <string name="vc_turn_ready">Ready</string>
-    <string name="vc_turn_listening">Listening</string>
-    <string name="vc_turn_thinking">Thinking</string>
-    <string name="vc_turn_speaking">Speaking</string>
+    <string name="noxi_turn_disconnected">Disconnected</string>
+    <string name="noxi_turn_ready">Ready</string>
+    <string name="noxi_turn_listening">Listening</string>
+    <string name="noxi_turn_thinking">Thinking</string>
+    <string name="noxi_turn_speaking">Speaking</string>
 
     <!-- Frame source status (PARITY C8, iOS FrameSourceStatus.label) -->
-    <string name="vc_frame_disconnected">Disconnected</string>
-    <string name="vc_frame_connecting">Connecting…</string>
-    <string name="vc_frame_connected">Connected</string>
-    <string name="vc_frame_error">Error: %1$s</string>
-    <string name="vc_frame_error_no_camera">no back camera found</string>
-    <string name="vc_frame_error_in_use">another app is using the camera</string>
-    <string name="vc_frame_error_disabled">the camera is disabled on this device</string>
-    <string name="vc_frame_error_dnd">Do Not Disturb is blocking the camera</string>
-    <string name="vc_frame_error_other">the camera could not start</string>
+    <string name="noxi_frame_disconnected">Disconnected</string>
+    <string name="noxi_frame_connecting">Connecting…</string>
+    <string name="noxi_frame_connected">Connected</string>
+    <string name="noxi_frame_error">Error: %1$s</string>
+    <string name="noxi_frame_error_no_camera">no back camera found</string>
+    <string name="noxi_frame_error_in_use">another app is using the camera</string>
+    <string name="noxi_frame_error_disabled">the camera is disabled on this device</string>
+    <string name="noxi_frame_error_dnd">Do Not Disturb is blocking the camera</string>
+    <string name="noxi_frame_error_other">the camera could not start</string>
     <!-- Glasses (iOS RayBanManager wording, PARITY H10). Shown after "Error: " or "Claude can't see: ". -->
-    <string name="vc_frame_error_glasses_not_registered">the glasses are not registered with Meta AI. Open Settings and tap Connect glasses via Meta AI</string>
-    <string name="vc_frame_error_glasses_not_found">glasses not found. Power them on and open the hinges</string>
-    <string name="vc_frame_error_glasses_disconnected">glasses disconnected. Check Bluetooth</string>
-    <string name="vc_frame_error_glasses_permission">glasses camera access denied. Allow it in the Meta AI app</string>
-    <string name="vc_frame_error_glasses_hinges">open the glasses hinges to stream</string>
-    <string name="vc_frame_error_glasses_hot">glasses overheating. Streaming paused</string>
-    <string name="vc_frame_error_glasses_battery">the glasses battery is too low to stream</string>
-    <string name="vc_frame_error_glasses_timeout">connection to the glasses timed out</string>
-    <string name="vc_frame_error_glasses_stream">the glasses video failed</string>
-    <string name="vc_frame_error_glasses_update">the glasses need an update in the Meta AI app</string>
-    <string name="vc_frame_error_glasses_meta_ai">the Meta AI app is not installed</string>
-    <string name="vc_frame_error_glasses_bluetooth">Nearby devices access is off for VisionClaude</string>
-    <string name="vc_frame_error_glasses_sdk">the glasses SDK failed</string>
+    <string name="noxi_frame_error_glasses_not_registered">the glasses are not registered with Meta AI. Open Settings and tap Connect glasses via Meta AI</string>
+    <string name="noxi_frame_error_glasses_not_found">glasses not found. Power them on and open the hinges</string>
+    <string name="noxi_frame_error_glasses_disconnected">glasses disconnected. Check Bluetooth</string>
+    <string name="noxi_frame_error_glasses_permission">glasses camera access denied. Allow it in the Meta AI app</string>
+    <string name="noxi_frame_error_glasses_hinges">open the glasses hinges to stream</string>
+    <string name="noxi_frame_error_glasses_hot">glasses overheating. Streaming paused</string>
+    <string name="noxi_frame_error_glasses_battery">the glasses battery is too low to stream</string>
+    <string name="noxi_frame_error_glasses_timeout">connection to the glasses timed out</string>
+    <string name="noxi_frame_error_glasses_stream">the glasses video failed</string>
+    <string name="noxi_frame_error_glasses_update">the glasses need an update in the Meta AI app</string>
+    <string name="noxi_frame_error_glasses_meta_ai">the Meta AI app is not installed</string>
+    <string name="noxi_frame_error_glasses_bluetooth">Nearby devices access is off for Noxi Vision</string>
+    <string name="noxi_frame_error_glasses_sdk">the glasses SDK failed</string>
 
-    <string name="vc_action_dismiss">Dismiss</string>
-    <string name="vc_action_continue">Continue</string>
-    <string name="vc_action_not_now">Not now</string>
+    <string name="noxi_action_dismiss">Dismiss</string>
+    <string name="noxi_action_continue">Continue</string>
+    <string name="noxi_action_not_now">Not now</string>
 </resources>
