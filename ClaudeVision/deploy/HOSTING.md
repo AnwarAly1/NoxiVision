@@ -15,8 +15,8 @@ Everything the service needs and keeps is in that folder. Moving it to the VM th
 preparing is one command (`noxivision.sh move`, §7), which compares every file before the new box
 starts.
 
-Status: **installed on the box and answering there. The tunnel and its gate are in the bundle and
-tested on the laptop (§9); they wait for the owner's Cloudflare tunnel and its token (§6 C).**
+Status: **installed on the box and answering there, with the gate in front (release c7f320a).
+The tunnel waits for the owner's Cloudflare tunnel and its token (§6 C, steps 7 and 8).**
 Claude on the box is signed in, has the laptop's token, answers, and cannot run commands or write
 files.
 
@@ -228,7 +228,7 @@ everything except `.env` and `state/`: `ClaudeVision/deploy/box/` becomes `relea
 
 ## 6. Steps
 
-A and B were done on 2026-12-06 (§11).
+A, B and C 6 were done on 2026-12-06 (§11).
 
 **A. Install**
 
@@ -433,3 +433,8 @@ friend's gateway.
   fix (D2, D12). The `/token` fix: fde1681. The app's HTTPS switch: d5fb804. The gate and the
   tunnel were added to the bundle and tested on the laptop (§9); the channel's port goes to the
   box's `127.0.0.1` once the tunnel is on.
+- 2026-12-06 23:44: `noxivision.sh push` of c7f320a (§6 C 6). The gate runs beside the channel.
+  Through it, `/health` gives 200 and `/token`, `/`, `/files/x` and `/local-ip` give 404. The
+  channel itself refuses `/token` from the gate, even with `Host: localhost` (403). The session
+  restarted and the warning was answered with nobody attached; `ask` got Claude's reply. NoxForge's
+  14 containers stayed up. The tunnel is off until its token is set.
