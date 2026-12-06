@@ -1,0 +1,4 @@
+# The build context is /srv/noxivision/release: only what the push sent. Never the state.
+**/node_modules
+env.example
+compose.yaml

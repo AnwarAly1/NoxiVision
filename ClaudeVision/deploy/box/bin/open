@@ -1,0 +1,5 @@
+#!/bin/sh
+# The channel server runs `open <dashboard url>` when it starts, which opens a browser on macOS.
+# There is no browser here, and Bun stops the server when the program is missing (PROTOCOL.md §6
+# Q5), so this stands in for it and does nothing.
+exit 0

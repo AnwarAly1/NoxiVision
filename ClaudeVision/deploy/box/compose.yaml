@@ -1,0 +1,47 @@
+# Noxi Vision's server side on a box: one container, one folder. See ../HOSTING.md.
+#
+# This file runs from /srv/noxivision (noxivision.sh push copies it there), so its paths are that
+# folder's: ./release is what the last push sent, ./state is everything the service keeps, and
+# ./.env holds this box's own settings. On the box: `cd /srv/noxivision && docker compose ps`.
+name: noxivision
+
+services:
+  noxivision:
+    build:
+      context: ./release
+      args:
+        UID: ${NOXIVISION_UID:?set NOXIVISION_UID in .env (id -u)}
+        GID: ${NOXIVISION_GID:?set NOXIVISION_GID in .env (id -g)}
+    image: noxivision:local
+    container_name: noxivision
+    hostname: noxivision
+    init: true
+    restart: unless-stopped
+    environment:
+      INBOX_KEEP_DAYS: ${INBOX_KEEP_DAYS:-7}
+      RESTART_DAILY_AT: ${RESTART_DAILY_AT:-}
+    ports:
+      # Only on the address the phone reaches through WireGuard. Docker's own rules go around the
+      # host's firewall, so this is never published on every interface (no bare "18790:18790").
+      - "${NOXIVISION_BIND:?set NOXIVISION_BIND in .env}:${NOXIVISION_PORT:-18790}:18790"
+    volumes:
+      # Claude Code's sign-in, settings and conversations, and the channel's token and inbox.
+      - ./state/claude:/home/noxivision/.claude
+    # A ceiling, so the box's other services never feel it (it uses about 300 MB).
+    mem_limit: 1536m
+    cpus: 1.5
+    pids_limit: 512
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-m", "5", "http://127.0.0.1:18790/health"]
+      interval: 60s
+      timeout: 10s
+      start_period: 120s
+      retries: 3

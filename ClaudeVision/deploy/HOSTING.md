@@ -1,187 +1,313 @@
-# Hosting Noxi Vision's server on a VM
+# Hosting Noxi Vision's server side
 
-Today the server side runs on the laptop: Claude Code, started with the Noxi Vision channel, is
-the Claude that answers, and the phone reaches it over the home Wi-Fi. Once the laptop sleeps or
-the phone leaves home, the app has nobody to talk to. This is the plan for moving the server side
-to a VM on the main server (the one that runs NoxForge's production box), reachable from anywhere
-through the same WireGuard gateway, so the laptop can be off.
+**Who this is for:** the owner, and the agent (or person) who installs, runs or moves the
+service. The owner runs the privileged commands.
 
-Status: **plan, waiting for the VM.** Nothing has been installed yet. The open questions are in
-§7; the decisions in §3 are proposed and need the owner's yes.
+Today the server side runs on the laptop. Claude Code, started with the Noxi Vision channel, is the
+Claude that answers, and the phone reaches it over the home Wi-Fi. When the laptop sleeps or the
+phone leaves home, the app has nobody to talk to.
+
+This plan puts the server side in **one Docker container, in one folder, `/srv/noxivision`**, on
+NoxForge's main box (`yrb-project-1`, `10.0.0.141`), reached through the same WireGuard gateway.
+Everything the service needs and keeps is in that folder. Moving it to the VM the DevOps friend is
+preparing is one command (`noxivision.sh move`, §7), which compares every file before the new box
+starts.
+
+Status: **ready to install; nothing is on the box yet.** The bundle was built and tested on the
+laptop on 2026-12-06 (§9). Waiting for the one root command (§6, A1) and the answers in §10.
 
 ---
 
 ## 1. Rules
 
-1. **The servers' code does not change** (standing rule of this project). Anything the VM needs
-   is done around them: environment, a shim, the service. A change that turns out to be
-   unavoidable is proposed to the owner first.
-2. **No secret in the repository, a commit, a log, a chat message or a screenshot**: the channel
-   token, the Claude login, WireGuard keys. Secrets go file to file (`scp`) and are compared by
-   hash, never printed.
-3. **Nothing is public.** The VM gets no port forward, no DNS record and no Cloudflare route. It
-   is reached only through WireGuard.
-4. **Privileged commands are the owner's** (`sudo`, `systemctl` as root, `wg-quick`, the
-   gateway). The agent gives them one at a time and waits for the output. The owner's laptop shell
-   is fish: no heredocs, `printf` instead. On the VM, commands are bash.
-5. **The laptop stays the fallback** until the VM has passed every check in §5. Going back is
-   changing one field in the app.
-6. **Verify, don't assume.** Each step ends with a check. If one fails, stop and say what failed.
+1. **The servers' code does not change** (standing rule of this project). The box gets the
+   channel server exactly as the laptop runs it. What the box needs is done around it: the image,
+   a stand-in `open`, the supervisor.
+2. **NoxForge must not notice.** The service has its own folder (`/srv/noxivision`), its own
+   compose project (`noxivision`), and a ceiling on memory and CPU. Nothing is installed on the
+   box itself: no packages and no systemd units. Caddy, the firewall and NoxForge's files and
+   containers stay untouched.
+   NoxForge's deploy script only removes orphans of its own project and untagged images, so it
+   cannot remove this service.
+3. **No secret goes into the repository, a commit, a log, a chat message or a screenshot.** That
+   covers the channel token, the Claude sign-in and WireGuard keys. Secrets go file to file
+   (`scp`), are compared by hash, and are never printed. `state/` on the box is mode 700.
+4. **Nothing is public.** The service has no DNS name, no Cloudflare route and no port forward. It
+   listens only on the box's LAN address, which is reached through WireGuard.
+5. **Privileged commands are the owner's** (`sudo`, the gateway). Here there is exactly one, A1.
+   The agent works as `noxideus`, who is in the `docker` group (NoxForge: "Docker as `noxideus` is
+   fine"). The owner's laptop shell is fish; `noxivision.sh` is a bash script, which runs from
+   fish as it is.
+6. **The laptop stays the fallback** until the box has passed §6. Going back means changing one
+   field in the app.
+7. **Verify, don't assume.** Each step ends with a check. If a check fails, stop and say what
+   failed.
 
 ## 2. What runs today
 
 | Piece | Today |
 | --- | --- |
 | The phone | Noxi Vision (`com.noxideus.noxivision`), Settings → Server: the laptop's LAN address, port 18790, the channel token, mode Auto |
-| The server | `ClaudeVision/channel/server.ts` (Bun), started by Claude Code as the `noxivision` MCP server (`.mcp.json` at the repo root). It listens on `0.0.0.0:18790` for the phone and passes each message to Claude Code over MCP |
+| The server | `ClaudeVision/channel/server.ts` (Bun), started by Claude Code as its `noxivision` MCP server. It listens on `0.0.0.0:18790` for the phone and passes each message to Claude Code |
 | Claude | The owner's Claude Code session, started with `claude --dangerously-load-development-channels "server:noxivision"`, on the owner's subscription. It reads the picture from the inbox and answers with the `reply` tool |
-| State | `~/.claude/channels/visionclaude/` on the laptop (the older folder name, which the server still uses when it exists): `.channel-token`, `inbox/` (the pictures), `outbox/`, an optional `.env` for a server-side ElevenLabs key (not used: the phone speaks with Kokoro) |
-| Gateway | `ClaudeVision/server/` is not used. It calls the Anthropic API with an API key, billed per use |
-| Known quirk | The server runs `open http://localhost:18790` at startup and crashes on Linux when `open` is missing (PROTOCOL.md §6 Q5). A shim on `PATH` avoids it without touching the server |
-| Code | The channel was changed on the local `android-port` branch (the Noxi Vision rename). `origin` is upstream's repository, which has none of this, so the VM cannot `git clone` it |
+| State | `~/.claude/channels/visionclaude/` on the laptop: `.channel-token`, `inbox/` (pictures), `outbox/` |
+| Gateway | `ClaudeVision/server/` is not used. It needs an Anthropic API key, billed per use |
+| Code | Only on the laptop's `android-port` branch. `origin` is upstream's repository, so the box cannot `git clone` it |
 
-## 3. Decisions (proposed)
+## 3. Decisions
 
-**D1. Move the channel, not the Gateway.** The channel is what the app uses every day, and its
-answers come from Claude Code on the owner's subscription. The Gateway would need an Anthropic API
-key, billed per message, and has never run against the real Claude. It can be added to the same VM
-later; the app's Auto mode finds whichever answers.
+**D1. The channel moves, not the Gateway.** The channel is what the app uses every day, and its
+answers come from Claude Code on the owner's subscription. So Claude Code itself runs on the box,
+all the time.
 
-So **Claude Code itself runs on the VM, all the time**: signed in once with the owner's account
-(D5), kept alive by systemd (D4).
+**D2. The phone reaches the box through WireGuard, not the internet.** The phone becomes a peer
+of the same gateway, in split-tunnel mode: only the box's address goes through the tunnel, and
+everything else uses the phone's normal connection. Android's always-on VPN keeps the tunnel up
+on Wi-Fi and on mobile data. The app connects to `10.0.0.141:18790` exactly as it connects to the
+laptop today. Nothing changes in the app or the server, and there is no TLS to manage and no
+public port.
+A public HTTPS address was considered and not chosen. The app speaks only `http`/`ws`, and it
+would put on the internet a door to a Claude Code session, guarded by one token.
+The laptop already reaches the box through its `nox` connection.
 
-**D2. The phone reaches the VM through WireGuard, not the internet.** The phone gets its own
-WireGuard peer on the gateway, used in split-tunnel mode: only the VM's address goes through the
-tunnel (`AllowedIPs = <vm-ip>/32`), everything else stays on the phone's normal connection. Set as
-Android's always-on VPN, it is there on Wi-Fi and on mobile data alike. The app then connects to
-`<vm-ip>:18790` exactly as it connects to the laptop today: **no change to the app, no change to
-the server, no TLS to manage, no open port.**
+**D3. The box's Claude can answer the phone and do nothing else.**
 
-*Considered and not chosen:* a public HTTPS address behind Cloudflare, as NoxForge has. The app
-speaks only `http`/`ws` today (`EndpointUrls`), so it would need TLS support first. More
-importantly, it would put on the internet a door to a Claude Code session, guarded by one token.
+- **Flags** (`bin/run-claude`): `--tools Read` leaves Read as the only built-in tool; MCP tools
+  are not affected. `--permission-mode dontAsk` refuses anything not allowed in advance, without
+  asking.
+- **Managed settings** (`/etc/claude-code/managed-settings.json` in the image) outrank every other
+  settings file. They allow only the channel's `reply` and `edit_message` tools and Read of the
+  inbox. They deny shell, edit and web tools, disable bypass mode, and turn off claude.ai
+  connectors, so the owner's Gmail or Drive never reach this session. They also approve the
+  `noxivision` server from `.mcp.json`.
+- **Users and files:** the session runs as an unprivileged user with no capabilities. Its working
+  folder is read-only, and the channel's code belongs to root.
 
-*Costs:* Android runs one VPN at a time, so another VPN app on the phone would conflict. The
-phone's peer has to be issued by whoever runs the gateway.
+There are two reasons. Nobody is there to answer a permission prompt; and if the token leaked,
+whoever had it would get a chat with Claude, not a shell.
 
-**D3. The VM's Claude can answer the phone and do nothing else.** It runs with
-`--tools Read` (no shell, no file edits, no web access), `--permission-mode dontAsk` (anything not
-allowed in advance is refused, never asked), and only `mcp__noxivision__reply`,
-`mcp__noxivision__edit_message` and reading the inbox allowed. It runs as an unprivileged user
-with no `sudo`, in an empty working folder. Two reasons:
+**D4. One container, one folder.** The image holds Bun 1.4.5, Claude Code 2.1.323 (both pinned
+in the `Dockerfile`), tmux, the channel and its packages. The folder holds the release, the box's
+settings and all state.
+Docker restarts the container after a crash or a reboot (`restart: unless-stopped`).
+Inside, `bin/supervisor` keeps one Claude Code session in tmux:
 
-- **Nobody is there to answer a permission prompt.** On the laptop the owner sees and approves
-  them; on the VM a prompt would hang the session until someone attached to it.
-- **A leaked token would not be a shell.** With the full tool set, whoever has the token could ask
-  the session to run commands on the VM. Locked down, the most they could do is talk to Claude.
+- It starts the session again when it ends.
+- It starts a fresh session when a channel that was answering stops answering (3 checks, 90 s).
+- It deletes pictures older than 7 days.
+- Optionally, it starts a fresh session every day at `RESTART_DAILY_AT`.
 
-**D4. Kept alive by systemd, in tmux.** Claude Code needs a terminal, so a service for the
-`noxivision` user starts it in a detached tmux session (`tmux new-session -d -s noxivision …`).
-It starts at boot (lingering enabled for that user) and restarts if Claude Code exits. The
-owner can watch it live over SSH with `tmux attach -t noxivision`.
-Optional: a restart every night at 04:00. Every picture stays in the session's context until it
-is compacted, so a fresh session each day stays fast and lighter on the subscription's limits.
-The cost is that Claude forgets the previous day's conversation.
+Its log is `noxivision.sh logs`. The live session is `noxivision.sh attach`.
 
-**D5. Signed in once, with the owner's subscription.** On the VM, `claude` then `/login`: it
-prints a link, which the owner opens on the laptop and pastes the code back. The alternative is
-`claude setup-token` (a long-lived token in a root-only file the service reads). Either way the
-credentials stay on the VM and are never committed.
-The VM's session shares the subscription's usage limits with anything the owner runs on the
-laptop at the same time.
+**D5. Signed in once, inside the container.** The owner attaches, runs Claude Code's sign-in, and
+opens its link on the laptop. Claude Code then keeps the sign-in in `state/claude/.credentials.json`
+(`CLAUDE_CONFIG_DIR`). It moves with the folder, so a move needs no new sign-in. Nothing about it
+is committed or printed.
+The box's session shares the subscription's usage limits with the laptop's.
 
-**D6. The same channel token.** The laptop's `.channel-token` is copied to the VM file to file,
-so the only thing that changes in the app is the host. A fresh token on the VM would work as
-well, typed into the app once.
+**D6. The same channel token.** `noxivision.sh copy-token` copies the laptop's token file to the
+box, compares the two by hash, and restarts the service. The app keeps its token, so only the host
+changes.
 
-**D7. Deploying the channel: an archive over SSH.** The VM receives `ClaudeVision/channel` as a
-`git archive` of the local branch, unpacked to `/opt/noxivision/channel`. This is how NoxForge's
-box gets `/srv/noxforge`. A small script beside this file (written in step B) does it and restarts the service. The
-server rarely changes, so there is no CI and no timer.
+**D7. Deploying: a push from the laptop.** `noxivision.sh push` takes the **committed**
+`ClaudeVision/channel` and `ClaudeVision/deploy/box` (a `git archive`, as NoxForge's box gets its
+tree) and sends them to `/srv/noxivision/release`. It keeps the release before it in
+`release.previous` and rebuilds the image on the box. It then checks `/health` from the laptop,
+which is how the phone will ask. `noxivision.sh rollback` swaps the two releases back.
+To update Claude Code or Bun, change the version in the `Dockerfile`, commit and push.
 
-**D8. The `open` shim.** `/opt/noxivision/bin/open` does nothing and exits 0. It is first on
-the service's `PATH`, so the server's startup call succeeds instead of crashing.
+**D8. The `open` stand-in.** The channel server runs `open <dashboard>` at startup and stops when
+the program is missing (PROTOCOL.md §6 Q5). `bin/open` does nothing and is first on `PATH`.
 
-**D9. A firewall that only lets WireGuard in.** On the VM (nftables, as on the Oasix VM): inbound
-only SSH (22) and the channel (18790), and only from the WireGuard side. Outbound: Anthropic (the
-Claude API and the login), the Bun and Claude Code installers, the npm registry (for the channel's `bun install`), and the OS's own updates. Whether
-the VM may reach the rest of the server's network is the owner's (or the host's) call.
+**D9. Listening only on the box's LAN address.** The port is published as
+`10.0.0.141:18790` (`NOXIVISION_BIND` in `.env`), never on every interface. Docker's own rules go
+around the host's firewall, so the bind address is what limits who can connect: WireGuard peers
+and machines on the server's LAN. Not the internet, as long as the gateway forwards nothing to
+that port (to confirm, §10). The channel token guards every message.
 
-## 4. The VM
+**D10. The supervisor answers the development-channels warning (needs the owner's yes).** Claude
+Code shows "WARNING: Loading development channels" on **every** start with
+`--dangerously-load-development-channels`. This is the same dialog the owner answers on the laptop
+each time, and nothing turns it off (it is not remembered). With nobody at the box, the session
+would wait there forever.
+The supervisor answers it with "I am using this for local development", Claude Code's documented
+answer. It does so only when the dialog lists `server:noxivision` (our own server, from this
+repository), and only once per session start. Any other dialog is left for the owner: the
+first-run screens, folder trust, anything new after an update. It shows up in the log as "the
+channel has not answered in the 3 minutes since the session started".
 
-- **Debian 13 or Ubuntu 24.04 LTS** (not a rolling release; the same choice as for Oasix).
-- **2 vCPU, 4 GB RAM, 20 GB disk.** Claude Code takes about 0.5 GB and Bun about 0.1 GB; the
-  rest is headroom. A picture is about 100 KB: 1,000 messages are 100 MB, and a daily timer deletes
-  inbox pictures older than 7 days.
-- **No public address, no port forward.** A fixed address on the server's internal network that
-  the gateway routes to WireGuard peers.
-- **Two users:** the owner's admin user (SSH by key, `sudo`), and `noxivision` (no `sudo`, no
-  login shell from outside), which runs Bun and Claude Code.
+**D11. Moving is one command** (§7). The folder is the whole service, so a move copies it, proves
+the copy identical, writes the new box's address and user ids into `.env`, and starts it there.
 
-## 5. Steps
+## 4. The box (checked 2026-12-06)
 
-**A. Prepare (owner, with the agent)**
+| | |
+| --- | --- |
+| Host | `yrb-project-1`, Debian 13, x86_64, 4 vCPU, 7.8 GB RAM (5.7 GB available), 50 GB disk (32 GB free), time zone UTC |
+| Docker | Engine 29.8, Compose v5.5.1; 14 NoxForge containers running |
+| Port 18790 | free |
+| User | `noxideus`, uid 1001, in `docker` |
+| On the host | no tmux, Bun, Node or Claude Code, and none is needed: they are in the image |
+| The container | uses about 300 MB (the laptop's session: 280 MB); ceiling 1.5 GB and 1.5 CPU; image about 950 MB |
 
-1. The VM exists, with the OS above, the admin user, and SSH by key.
-2. WireGuard: the laptop's tunnel reaches the VM (`ping <vm-ip>`, `ssh admin@<vm-ip>`).
-   *Stop if not:* the gateway or the laptop's `AllowedIPs` must include the VM first.
-3. Base packages: `curl`, `unzip`, `tmux`, `nftables`, `unattended-upgrades`. Then the firewall
-   (D9), checked from the laptop: 22 and 18790 answer over WireGuard; nothing else does.
+## 5. The folder
 
-**B. Install (agent, over SSH; root steps by the owner)**
+```text
+/srv/noxivision/
+  compose.yaml          copy of release/compose.yaml (each push puts it there)
+  .env                  this box's settings: address, port, user ids, cleanup, daily restart. Not secret
+  release/              what the last push sent: Dockerfile, bin/, claude/, channel/, tmux.conf, RELEASE
+  release.previous/     the push before, for rollback
+  state/claude/         SECRET, mode 700: the session's ~/.claude
+    .claude.json, .credentials.json     Claude Code's settings and sign-in
+    projects/, sessions/, ...           conversations (deleted after 14 days)
+    channels/noxivision/.channel-token  the token the app uses
+    channels/noxivision/inbox/          the phone's pictures (deleted after 7 days)
+```
 
-4. The `noxivision` user, `/opt/noxivision/{channel,bin,work}`, the `open` shim.
-5. Bun and Claude Code, installed for `noxivision` (their official installers).
-6. The channel (D7), its `bun install`, and `/opt/noxivision/work/.mcp.json` pointing at it.
-7. The Claude session's settings (D3) and the service (D4). Lingering enabled.
-8. Sign in (D5): the owner attaches to tmux once and does `/login`.
-9. The token (D6), copied file to file, compared by hash.
-10. Start. Check from the laptop: `curl http://<vm-ip>:18790/health` answers. A test message with
-    the token reaches the session, and the session answers it.
-    *Stop if:* the session asks anything on screen (a permission, a trust prompt): fix the
-    settings before going further.
+On the box: `cd /srv/noxivision && docker compose ps` (or `logs`, `restart`). The repository holds
+everything except `.env` and `state/`: `ClaudeVision/deploy/box/` becomes `release/`, plus
+`ClaudeVision/channel`.
+
+## 6. Steps
+
+**A. Install**
+
+1. **Owner, on the box, once:**
+   `sudo install -d -o noxideus -g noxideus -m 750 /srv/noxivision`
+   Check: `ls -ld /srv/noxivision` shows `noxideus noxideus`.
+2. **Agent, from the laptop:** `ClaudeVision/deploy/noxivision.sh setup`. It sends the release,
+   writes `.env` (address `10.0.0.141`, uid 1001), builds the image and starts it.
+   Expected: the build ends and the container runs. The channel does not answer yet, because
+   Claude is not signed in.
+   *Stop if* the build fails, or `docker compose ps` shows the container restarting.
+
+**B. Sign in, token, checks**
+
+3. **Owner:** `ClaudeVision/deploy/noxivision.sh attach`.
+   - Pick a theme and sign in with the Claude account: open the link on the laptop and paste the
+     code back.
+   - Trust the folder `/opt/noxivision/work` when asked.
+   - Then the supervisor answers the development-channels warning (D10).
+   - Leave with **Ctrl-b d**. Don't exit Claude.
+4. **Agent:** `noxivision.sh copy-token`. Expected: "the same file", then the channel answers at
+   `http://10.0.0.141:18790/health`.
+5. **Agent:** `noxivision.sh ask`. Expected: a one-sentence reply from Claude on the box.
+   Then a second check: ask it to run a shell command. It must say it can't.
+   *Stop if* the session shows any question on screen (attach to see it); fix the settings before
+   going on.
 
 **C. The phone**
 
-11. The phone's WireGuard peer (D2): the WireGuard app, the config imported (file or QR), split
-    tunnel to the VM only, always-on.
-12. The app: Settings → Server → host `<vm-ip>`, Test, Connect.
-13. **The real test, away from home:** Wi-Fi off, on mobile data. "Hey Claude, what do you see?"
-    with the glasses; then "Take me to …" and check that Maps starts.
+6. **The phone's WireGuard peer** (D2), issued on the gateway by whoever runs it. Use split
+   tunnel: `AllowedIPs = 10.0.0.141/32`, or the server's LAN, which would also cover a new VM on
+   that LAN. Set it as Android's always-on VPN.
+7. **The app:** Settings → Server → host `10.0.0.141`, port 18790, token unchanged. Test, then
+   Connect.
+8. **The real test, away from home:** Wi-Fi off, on mobile data. Ask "Hey Claude, what do you
+   see?" with the glasses, then "Take me to …", and check that Maps starts.
 
 **D. Afterwards**
 
-14. The laptop's channel is no longer needed day to day. Leave it as it is for the fallback, but
-    don't run both at once: the phone talks to whichever host the app names.
-15. The inbox cleanup timer (§4).
-16. A dated note of what was done in this file's §8, and the project's memory updated.
+9. The laptop's channel is no longer needed day to day. It can still run; the phone talks to
+   whichever host the app names.
+10. Record the steps in §11 and update the project's memory.
 
-**Rolling back:** in the app, set the host back to the laptop's address and start Claude Code
-with the channel on the laptop, as before. Nothing on the phone depends on the VM.
+**Rolling back:** in the app, set the host back to the laptop's address, and start Claude Code
+with the channel on the laptop, as before. `noxivision.sh stop` stops the box's service.
 
-## 6. What changes for the owner
+## 7. Moving to the new VM
 
-- The app works anywhere the phone has a connection, with the laptop off.
-- The phone shows WireGuard's key icon while it is connected.
-- Answers come from the VM's Claude session. It doesn't share the laptop session's memory, and it
-  can't do anything on the VM besides answering.
-- Watching it work: `ssh` to the VM, then `tmux attach -t noxivision` (detach with Ctrl-b d).
+**What the new VM needs:**
 
-## 7. Open questions for the owner
+- Docker Engine with the Compose plugin.
+- A user in the `docker` group, with the agent's SSH key.
+- `/srv/noxivision` made once by root. The script prints the exact command if it is missing.
+- Reachable from the laptop through WireGuard.
+- Internet access out to Docker Hub, `claude.ai` and `downloads.claude.ai`, the npm registry, and
+  the Anthropic API.
 
-1. **The VM:** its address, its OS, the admin user's name, and whether the agent's SSH key
-   should go on it (or a password once, replaced by a key).
-2. **WireGuard for the laptop:** does the `nox` connection already route the VM's address? For
-   NoxForge it covers `10.0.0.141`; a `/32` would need the new address added, on the laptop and on
-   the gateway.
-3. **WireGuard for the phone:** who issues a new peer on the gateway: the owner, or the friend who
-   runs it? Is a second always-on VPN on the phone a problem?
-4. **D1 and D2:** the channel on the owner's subscription (not the Gateway with an API key), and
-   the phone through WireGuard (not a public address). Yes?
-5. **D4:** the nightly fresh session, or one session that runs until it is restarted?
-6. **The host's rules:** does the server's owner need to approve a new VM or new peers, as with
-   "no VPN software on his network" for NoxForge?
+**The move**, from the laptop:
 
-## 8. Log
+```sh
+ClaudeVision/deploy/noxivision.sh move <user@new-vm> [address the phone will use]
+```
 
-- 2026-12-06: plan written. Nothing installed.
+1. Stops the service on the old box. It is stopped, not deleted.
+2. Copies `/srv/noxivision` box to box through the laptop (over SSH, nothing stored on the
+   laptop).
+3. Compares every file by hash on both sides and stops if any differs. Only file names are shown.
+4. Writes the new box's address and user ids into `.env`.
+5. Builds and starts there, then checks `/health` from the laptop.
+
+The sign-in, token, conversations and inbox all arrive with the folder, so there is no new sign-in
+and no new token.
+
+**After it:**
+
+- In the app, change the host.
+- On the phone's WireGuard, `AllowedIPs` must include the new address.
+- In `noxivision.sh`, change the default `NOXIVISION_SSH` and commit.
+- The old box keeps its folder, stopped. Remove it after 14 days, and only with the owner's yes:
+  `cd /srv/noxivision && docker compose down`, then the owner removes the folder.
+
+**If the move goes wrong:** `noxivision.sh start` on the old box (`NOXIVISION_SSH=<old>`), and
+the app's host back.
+
+## 8. Day to day
+
+| | |
+| --- | --- |
+| Is it up? | `noxivision.sh status`: container, release, state size, `/health` from the laptop, last log lines |
+| What happened? | `noxivision.sh logs [lines]`: the supervisor's log (sessions, restarts, cleanup); never the token |
+| See Claude work | `noxivision.sh attach`, leave with Ctrl-b d |
+| Ship a channel change | commit, then `noxivision.sh push` |
+| Undo the last push | `noxivision.sh rollback` |
+| Talk to it from the laptop | `noxivision.sh ask "text"` |
+| Fresh session every day | `RESTART_DAILY_AT=04:00` in `/srv/noxivision/.env` (UTC; 05:00 in Morocco), then `noxivision.sh restart` |
+
+## 9. Tested on the laptop (2026-12-06)
+
+A copy of the folder was run on the laptop with Docker, published on `127.0.0.1:18799`. The
+laptop's own port 18790 was not touched. All of it was removed afterwards.
+
+| Checked | Result |
+| --- | --- |
+| Image build | builds; Claude Code 2.1.323, Bun 1.4.5, tmux 3.5a; the channel's packages installed |
+| Supervisor start | logs the release, token and sign-in state, then starts the session |
+| Claude Code in the container | opens on its first-run screen; `.claude.json` lands in `state/claude` |
+| Channel server in the container | starts (the `open` stand-in works); `/health` answers; token file mode 600, owned by the host user |
+| Through the published port | `/health` answers from the host |
+| Session ended | started again; the leftover channel server stopped |
+| Channel stopped answering | after 3 checks, a fresh session |
+| Development-channels warning | with stand-in screens: answered once for `server:noxivision`, left alone for another server |
+| `docker compose stop` | the supervisor stops cleanly in 1 s |
+| `ask`'s requests | message accepted with the token sent on stdin; wrong token refused (401); reply found in the activity list |
+
+**Not testable without the owner:**
+
+- the sign-in;
+- the real warning screen;
+- the permission set in a signed-in session;
+- `noxivision.sh setup`, `push` and `move` against a real box.
+
+These are checked in §6 B, with stop conditions.
+
+## 10. Open questions for the owner
+
+1. **D10:** may the supervisor answer the development-channels warning for `server:noxivision`
+   on each start?
+2. **The phone's WireGuard peer:** who issues it, you or your friend? Should it allow only
+   `10.0.0.141/32`, or the server's LAN?
+3. **The gateway:** does it forward anything from the internet to `10.0.0.141` other than
+   80/443? It shouldn't for 18790.
+4. **A fresh session every day** (`RESTART_DAILY_AT`), or one session until a restart?
+5. **The host:** does the server's owner need to know about a new service on the box?
+6. **The new VM**, when it is ready: its SSH login, and whether it is on the same LAN.
+
+## 11. Log
+
+- 2026-12-06: first plan (a VM of its own, Claude Code installed on the host).
+- 2026-12-06: plan changed at the owner's request: NoxForge's main box, everything in one folder
+  in one container, ready to move. Bundle written and tested on the laptop (§9). Nothing installed
+  on the box; inventory of the box taken read-only (§4).

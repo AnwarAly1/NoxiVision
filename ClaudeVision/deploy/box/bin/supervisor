@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# Noxi Vision's supervisor: the container's main program (docker's init starts it; compose has
+# `init: true`). See HOSTING.md D4 and D10.
+#
+# It keeps one Claude Code session running in tmux (bin/run-claude). Claude Code starts the
+# channel server (bun, port 18790) as its MCP server. Every 5 seconds the supervisor:
+#   - answers the dialog Claude Code shows on every start with a development channel
+#     ("WARNING: Loading development channels", listing server:noxivision), choosing
+#     "I am using this for local development", as the owner does by hand on the laptop;
+#   - starts a new session if the last one ended, and waits 10 minutes after 3 quick exits.
+# Every 30 seconds it checks the channel's /health. When a channel that was answering stops
+# answering, it starts a fresh session. Once a day it deletes pictures older than
+# INBOX_KEEP_DAYS, and at RESTART_DAILY_AT (HH:MM, UTC) it starts a fresh session.
+#
+# Any other dialog (sign-in, folder trust, a question) is left for the owner to answer:
+# `noxivision.sh attach`. This script never prints the channel token.
+set -uo pipefail
+
+SESSION=noxivision
+STATE="$HOME/.claude/channels/noxivision"   # where the channel server keeps the token and the inbox
+CONFIG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+HEALTH=http://127.0.0.1:18790/health
+KEEP_DAYS="${INBOX_KEEP_DAYS:-7}"
+RESTART_AT="${RESTART_DAILY_AT:-}"
+
+say() { printf '%s  %s\n' "$(date -u '+%F %T')" "$*"; }
+
+prepare() {
+  umask 077
+  if ! mkdir -p "$STATE/inbox" "$STATE/outbox" 2>/dev/null; then
+    say "STOP: $CONFIG is not writable by uid $(id -u). On the host, ./state/claude must exist and belong to the user whose ids are in .env (NOXIVISION_UID, NOXIVISION_GID)."
+    sleep 600
+    exit 1
+  fi
+  chmod 700 "$CONFIG" "$CONFIG/channels" "$STATE"
+  if [ -s "$STATE/.channel-token" ]; then
+    chmod 600 "$STATE/.channel-token"
+    say "channel token: present"
+  else
+    say "channel token: none yet, so the channel server will make one (noxivision.sh copy-token puts the laptop's here)"
+  fi
+  if [ -s "$CONFIG/.credentials.json" ]; then
+    say "Claude sign-in: present"
+  else
+    say "Claude sign-in: none yet. Attach (noxivision.sh attach) and sign in with your Claude account"
+  fi
+}
+
+session_up() { tmux has-session -t "$SESSION" 2>/dev/null; }
+
+# A channel server whose Claude Code has gone keeps serving (it has no reason to exit), holding
+# port 18790. Stop any before a new session starts its own.
+stop_strays() {
+  local p cmd n=0
+  for p in /proc/[0-9]*; do
+    { cmd=$(tr '\0' ' ' <"$p/cmdline"); } 2>/dev/null || continue   # it may have just exited
+    case $cmd in
+      *"/opt/noxivision/channel/server.ts"*) kill "${p#/proc/}" 2>/dev/null && n=$((n + 1)) ;;
+    esac
+  done
+  [ "$n" = 0 ] || say "stopped the channel server left over from the last session ($n process(es))"
+}
+
+start_session() {
+  stop_strays
+  tmux new-session -d -s "$SESSION" -x 160 -y 50 -c /opt/noxivision/work run-claude
+  started=$(date +%s)
+  healthy=0
+  failures=0
+  warned=0
+  answered=0
+  say "session started"
+}
+
+stop_session() {
+  tmux kill-session -t "$SESSION" 2>/dev/null
+  sleep 2
+  stop_strays
+}
+
+session_ended() {
+  local lived=$(( $(date +%s) - started ))
+  say "session ended after ${lived} s"
+  stop_strays
+  if [ "$lived" -lt 60 ]; then quick=$((quick + 1)); else quick=0; fi
+  if [ "$quick" -ge 3 ]; then
+    say "3 quick exits in a row: trying again in 10 minutes (noxivision.sh logs, or attach once it runs)"
+    sleep 600 & wait $!
+    quick=0
+  fi
+}
+
+# Once per session: Claude Code shows the warning once, when it starts.
+answer_dialogs() {
+  local screen
+  [ "$answered" = 0 ] || return 0
+  screen=$(tmux capture-pane -p -t "$SESSION" 2>/dev/null) || return 0
+  if [[ $screen == *"WARNING: Loading development channels"* &&
+        $screen == *"server:noxivision"* &&
+        $screen == *"I am using this for local development"* ]]; then
+    tmux send-keys -t "$SESSION" Enter
+    answered=1
+    say "answered the development-channels warning for server:noxivision: \"I am using this for local development\""
+    sleep 3
+  fi
+}
+
+check_health() {
+  if curl -fsS -m 5 "$HEALTH" >/dev/null 2>&1; then
+    [ "$healthy" = 1 ] || say "channel answering on port 18790"
+    healthy=1
+    failures=0
+  elif [ "$healthy" = 1 ]; then
+    failures=$((failures + 1))
+    say "channel not answering (${failures}/3)"
+    if [ "$failures" -ge 3 ]; then
+      say "channel stopped answering: starting a fresh session"
+      stop_session
+    fi
+  elif [ "$warned" = 0 ] && [ $(( $(date +%s) - started )) -gt 180 ]; then
+    say "the channel has not answered in the 3 minutes since the session started: it is probably waiting on screen (sign-in, folder trust). noxivision.sh attach"
+    warned=1
+  fi
+}
+
+daily() {
+  local today now n
+  today=$(date -u +%F)
+  now=$(date -u +%H:%M)
+  if [ "$today" != "$cleaned_on" ]; then
+    n=$(find "$STATE/inbox" "$STATE/outbox" -type f -mtime +"$KEEP_DAYS" -print -delete 2>/dev/null | wc -l)
+    [ "$n" = 0 ] || say "deleted $n picture(s) and file(s) older than $KEEP_DAYS days"
+    cleaned_on=$today
+  fi
+  if [ -n "$RESTART_AT" ] && [ "$now" = "$RESTART_AT" ] && [ "$today" != "$restarted_on" ]; then
+    restarted_on=$today
+    say "daily fresh session ($RESTART_AT UTC)"
+    stop_session
+  fi
+}
+
+shutdown() {
+  say "stopping"
+  tmux kill-server 2>/dev/null
+  sleep 1
+  stop_strays
+  exit 0
+}
+trap shutdown TERM INT
+
+say "Noxi Vision supervisor, release $(cat /opt/noxivision/RELEASE 2>/dev/null || echo unknown), $(claude --version 2>/dev/null)"
+prepare
+quick=0
+started=
+answered=0
+cleaned_on=
+restarted_on=
+tick=0
+while true; do
+  if ! session_up; then
+    [ -z "$started" ] || session_ended
+    start_session
+  fi
+  answer_dialogs
+  if (( tick % 6 == 0 )); then check_health; fi
+  if (( tick % 12 == 0 )); then daily; fi
+  tick=$((tick + 1))
+  sleep 5 & wait $!
+done
