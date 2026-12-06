@@ -145,6 +145,7 @@ fun SettingsPageScreen(
                     onRemoveKey = viewModel::removeElevenLabsKey,
                     onVoiceSelected = viewModel::onElevenLabsVoiceSelected,
                     onWakeWordChange = viewModel::onWakeWordChange,
+                    onPhoneVoiceSelected = viewModel::onPhoneVoiceSelected,
                 ),
             )
             SettingsPage.BACKGROUND -> BackgroundContent(state)

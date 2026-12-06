@@ -135,3 +135,28 @@ has a key, the phone's own voice otherwise and whenever ElevenLabs fails.
   describes a manner and names no character, so Claude does not play a film role. It lives in the
   app, not in the servers' instructions: neither server reads the message text, so both stay as they
   are and the iOS app is unaffected.
+
+## 2026-12-06 · The phone's own voice: Kokoro
+
+**Owner:** "It's kinda robotic. It's not like a human being. I hear it with the kind of British accent,
+but it's still … recognizable as AI robot voice." Offered a voice model on the phone, the owner chose
+Kokoro, the full model in the app, and George, with the other British men in a picker.
+
+- **Kokoro v1.0** (82 M parameters, Apache-2.0) speaks English replies on the phone, offline, through
+  sherpa-onnx, the library "Hey Claude" already uses (ARCHITECTURE.md §6.4). ElevenLabs still comes
+  first when the app has a key; Google's British voice is the fallback.
+- **Full precision, in the APK.** The int8 model was slower than speech on the S26 (0.9 to 1.3 times
+  real time); the full model makes speech 2.3 times faster than it plays. It adds about 354 MB to
+  the APK; a download on first use was offered and not chosen.
+- **Voices:** George (the default; median pitch 144 Hz on the S26), Daniel (128 Hz), Fable (126 Hz,
+  wide range) and Lewis (94 Hz, the deepest), in Settings → Voice → Phone voice. They are Kokoro's
+  stock voices; no person's voice is copied.
+- **The app reads the words.** The library drops every word missing from Kokoro's lexicon, and the
+  lexicon lacks about one plural in eight, every possessive and many names. The app writes out
+  numbers, money and times as a British speaker says them, builds missing words from ones the
+  lexicon has, adds 129 names (brands, Moroccan names and places, Noxi), and hands Kokoro sounds
+  instead of text.
+- **Loads while the user speaks:** 2.5 s on the S26, started when the mic opens; let go after 3
+  minutes without a reply (about 330 MB while loaded).
+- **Unchanged:** French and Arabic replies keep the phone's engine; a reply that comes with the
+  server's audio keeps the server's voice; the servers, the protocol and the iOS app.

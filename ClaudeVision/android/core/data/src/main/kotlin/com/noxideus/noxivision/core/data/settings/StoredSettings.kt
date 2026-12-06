@@ -3,6 +3,7 @@ package com.noxideus.noxivision.core.data.settings
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.Serializer
 import com.noxideus.noxivision.core.model.ElevenLabsVoices
+import com.noxideus.noxivision.core.model.PhoneVoices
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -75,6 +76,8 @@ data class StoredSpeech(
     val pauseThresholdMs: Long = 1_500,
     /** Phase 8: "Hey Claude". Missing in older files, which then leave it off. */
     val wakeWord: Boolean = false,
+    /** 2026-12-06: the phone's own voice for English (Kokoro). Missing in older files: George. */
+    val phoneVoice: String = PhoneVoices.DEFAULT_ID,
 )
 
 /** Phase 4. The app's own ElevenLabs key, encrypted like the channel token. */

@@ -24,7 +24,17 @@ val wakeModel: Configuration by configurations.creating {
     isTransitive = false
 }
 
-abstract class ExtractWakeModel : DefaultTask() {
+/**
+ * The phone's own voice for English (ARCHITECTURE.md §6.4): Kokoro v1.0, Apache-2.0, full precision
+ * (int8 was twice as slow on the S26). Only what English needs goes into the assets, under `kokoro/`:
+ * the model, every speaker's style vectors, the tokens, the British lexicon and the licence.
+ */
+val kokoroModel: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+abstract class ExtractModelFiles : DefaultTask() {
     @get:InputFiles
     abstract val archive: ConfigurableFileCollection
 
@@ -58,11 +68,11 @@ abstract class ExtractWakeModel : DefaultTask() {
             into(outputDir)
         }
         val found = outputDir.get().dir(folder).asFile.list()?.toSet().orEmpty()
-        check(found == wanted.values.toSet()) { "wake-word files missing: ${wanted.values - found}" }
+        check(found == wanted.values.toSet()) { "model files missing: ${wanted.values - found}" }
     }
 }
 
-val extractWakeModel = tasks.register<ExtractWakeModel>("extractWakeModel") {
+val extractWakeModel = tasks.register<ExtractModelFiles>("extractWakeModel") {
     archive.from(wakeModel)
     wanted.set(
         mapOf(
@@ -77,18 +87,41 @@ val extractWakeModel = tasks.register<ExtractWakeModel>("extractWakeModel") {
 }
 
 /** "After early nightfall the yellow lamps would light up here and there …" (16 kHz mono). */
-val extractWakeTestAudio = tasks.register<ExtractWakeModel>("extractWakeTestAudio") {
+val extractWakeTestAudio = tasks.register<ExtractModelFiles>("extractWakeTestAudio") {
     archive.from(wakeModel)
     wanted.set(mapOf("test_wavs/0.wav" to "light-up.wav"))
     folder.set("wakeword-test")
     outputDir.set(layout.buildDirectory.dir("generated/wakeword-test/assets"))
 }
 
+val extractKokoro = tasks.register<ExtractModelFiles>("extractKokoro") {
+    archive.from(kokoroModel)
+    wanted.set(
+        mapOf(
+            "model.onnx" to "model.onnx",
+            "voices.bin" to "voices.bin",
+            "tokens.txt" to "tokens.txt",
+            "lexicon-gb-en.txt" to "lexicon-gb-en.txt",
+            "LICENSE" to "LICENSE",
+        ),
+    )
+    folder.set("kokoro")
+    outputDir.set(layout.buildDirectory.dir("generated/kokoro/assets"))
+}
+
+// The unit tests read Kokoro's own lexicon too.
+val kokoroAssets = extractKokoro.flatMap { it.outputDir }
+tasks.withType<Test>().configureEach {
+    inputs.dir(kokoroAssets)
+    systemProperty("kokoro.assets", kokoroAssets.get().asFile.absolutePath)
+}
+
 androidComponents {
     onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(extractWakeModel, ExtractWakeModel::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(extractWakeModel, ExtractModelFiles::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(extractKokoro, ExtractModelFiles::outputDir)
         variant.deviceTests.values.forEach { test ->
-            test.sources.assets?.addGeneratedSourceDirectory(extractWakeTestAudio, ExtractWakeModel::outputDir)
+            test.sources.assets?.addGeneratedSourceDirectory(extractWakeTestAudio, ExtractModelFiles::outputDir)
         }
     }
 }
@@ -109,6 +142,12 @@ dependencies {
         }
     }
     wakeModel(libs.sherpa.onnx.kws.model) {
+        artifact {
+            type = "tar.bz2"
+            extension = "tar.bz2"
+        }
+    }
+    kokoroModel(libs.sherpa.onnx.kokoro.model) {
         artifact {
             type = "tar.bz2"
             extension = "tar.bz2"

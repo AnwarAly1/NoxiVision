@@ -1,8 +1,6 @@
 package com.noxideus.noxivision.media.audio
 
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -23,8 +21,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.io.File
-import java.io.IOException
 import java.util.concurrent.LinkedBlockingQueue
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -131,7 +127,7 @@ class SherpaWakeWordListener @Inject internal constructor(
         }
 
         override fun run() {
-            val check = ModelCheck(context)
+            val check = ModelCheck(context, "wakeword-check")
             if (check.endedAppBefore()) {
                 Log.w(TAG, "wake word: the model ended the app last time; not trying it again in this version")
                 failed = true
@@ -194,52 +190,6 @@ class SherpaWakeWordListener @Inject internal constructor(
             }
             stream.release()
             kws.release()
-        }
-    }
-
-    /**
-     * Whether this installed version's model already decoded without ending the app. One small file
-     * in no-backup storage: "trying <version>" while the first decodes run, "ok <version>" after.
-     */
-    private class ModelCheck(context: Context) {
-        private val file = File(context.noBackupFilesDir, "wakeword-check")
-        private val version = installedAt(context)
-
-        private fun read(): String? = try {
-            file.takeIf { it.exists() }?.readText()
-        } catch (_: IOException) {
-            null
-        }
-
-        private fun write(text: String) {
-            try {
-                file.writeText(text)
-            } catch (e: IOException) {
-                Log.w(TAG, "wake word: check not saved", e)
-            }
-        }
-
-        fun endedAppBefore() = read() == "trying $version"
-
-        fun passedBefore() = read() == "ok $version"
-
-        fun markTrying() = write("trying $version")
-
-        fun markPassed() = write("ok $version")
-
-        fun clear() {
-            file.delete()
-        }
-
-        private fun installedAt(context: Context): Long {
-            val packages = context.packageManager
-            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                packages.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
-            } else {
-                @Suppress("DEPRECATION")
-                packages.getPackageInfo(context.packageName, 0)
-            }
-            return info.lastUpdateTime
         }
     }
 

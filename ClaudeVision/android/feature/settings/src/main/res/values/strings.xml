@@ -62,8 +62,8 @@
     <string name="settings_wake_word_mic_denied">“Hey Claude” needs the microphone to listen for its name</string>
     <string name="settings_wake_word_mic_denied_settings">The microphone is off for Noxi Vision. Turn it on in app settings to use “Hey Claude”.</string>
     <string name="settings_pause_value">%1$.1f s</string>
-    <string name="settings_reply_voice">Voice</string>
-    <string name="settings_reply_voice_system">This phone\'s voice</string>
+    <string name="settings_phone_voice">Phone voice</string>
+    <string name="settings_phone_voice_help">Reads English replies, on this phone and offline, when no ElevenLabs key is saved or ElevenLabs can\'t be reached. Replies in other languages use the phone\'s speech engine.</string>
     <string name="settings_voice_help">How long Noxi Vision waits after you stop speaking before it sends your words. Lower values feel snappier. Hold the mic button to talk until you let go.</string>
     <string name="settings_voice_server_note">When the channel server has its own ElevenLabs key, its replies arrive with audio in the server\'s voice, and the settings here don\'t change it. They apply to replies without audio.</string>
 

@@ -338,16 +338,89 @@ An ordered queue of `SpeechItem.RemoteAudio(url)` / `SpeechItem.Text(text)`:
 - `RemoteAudio` → ExoPlayer, progressive HTTP via the shared OkHttp client
   (Media3 OkHttp data source).
 - `Text` → `ElevenLabsClient.synthesize()` (PROTOCOL §4) if an app key is
-  set; the MP3 bytes play in ExoPlayer. On error, or with no key →
-  `TextToSpeech` in the speech-language locale, using the best installed voice
-  for it; it falls back to en-US with a notice if the engine lacks the locale.
-  English speaks in Google's British male voice instead, through Google's
-  engine, when the phone has it (`SystemVoice.BRITISH_MALE`); other languages
-  use the default engine.
+  set; the MP3 bytes play in ExoPlayer. On error, or with no key, the phone's
+  own voice:
+  - English (speech language `en-*`, and the reply reads as English) →
+    Kokoro, below, in the voice picked in Settings → Voice → Phone voice
+    (George by default).
+  - Otherwise, or if Kokoro can't run → `TextToSpeech` in the
+    speech-language locale, using the best installed voice for it; it falls
+    back to en-US with a notice if the engine lacks the locale. English
+    speaks in Google's British male voice through Google's engine, when the
+    phone has it (`SystemVoice.BRITISH_MALE`); other languages use the
+    default engine.
   ElevenLabs Flash v2.5 and the server's audio are multilingual, so they read
   the reply in whatever language Claude answered.
-- `stopAll()` clears the queue and stops both engines (tap-to-interrupt).
-  `speaking: StateFlow<Boolean>` drives the hands-free loop.
+- `stopAll()` clears the queue and stops every voice at once
+  (tap-to-interrupt). `speaking: StateFlow<Boolean>` drives the hands-free
+  loop.
+- `prepare()`: the session calls it when the mic opens and when a message
+  goes, so Kokoro loads while the user speaks and Claude thinks.
+
+#### The phone's own voice: Kokoro (2026-12-06)
+
+The owner found Google's voice robotic (design/DECISIONS.md). `KokoroVoice`
+runs Kokoro v1.0 (82 M parameters, Apache-2.0) on the phone through the same
+sherpa-onnx library as "Hey Claude" (§6.6), offline, with no key.
+
+- **Model:** `kokoro-multi-lang-v1_0` from sherpa-onnx's `tts-models`
+  release, full precision. Gradle downloads the archive (`settings.gradle.kts`),
+  `gradle/verification-metadata.xml` pins its SHA-256 (it matches the
+  release's `checksum.txt`), and `extractKokoro` unpacks `model.onnx`
+  (326 MB), `voices.bin` (28 MB), `tokens.txt`, `lexicon-gb-en.txt` (6.4 MB)
+  and the licence into generated assets under `kokoro/`. The app stores
+  `.onnx` assets uncompressed. The APK grows by about 360 MB.
+- **Voices:** speakers 24 to 27 of 54, the British men: Daniel, Fable, George,
+  Lewis (`PhoneVoices`, `SpeechSettings.phoneVoice`).
+- **Reading the words.** sherpa-onnx 2.0.3 has no letter-to-sound rules for
+  Kokoro (its espeak data is ignored): it looks each word up in the lexicon
+  and drops the ones it lacks. The British lexicon lacks about one plural in
+  eight ("cameras", "items", "restaurants"), every possessive ("George's"),
+  "that's", and many names. So the app reads the words itself and passes
+  phoneme tokens (`GenerationConfig.tokens`; the library's own lexicon is
+  not loaded):
+  - `KokoroText` writes out what a British speaker says: money ("£12.50",
+    "twelve pounds fifty"; dirhams), counts with "and", years in pairs,
+    decimals with "point", ordinals, times, dates, per cent, degrees, units,
+    abbreviations, links and domains; it drops markdown and emoji, and turns
+    brackets and dashes into pauses.
+  - `KokoroPhonemes` looks each word up in the lexicon, then in
+    `assets/kokoro/lexicon-extra.txt` (129 names: brands such as iPhone and
+    WhatsApp, Moroccan names and places, Noxi). A word in neither is built
+    from one that is there: plurals, possessives and contractions, -ing, -ed
+    and -ly, with the ending's sound from the last sound (s, z or ɪz);
+    inner capitals ("MacBook") and long compounds ("smartwatch") as their
+    parts. Abbreviations in capitals are spelled ("BBC"), but a run of
+    capitals is a sign and reads as words ("NO PARKING"). A name is sounded
+    out from short words ("Ahmed": "ah" + "med"), else from its letters'
+    usual sounds ("Sidi").
+  - `isEnglish`: Latin letters only, fewer than 1 word in 10 with French or
+    Spanish accents, and 7 words in 10 in the lexicon. French and Arabic
+    replies keep the system voice.
+- **Speaking.** One chunk is one sentence (`min_words_in_sentence` set high,
+  so the library does not cut it at commas, which added a gap at each). A
+  long first sentence (over 12 words) starts at its first comma, so the
+  voice starts sooner. Each chunk is made on Kokoro's own thread while the
+  ones before it play through an `AudioTrack` (float PCM, 24 kHz, media
+  usage, as the other voices), after 120 ms of silence so the route wakes
+  up. A stop pauses and flushes the track at once; the sentence being made
+  finishes and is dropped.
+- **Measured on the S26** (Snapdragon, 6 threads, CPU; NNAPI fell back to
+  the CPU): the model loads in 2.5 s (the lexicon loads alongside on another
+  thread); speech is made 2.3 times faster than it plays (the int8 model was
+  slower than real time, 0.9 to 1.3); the first sentence of a reply is ready
+  in 0.7 to 1.5 s.
+- **Memory:** about 330 MB native while loaded; it is let go after 3 minutes
+  without a reply.
+- **A model that ends the app.** As for "Hey Claude", loading and speaking
+  run under a mark (`ModelCheck`, file `kokoro-check`) until Kokoro has
+  spoken once in an installed version. The mark is there only while the
+  native code runs, so an app Android ends in the background is not taken
+  for a crash. If the app ended under the mark, Kokoro is not tried again in
+  that version, and the system voice speaks.
+- **Tests:** `KokoroTextTest` and `KokoroPhonemesTest` (JVM; two of them read
+  the real lexicon, which the build extracts), `KokoroVoiceTest` on a phone
+  (each voice makes speech; French and Arabic are declined; nothing plays).
 
 ### 6.5 Audio routing
 

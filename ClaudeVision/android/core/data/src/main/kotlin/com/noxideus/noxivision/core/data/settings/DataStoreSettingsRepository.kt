@@ -57,6 +57,7 @@ class DataStoreSettingsRepository(
                     languageTag = valid.languageTag,
                     pauseThresholdMs = valid.pauseThresholdMs,
                     wakeWord = valid.wakeWord,
+                    phoneVoice = valid.phoneVoice,
                 ),
             )
         }
@@ -85,7 +86,12 @@ class DataStoreSettingsRepository(
                 gatewayKey = gatewayKey.orEmpty(),
             ),
             camera = FrameConfig(stored.camera.frameIntervalMs, stored.camera.jpegQuality).coerced(),
-            speech = SpeechSettings(stored.speech.languageTag, stored.speech.pauseThresholdMs, stored.speech.wakeWord).coerced(),
+            speech = SpeechSettings(
+                stored.speech.languageTag,
+                stored.speech.pauseThresholdMs,
+                stored.speech.wakeWord,
+                stored.speech.phoneVoice,
+            ).coerced(),
             elevenLabs = ElevenLabsSettings(apiKey = key.orEmpty(), voiceId = ElevenLabsVoices.byId(stored.elevenLabs.voiceId).id),
             secretsUnreadable = (blob != null && token == null) ||
                 (gatewayBlob != null && gatewayKey == null) ||

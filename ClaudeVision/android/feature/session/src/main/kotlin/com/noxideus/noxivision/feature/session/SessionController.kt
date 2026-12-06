@@ -728,6 +728,7 @@ class SessionController @Inject constructor(
             it.copy(transcript = it.transcript + entry, awaitingReply = true, banner = null).normalized()
         }
         startReplyTimeout()
+        speechOutput.prepare()
 
         val send = scope.launch {
             val frame = jpeg ?: if (waitForFrame) withTimeoutOrNull(FIRST_FRAME_WAIT_MS) { nextFrame(camera) } else null
@@ -1058,6 +1059,8 @@ class SessionController @Inject constructor(
             if (delayMs > 0) delay(delayMs)
             audioReleaseJob?.cancel()
             audioRouter.enterListening()
+            // A reply follows what is said now: the phone's voice loads while the user speaks.
+            speechOutput.prepare()
             heardParts = ""
             finishOnFinal = false
             afterWake = audioSinceMs != null

@@ -54,8 +54,10 @@ import kotlin.coroutines.resume
  * - [SpeechItem.RemoteAudio]: the server's MP3, streamed by ExoPlayer. If it cannot be
  *   played, its text is spoken instead.
  * - [SpeechItem.Text]: ElevenLabs when the app has a key (the MP3 plays in ExoPlayer);
- *   on any failure, or without a key, the system `TextToSpeech` in the speech language. English
- *   speaks in Google's British male voice when the phone has Google's engine (design/DECISIONS.md, 2026-12-06).
+ *   on any failure, or without a key, the phone's own voice: English in Kokoro ([KokoroVoice]),
+ *   in the voice picked in Settings; otherwise, or if Kokoro can't, the system `TextToSpeech` in the
+ *   speech language, English in Google's British male voice when the phone has Google's engine
+ *   (design/DECISIONS.md, 2026-12-06).
  *
  * Audio focus belongs to [AndroidAudioRouter], so ExoPlayer does not handle it.
  * Runs on the main thread ([ApplicationScope]); stopping is synchronous, so a new
@@ -67,6 +69,7 @@ class AndroidSpeechOutput @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val settings: SettingsRepository,
     private val elevenLabs: ElevenLabsClient,
+    private val kokoro: KokoroVoice,
     private val client: OkHttpClient,
     @param:ApplicationScope private val scope: CoroutineScope,
 ) : SpeechOutput {
@@ -105,6 +108,14 @@ class AndroidSpeechOutput @Inject constructor(
         queue.addLast(item)
         _speaking.value = true
         if (worker?.isActive != true) worker = scope.launch { drain() }
+    }
+
+    /** The user is speaking: Kokoro loads now if it will be the one to answer. */
+    override fun prepare() {
+        scope.launch {
+            val current = settings.current()
+            if (!current.elevenLabs.enabled && isEnglish(current.speech.languageTag)) kokoro.warmUp()
+        }
     }
 
     override fun stopAll() {
@@ -158,8 +169,26 @@ class AndroidSpeechOutput @Inject constructor(
                 }
             }
         }
+        if (speakWithKokoro(text)) return
         if (!speakWithSystemVoice(text)) _notices.tryEmit(SpeechNotice.NoVoice)
     }
+
+    /** English replies in Kokoro. False when it said nothing: another language, or the model can't run. */
+    private suspend fun speakWithKokoro(text: String): Boolean {
+        val speech = settings.current().speech
+        if (!isEnglish(speech.languageTag)) return false
+        return try {
+            kokoro.speak(text, speech.phoneVoice).also { if (it) Log.d(TAG, "spoke with Kokoro (${speech.phoneVoice})") }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The player could not start, say: the system voice speaks the reply instead.
+            Log.w(TAG, "Kokoro failed", e)
+            false
+        }
+    }
+
+    private fun isEnglish(languageTag: String) = Locale.forLanguageTag(languageTag).language == "en"
 
     /** Plays [uri] to the end. False if it could not be played. */
     private suspend fun playUri(uri: String): Boolean = suspendCancellableCoroutine { continuation ->

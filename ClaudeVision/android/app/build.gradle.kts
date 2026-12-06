@@ -35,6 +35,12 @@ android {
             isMinifyEnabled = false
         }
     }
+
+    androidResources {
+        // Kokoro's 326 MB model (media/audio) is stored, not deflated: it compresses by a few per
+        // cent, and a stored asset is read straight from the APK.
+        noCompress += "onnx"
+    }
 }
 
 dependencies {

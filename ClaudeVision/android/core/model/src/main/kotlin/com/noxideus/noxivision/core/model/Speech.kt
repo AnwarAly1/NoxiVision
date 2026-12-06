@@ -15,11 +15,14 @@ data class SpeechSettings(
     val pauseThresholdMs: Long = DEFAULT_PAUSE_THRESHOLD_MS,
     /** "Hey Claude" (ARCHITECTURE.md §6.6): wait for the wake phrase; the camera runs only when asked. */
     val wakeWord: Boolean = false,
+    /** The phone's own voice for English replies ([PhoneVoices]). */
+    val phoneVoice: String = PhoneVoices.DEFAULT_ID,
 ) {
     fun coerced(): SpeechSettings = SpeechSettings(
         languageTag = SpeechLanguages.normalize(languageTag) ?: SpeechLanguages.DEFAULT,
         pauseThresholdMs = pauseThresholdMs.coerceIn(PAUSE_THRESHOLD_RANGE_MS),
         wakeWord = wakeWord,
+        phoneVoice = PhoneVoices.byId(phoneVoice).id,
     )
 
     companion object {
@@ -43,6 +46,27 @@ data class ElevenLabsSettings(
 }
 
 enum class VoiceGender { FEMALE, MALE }
+
+/** A voice of the phone's own engine for English replies (Kokoro, ARCHITECTURE.md §6.4). */
+data class PhoneVoice(val id: String, val name: String, val description: String)
+
+/**
+ * The British men of Kokoro v1.0 (design/DECISIONS.md, 2026-12-06). George is the owner's pick; the
+ * descriptions are their measured pitch on the S26 (median 144, 128, 126 and 94 Hz).
+ */
+object PhoneVoices {
+    const val DEFAULT_ID = "bm_george"
+
+    val all: List<PhoneVoice> = listOf(
+        PhoneVoice("bm_george", "George", "Lighter"),
+        PhoneVoice("bm_daniel", "Daniel", "Middle pitch"),
+        PhoneVoice("bm_fable", "Fable", "Middle pitch, wide range"),
+        PhoneVoice("bm_lewis", "Lewis", "Deep"),
+    )
+
+    /** An unknown id falls back to George. */
+    fun byId(id: String): PhoneVoice = all.firstOrNull { it.id == id } ?: all.first { it.id == DEFAULT_ID }
+}
 
 data class ElevenLabsVoice(val id: String, val name: String, val description: String, val gender: VoiceGender)
 
@@ -273,6 +297,9 @@ interface SpeechOutput {
 
     /** Plays after everything already queued (ordered queue, B11). */
     fun enqueue(item: SpeechItem)
+
+    /** A reply is coming soon (the user is speaking): a voice that takes a moment to load can start now. */
+    fun prepare() = Unit
 
     /** Stops playback at once and clears the queue (tap-to-interrupt, F7). */
     fun stopAll()

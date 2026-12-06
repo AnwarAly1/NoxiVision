@@ -14,6 +14,11 @@ and, from Phase 7, the Gateway server (`../server/`). Plan and status:
 
 ## Build and test
 
+The first build downloads two models from sherpa-onnx's GitHub releases, checked against
+`gradle/verification-metadata.xml`: the "Hey Claude" keyword spotter (a few MB) and Kokoro, the
+phone's own voice (a 330 MB archive). Kokoro makes the APK about 354 MB larger (ARCHITECTURE.md
+§6.4).
+
 ```sh
 ./gradlew assembleDebug                       # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest                   # every unit test, JVM modules included

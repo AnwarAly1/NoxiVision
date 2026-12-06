@@ -29,7 +29,7 @@ dependencyResolutionManagement {
             name = "sherpaOnnxModels"
             url = uri("https://github.com/k2-fsa/sherpa-onnx/releases/download")
             patternLayout {
-                // Models: kws-models/<model>.tar.bz2
+                // Models: kws-models/<model>.tar.bz2, tts-models/<model>.tar.bz2
                 artifact("[revision]/[module].[ext]")
             }
             metadataSources { artifact() }

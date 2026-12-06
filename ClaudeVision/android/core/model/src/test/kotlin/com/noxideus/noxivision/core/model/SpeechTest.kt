@@ -39,6 +39,17 @@ class SpeechTest {
     }
 
     @Test
+    fun `the phone voices are Kokoro's four British men, George by default`() {
+        assertThat(PhoneVoices.all.map { it.name }).containsExactly("George", "Daniel", "Fable", "Lewis").inOrder()
+        assertThat(PhoneVoices.all.map { it.id }).containsExactly("bm_george", "bm_daniel", "bm_fable", "bm_lewis").inOrder()
+        assertThat(PhoneVoices.byId(PhoneVoices.DEFAULT_ID).name).isEqualTo("George")
+        assertThat(PhoneVoices.byId("af_heart").name).isEqualTo("George")
+        assertThat(SpeechSettings().phoneVoice).isEqualTo("bm_george")
+        assertThat(SpeechSettings(phoneVoice = "bm_lewis").coerced().phoneVoice).isEqualTo("bm_lewis")
+        assertThat(SpeechSettings(phoneVoice = "nope").coerced().phoneVoice).isEqualTo("bm_george")
+    }
+
+    @Test
     fun `language tags are normalized`() {
         assertThat(SpeechLanguages.normalize("ar_SA")).isEqualTo("ar-SA")
         assertThat(SpeechLanguages.normalize(" AR-sa ")).isEqualTo("ar-SA")

@@ -69,6 +69,7 @@ androidx-media3-datasource-okhttp = { group = "androidx.media3", name = "media3-
 sherpa-onnx = { group = "com.k2fsa.sherpa-onnx", name = "sherpa-onnx", version.ref = "sherpaOnnx" }
 # Not the "-mobile" archive: its optimized encoders crash on the first decode (ARCHITECTURE.md §6.6).
 sherpa-onnx-kws-model = { group = "com.k2fsa.sherpa-onnx.models", name = "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01", version = "kws-models" }
+sherpa-onnx-kokoro-model = { group = "com.k2fsa.sherpa-onnx.models", name = "kokoro-multi-lang-v1_0", version = "tts-models" }
 
 # Compose (versions from the BOM)
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }

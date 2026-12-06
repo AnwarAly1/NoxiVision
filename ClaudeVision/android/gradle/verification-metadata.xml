@@ -26,5 +26,10 @@
             <sha256 value="f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a" origin="kws-models release checksum.txt"/>
          </artifact>
       </component>
+      <component group="com.k2fsa.sherpa-onnx.models" name="kokoro-multi-lang-v1_0" version="tts-models">
+         <artifact name="kokoro-multi-lang-v1_0-tts-models.tar.bz2">
+            <sha256 value="60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4" origin="tts-models release checksum.txt"/>
+         </artifact>
+      </component>
    </components>
 </verification-metadata>

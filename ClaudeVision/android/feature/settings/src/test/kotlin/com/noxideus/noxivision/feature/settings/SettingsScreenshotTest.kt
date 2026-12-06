@@ -161,7 +161,7 @@ class SettingsScreenshotTest {
         )
     }
 
-    private val voiceActions = VoiceActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    private val voiceActions = VoiceActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
 
     private fun page(name: String, page: SettingsPage, content: @Composable () -> Unit) = shoot(name) {
         SettingsScaffold(title = pageTitle(page), onBack = {}, compactTitle = true) { content() }

@@ -457,6 +457,15 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `picking a phone voice saves it at once`() = runTest(dispatcher) {
+        val settings = FakeSettings(SAVED)
+        val vm = viewModel(settings)
+        vm.onPhoneVoiceSelected("bm_daniel")
+        assertThat(vm.state.value.speech.phoneVoice).isEqualTo("bm_daniel")
+        assertThat(settings.speechSaves).containsExactly(SpeechSettings("en-US", 1_500, phoneVoice = "bm_daniel"))
+    }
+
+    @Test
     fun `a download is asked for and shown as pending until the recognizer has it`() = runTest(dispatcher) {
         speech.support = RecognitionLanguages(supportedOnDevice = setOf("ar-SA"), online = setOf("ar-SA"))
         val vm = viewModel()

@@ -216,6 +216,11 @@ class FakeSpeechOutput : SpeechOutput {
     override val notices = MutableSharedFlow<SpeechNotice>(extraBufferCapacity = 8)
     val queued = mutableListOf<SpeechItem>()
     var stops = 0
+    var prepares = 0
+
+    override fun prepare() {
+        prepares++
+    }
 
     override fun enqueue(item: SpeechItem) {
         queued += item

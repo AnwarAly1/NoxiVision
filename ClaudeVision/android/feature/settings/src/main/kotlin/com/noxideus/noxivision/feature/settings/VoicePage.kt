@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.noxideus.noxivision.core.model.ElevenLabsVoices
 import com.noxideus.noxivision.core.model.OnDeviceStatus
+import com.noxideus.noxivision.core.model.PhoneVoices
 import com.noxideus.noxivision.core.model.SpeechLanguageOption
 import com.noxideus.noxivision.core.model.SpeechSettings
 import com.noxideus.noxivision.core.ui.component.ButtonStyle
@@ -55,11 +56,13 @@ internal class VoiceActions(
     val onRemoveKey: () -> Unit,
     val onVoiceSelected: (String) -> Unit,
     val onWakeWordChange: (Boolean) -> Unit,
+    val onPhoneVoiceSelected: (String) -> Unit,
 )
 
 /**
  * Voice (PARITY J5, J6, E9, F8, F9; Phase 8): "Hey Claude", then Speech (the language you speak,
- * the pause before sending), then Replies (who reads them aloud). A choice opens a sheet.
+ * the pause before sending), then Replies (who reads them aloud: the phone's voice, or ElevenLabs with a
+ * key). A choice opens a sheet.
  */
 @Composable
 internal fun VoiceContent(state: SettingsUiState, actions: VoiceActions) {
@@ -83,6 +86,7 @@ internal fun VoiceContent(state: SettingsUiState, actions: VoiceActions) {
         state.wakeMicDenied?.let { denied -> WakeMicDeniedNotice(denied.permanently) }
     }
     SpeechSection(state, actions)
+    PhoneVoiceSection(state, actions)
     RepliesSection(state, actions)
 }
 
@@ -159,13 +163,43 @@ private fun SpeechSection(state: SettingsUiState, actions: VoiceActions) {
     }
 }
 
+/** Replies, first: the phone's own voice for English (Kokoro, ARCHITECTURE.md §6.4). */
+@Composable
+private fun PhoneVoiceSection(state: SettingsUiState, actions: VoiceActions) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    Section(title = stringResource(R.string.settings_section_replies), footer = stringResource(R.string.settings_phone_voice_help)) {
+        NoxiCard {
+            ListRow(
+                title = stringResource(R.string.settings_phone_voice),
+                value = PhoneVoices.byId(state.speech.phoneVoice).name,
+                chevron = true,
+                onClick = { picking = true },
+            )
+        }
+    }
+    if (picking) {
+        ChoiceSheet(
+            title = stringResource(R.string.settings_phone_voice),
+            options = PhoneVoices.all,
+            selected = { it.id == state.speech.phoneVoice },
+            onSelect = { actions.onPhoneVoiceSelected(it.id) },
+            onDismissRequest = { picking = false },
+        ) { voice ->
+            Column(Modifier.weight(1f)) {
+                Text(voice.name, style = MaterialTheme.typography.bodyLarge)
+                Text(voice.description, style = MaterialTheme.typography.bodySmall, color = Graphite.Label3)
+            }
+        }
+    }
+}
+
 /** PARITY J6: the app's own ElevenLabs key (encrypted) and, once a key is saved, its voice. */
 @Composable
 private fun RepliesSection(state: SettingsUiState, actions: VoiceActions) {
     val paste = rememberPaste()
     var picking by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Section(title = stringResource(R.string.settings_section_replies)) {
+        Section(title = null) {
             NoxiCard {
                 FormTextRow(
                     label = stringResource(R.string.settings_elevenlabs_key),
@@ -185,18 +219,13 @@ private fun RepliesSection(state: SettingsUiState, actions: VoiceActions) {
                         )
                     },
                 )
-                RowDivider()
                 if (state.elevenLabsEnabled) {
+                    RowDivider()
                     ListRow(
-                        title = stringResource(R.string.settings_reply_voice),
+                        title = stringResource(R.string.settings_elevenlabs_voice_title),
                         value = ElevenLabsVoices.byId(state.elevenLabsVoiceId).name,
                         chevron = true,
                         onClick = { picking = true },
-                    )
-                } else {
-                    ListRow(
-                        title = stringResource(R.string.settings_reply_voice),
-                        value = stringResource(R.string.settings_reply_voice_system),
                     )
                 }
             }

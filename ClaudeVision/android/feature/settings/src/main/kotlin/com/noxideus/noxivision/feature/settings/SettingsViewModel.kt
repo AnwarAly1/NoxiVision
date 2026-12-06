@@ -308,6 +308,13 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    /** The phone's own voice for English replies (Kokoro). Saved at once; the next reply uses it. */
+    fun onPhoneVoiceSelected(id: String) {
+        val speech = _state.value.speech.copy(phoneVoice = id).coerced()
+        _state.update { it.copy(speech = speech) }
+        viewModelScope.launch { repository.updateSpeech(speech) }
+    }
+
     /** While dragging: snapped to 0.5 s steps, not saved yet. */
     fun onPauseThresholdChange(ms: Long) = _state.update {
         it.copy(speech = it.speech.copy(pauseThresholdMs = snap(ms, SpeechSettings.PAUSE_THRESHOLD_STEP_MS)).coerced())

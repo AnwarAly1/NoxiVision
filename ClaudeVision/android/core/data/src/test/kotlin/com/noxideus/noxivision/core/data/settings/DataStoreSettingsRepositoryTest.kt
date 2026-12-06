@@ -90,6 +90,16 @@ class DataStoreSettingsRepositoryTest {
     }
 
     @Test
+    fun `the phone voice is kept with the speech settings, and an unknown one reads as George`() = runBlocking {
+        val repo = repository(File(folder.root, "settings.json"), FakeCipher())
+        assertThat(repo.current().speech.phoneVoice).isEqualTo("bm_george")
+        repo.updateSpeech(SpeechSettings(phoneVoice = "bm_lewis"))
+        assertThat(repo.current().speech.phoneVoice).isEqualTo("bm_lewis")
+        repo.updateSpeech(SpeechSettings(phoneVoice = "af_heart"))
+        assertThat(repo.current().speech.phoneVoice).isEqualTo("bm_george")
+    }
+
+    @Test
     fun `the ElevenLabs key is stored encrypted and an empty key removes it`() = runBlocking {
         val file = File(folder.root, "settings.json")
         val repo = repository(file, FakeCipher())

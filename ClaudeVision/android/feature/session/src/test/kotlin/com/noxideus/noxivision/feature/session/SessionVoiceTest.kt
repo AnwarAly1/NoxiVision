@@ -69,6 +69,16 @@ class SessionVoiceTest {
     }
 
     @Test
+    fun `the reply voice gets ready while the user speaks and when a message goes`() = runVoiceTest {
+        val controller = controller()
+        assertThat(output.prepares).isEqualTo(0)
+        controller.onMicTap()
+        assertThat(output.prepares).isEqualTo(1)
+        controller.sendText("typed instead")
+        assertThat(output.prepares).isEqualTo(2)
+    }
+
+    @Test
     fun `silence after the last words sends them`() = runVoiceTest {
         val controller = controller()
         controller.onMicTap()

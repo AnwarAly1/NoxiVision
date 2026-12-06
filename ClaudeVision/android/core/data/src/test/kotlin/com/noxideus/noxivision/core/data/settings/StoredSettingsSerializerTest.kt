@@ -70,6 +70,14 @@ class StoredSettingsSerializerTest {
     }
 
     @Test
+    fun `a file from before the phone voice loads George`() = runTest {
+        val json = """{"version":2,"speech":{"languageTag":"en-US","pauseThresholdMs":1500,"wakeWord":true}}"""
+        val value = StoredSettingsSerializer.readFrom(ByteArrayInputStream(json.toByteArray()))
+        assertThat(value.speech.phoneVoice).isEqualTo("bm_george")
+        assertThat(value.speech.wakeWord).isTrue()
+    }
+
+    @Test
     fun `a Phase 3 file without speech settings loads the speech defaults`() = runTest {
         val json = """{"version":1,"server":{"host":"mac.local"},"camera":{"frameIntervalMs":2000,"jpegQuality":50}}"""
         val value = StoredSettingsSerializer.readFrom(ByteArrayInputStream(json.toByteArray()))
