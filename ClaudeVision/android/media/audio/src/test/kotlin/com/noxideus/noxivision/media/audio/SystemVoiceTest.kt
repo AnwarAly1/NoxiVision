@@ -10,6 +10,35 @@ class SystemVoiceTest {
         VoiceInfo(name, Locale.forLanguageTag(tag), quality, network, notInstalled)
 
     @Test
+    fun `English takes the deepest British male voice the phone has`() {
+        val google = listOf(
+            voice("en-gb-x-gba-local", "en-GB"),
+            voice("en-gb-x-gbb-local", "en-GB"),
+            voice("en-gb-x-gbd-local", "en-GB"),
+            voice("en-gb-x-rjs-local", "en-GB"),
+            voice("en-gb-x-gbd-network", "en-GB", network = true),
+            voice("en-us-x-iom-local", "en-US"),
+        )
+        assertThat(SystemVoice.britishMale(google)?.name).isEqualTo("en-gb-x-gbd-local")
+        // One that is downloaded beats a deeper one that is not.
+        val partly = google.map { if (it.name == "en-gb-x-gbd-local") it.copy(notInstalled = true) else it }
+        assertThat(SystemVoice.britishMale(partly)?.name).isEqualTo("en-gb-x-rjs-local")
+    }
+
+    @Test
+    fun `British voices listed but not downloaded are asked for, deepest first`() {
+        val voices = listOf(voice("en-gb-x-rjs-local", "en-GB", notInstalled = true), voice("en-gb-x-gbd-local", "en-GB", notInstalled = true))
+        assertThat(SystemVoice.britishMale(voices)?.name).isEqualTo("en-gb-x-gbd-local")
+    }
+
+    @Test
+    fun `an engine without Google's British voices has none to offer`() {
+        val samsung = listOf(voice("en-GB-SMTf00", "en-GB", quality = 400), voice("en-US-SMTl03", "en-US", quality = 400))
+        assertThat(SystemVoice.britishMale(samsung)).isNull()
+        assertThat(SystemVoice.britishMale(emptyList())).isNull()
+    }
+
+    @Test
     fun `the best voice prefers the country, then quality, then offline`() {
         val voices = listOf(
             voice("en-gb-x-high", "en-GB", quality = 500),

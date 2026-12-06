@@ -7,7 +7,7 @@ import java.io.File
 class SpeechTest {
 
     @Test
-    fun `the 10 ElevenLabs voices match the iOS list, in order`() {
+    fun `the picker is Eldrin, then the 10 ElevenLabs voices of the iOS list, in order`() {
         val swift = File(SWIFT_SPEECH).readText()
         val pattern = Regex(
             """ElevenLabsVoice\(id: "([^"]+)", name: "([^"]+)", description: "([^"]+)", gender: "([^"]+)"\)""",
@@ -18,13 +18,23 @@ class SpeechTest {
         }.toList()
 
         assertThat(ios).hasSize(10)
-        assertThat(ElevenLabsVoices.all).containsExactlyElementsIn(ios).inOrder()
-        assertThat(swift).contains("""private var elevenLabsVoiceId: String = "${ElevenLabsVoices.DEFAULT_ID}"""")
+        assertThat(ElevenLabsVoices.all.drop(1)).containsExactlyElementsIn(ios).inOrder()
+        assertThat(swift).contains("""private var elevenLabsVoiceId: String = "${ElevenLabsVoices.IOS_DEFAULT_ID}"""")
     }
 
     @Test
-    fun `an unknown voice id falls back to Rachel`() {
-        assertThat(ElevenLabsVoices.byId("nope").name).isEqualTo("Rachel")
+    fun `the default is Eldrin, a British man`() {
+        val default = ElevenLabsVoices.all.first()
+        assertThat(default.id).isEqualTo(ElevenLabsVoices.DEFAULT_ID)
+        assertThat(default.name).isEqualTo("Eldrin")
+        assertThat(default.gender).isEqualTo(VoiceGender.MALE)
+        assertThat(default.description).contains("British")
+    }
+
+    @Test
+    fun `an unknown voice id falls back to Eldrin`() {
+        assertThat(ElevenLabsVoices.byId("nope").name).isEqualTo("Eldrin")
+        assertThat(ElevenLabsVoices.byId(ElevenLabsVoices.IOS_DEFAULT_ID).name).isEqualTo("Rachel")
         assertThat(ElevenLabsVoices.byId("CYw3kZ02Hs0563khs1Fj").name).isEqualTo("Dave")
     }
 

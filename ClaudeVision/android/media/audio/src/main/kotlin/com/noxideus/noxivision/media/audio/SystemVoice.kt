@@ -15,6 +15,26 @@ internal data class VoiceInfo(
 
 internal object SystemVoice {
 
+    /** Google's speech engine (`com.google.android.tts`), which has British voices. */
+    const val GOOGLE_ENGINE = "com.google.android.tts"
+
+    /**
+     * Google's British male voices, deepest first: English replies speak in the first one the phone
+     * has (design/DECISIONS.md, 2026-12-06). Google does not say which voice is which; each one read the same
+     * line on the S26 and its pitch was measured: gbd 109 Hz, rjs 128 Hz, gbb 137 Hz (male); gba, gbc
+     * and gbg 200-237 Hz (female).
+     */
+    val BRITISH_MALE = listOf("en-gb-x-gbd-local", "en-gb-x-rjs-local", "en-gb-x-gbb-local")
+
+    /**
+     * The British male voice for English: the first of [BRITISH_MALE] that is installed, else the first
+     * the engine lists (asking for it makes Google's engine download it), else null.
+     */
+    fun britishMale(voices: Collection<VoiceInfo>): VoiceInfo? {
+        val listed = BRITISH_MALE.mapNotNull { name -> voices.firstOrNull { it.name == name } }
+        return listed.firstOrNull { !it.notInstalled } ?: listed.firstOrNull()
+    }
+
     /**
      * The best installed voice for [locale] (PARITY F6: iOS picks the enhanced en-US voice):
      * same language, the same country first when one is asked for, then quality, then

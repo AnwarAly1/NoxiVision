@@ -46,11 +46,24 @@ enum class VoiceGender { FEMALE, MALE }
 
 data class ElevenLabsVoice(val id: String, val name: String, val description: String, val gender: VoiceGender)
 
-/** The 10 voices of the iOS picker, same order and default (PARITY F4, `SpeechManager.swift:17-28`). */
+/**
+ * The picker: Eldrin, the default, then the 10 voices of the iOS picker in their order (PARITY F4,
+ * `SpeechManager.swift:17-28`).
+ */
 object ElevenLabsVoices {
-    const val DEFAULT_ID = "21m00Tcm4TlvDq8ikWAM"
+    /**
+     * Eldrin, "Crisp British Baritone": the assistant speaks as a British man (design/DECISIONS.md,
+     * 2026-12-06). One of ElevenLabs' Infinity voices, which they keep; their default voices (George and
+     * Daniel, the British men, and iOS's Sarah) expire on 2026-12-31 (ElevenLabs help centre, "What are
+     * Default voices?").
+     */
+    const val DEFAULT_ID = "6WwXjDDEMyNmFG95zycZ"
+
+    /** iOS's default (`SpeechManager.swift`), and Android's until 2026-12-06. */
+    const val IOS_DEFAULT_ID = "21m00Tcm4TlvDq8ikWAM"
 
     val all: List<ElevenLabsVoice> = listOf(
+        ElevenLabsVoice(DEFAULT_ID, "Eldrin", "Crisp British baritone", VoiceGender.MALE),
         ElevenLabsVoice("21m00Tcm4TlvDq8ikWAM", "Rachel", "Calm & warm", VoiceGender.FEMALE),
         ElevenLabsVoice("29vD33N1CtxCmqQRPOHJ", "Drew", "Well-rounded", VoiceGender.MALE),
         ElevenLabsVoice("2EiwWnXFnvU5JabPnv8n", "Clyde", "Deep & strong", VoiceGender.MALE),
@@ -64,7 +77,7 @@ object ElevenLabsVoices {
     )
 
     /** iOS `ElevenLabsVoice.voice(for:)`: an unknown id falls back to the default. */
-    fun byId(id: String): ElevenLabsVoice = all.firstOrNull { it.id == id } ?: all.first()
+    fun byId(id: String): ElevenLabsVoice = all.firstOrNull { it.id == id } ?: all.first { it.id == DEFAULT_ID }
 }
 
 // ---------------------------------------------------------------------------------------------

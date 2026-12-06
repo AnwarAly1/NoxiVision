@@ -2,6 +2,7 @@ package com.noxideus.noxivision.core.data.settings
 
 import androidx.datastore.core.CorruptionException
 import com.google.common.truth.Truth.assertThat
+import com.noxideus.noxivision.core.model.ElevenLabsVoices
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -33,7 +34,32 @@ class StoredSettingsSerializerTest {
         assertThat(defaults.speech.pauseThresholdMs).isEqualTo(1_500)
         assertThat(defaults.speech.languageTag).isEqualTo("en-US")
         assertThat(defaults.elevenLabs.keyCipher).isNull()
-        assertThat(defaults.elevenLabs.voiceId).isEqualTo("21m00Tcm4TlvDq8ikWAM")
+        // Not iOS's Rachel: Android speaks as a British man (design/DECISIONS.md, 2026-12-06).
+        assertThat(defaults.elevenLabs.voiceId).isEqualTo(ElevenLabsVoices.DEFAULT_ID)
+        assertThat(defaults.version).isEqualTo(StoredSettings.CURRENT_VERSION)
+    }
+
+    @Test
+    fun `a version 1 file without an ElevenLabs key moves from Rachel to the new default voice`() = runTest {
+        val json = """{"version":1,"elevenLabs":{"keyCipher":null,"voiceId":"${ElevenLabsVoices.IOS_DEFAULT_ID}"}}"""
+        val value = StoredSettingsSerializer.readFrom(ByteArrayInputStream(json.toByteArray()))
+        assertThat(value.elevenLabs.voiceId).isEqualTo(ElevenLabsVoices.DEFAULT_ID)
+        assertThat(value.version).isEqualTo(StoredSettings.CURRENT_VERSION)
+    }
+
+    @Test
+    fun `a voice picked with a key stays, even Rachel`() = runTest {
+        val rachel = """{"version":1,"elevenLabs":{"keyCipher":"blob","voiceId":"${ElevenLabsVoices.IOS_DEFAULT_ID}"}}"""
+        assertThat(StoredSettingsSerializer.readFrom(ByteArrayInputStream(rachel.toByteArray())).elevenLabs.voiceId)
+            .isEqualTo(ElevenLabsVoices.IOS_DEFAULT_ID)
+        // Without a key, a voice other than the old default was picked once with a key; it stays too.
+        val dave = """{"version":1,"elevenLabs":{"keyCipher":null,"voiceId":"CYw3kZ02Hs0563khs1Fj"}}"""
+        assertThat(StoredSettingsSerializer.readFrom(ByteArrayInputStream(dave.toByteArray())).elevenLabs.voiceId)
+            .isEqualTo("CYw3kZ02Hs0563khs1Fj")
+        // A version 2 file is read as it is.
+        val v2 = """{"version":2,"elevenLabs":{"keyCipher":null,"voiceId":"${ElevenLabsVoices.IOS_DEFAULT_ID}"}}"""
+        assertThat(StoredSettingsSerializer.readFrom(ByteArrayInputStream(v2.toByteArray())).elevenLabs.voiceId)
+            .isEqualTo(ElevenLabsVoices.IOS_DEFAULT_ID)
     }
 
     @Test

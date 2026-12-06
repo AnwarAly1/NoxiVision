@@ -2,6 +2,7 @@ package com.noxideus.noxivision.core.data.settings
 
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.Serializer
+import com.noxideus.noxivision.core.model.ElevenLabsVoices
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -21,8 +22,21 @@ data class StoredSettings(
     val speech: StoredSpeech = StoredSpeech(),
     val elevenLabs: StoredElevenLabs = StoredElevenLabs(),
 ) {
+    /** This file brought up to [CURRENT_VERSION]. */
+    fun migrated(): StoredSettings {
+        if (version >= CURRENT_VERSION) return this
+        var settings = this
+        if (version < 2 && elevenLabs.keyCipher == null && elevenLabs.voiceId == ElevenLabsVoices.IOS_DEFAULT_ID) {
+            // 2: the default voice became Eldrin. Without a key nobody picked a voice (the picker needs a
+            // saved key), so the old default that was written out gives way to the new one.
+            settings = settings.copy(elevenLabs = elevenLabs.copy(voiceId = ElevenLabsVoices.DEFAULT_ID))
+        }
+        return settings.copy(version = CURRENT_VERSION)
+    }
+
     companion object {
-        const val CURRENT_VERSION = 1
+        /** 2 (2026-12-06): the default ElevenLabs voice changed. */
+        const val CURRENT_VERSION = 2
     }
 }
 
@@ -67,7 +81,7 @@ data class StoredSpeech(
 @Serializable
 data class StoredElevenLabs(
     val keyCipher: String? = null,
-    val voiceId: String = "21m00Tcm4TlvDq8ikWAM",
+    val voiceId: String = ElevenLabsVoices.DEFAULT_ID,
 )
 
 object StoredSettingsSerializer : Serializer<StoredSettings> {
@@ -79,7 +93,7 @@ object StoredSettingsSerializer : Serializer<StoredSettings> {
     override val defaultValue: StoredSettings = StoredSettings()
 
     override suspend fun readFrom(input: InputStream): StoredSettings = try {
-        json.decodeFromString(StoredSettings.serializer(), input.readBytes().decodeToString())
+        json.decodeFromString(StoredSettings.serializer(), input.readBytes().decodeToString()).migrated()
     } catch (e: SerializationException) {
         throw CorruptionException("settings.json is not valid", e)
     } catch (e: IllegalArgumentException) {

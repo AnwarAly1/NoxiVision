@@ -105,3 +105,26 @@ screen for the app. I made you one." The logo is `logo/logo.png` (kept as
   its own launch screen first; it is the splash's ground with no icon, so the two meet seamlessly.
 - **The status lines are the design's script**, timed, not a report: "Pairing glasses" shows even when
   the phone's camera is the source (the app always starts on it).
+
+## 2026-12-06 · The assistant speaks as a British man
+
+**Owner:** "I want to change the voice assistant to a male with a British accent, something like that,
+like Jarvis." Asked where the voice should come from, the owner chose both: ElevenLabs when the app
+has a key, the phone's own voice otherwise and whenever ElevenLabs fails.
+
+- **ElevenLabs:** the default voice is **Eldrin**, "Crisp British Baritone" (`6WwXjDDEMyNmFG95zycZ`),
+  first in the picker, ahead of iOS's ten. It is a stock voice; no actor's voice is copied. Eldrin is
+  one of ElevenLabs' Infinity voices, which they keep; their default voices expire on 2026-12-31
+  (help centre, "What are Default voices?"), George and Daniel, the British men, among them, so
+  neither was chosen. A settings file with no key saved moves from Rachel to Eldrin (settings
+  version 2): the picker needs a saved key, so nobody without one chose Rachel. A voice picked with a
+  key stays.
+- **The phone's voice:** English replies speak in Google's British male voice when the phone has
+  Google's speech engine. Google does not label its voices, so each read the same line on the S26
+  and its pitch was measured: `gbd` 109 Hz, `rjs` 128 Hz and `gbb` 137 Hz are men; `gba`, `gbc` and
+  `gbg` (200 to 237 Hz) are women. The deepest the phone has is used, `gbd` first. Asking Google's
+  engine for a voice it has not downloaded makes it download it (on the S26 the UK voices arrived
+  within a minute); until then it speaks in one it has. Without Google's engine, and for French and
+  Arabic, the default engine speaks as before.
+- **Unchanged:** a reply that comes with the server's audio keeps the server's voice (PARITY F9), and
+  the iOS app.

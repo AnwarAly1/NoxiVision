@@ -54,7 +54,8 @@ import kotlin.coroutines.resume
  * - [SpeechItem.RemoteAudio]: the server's MP3, streamed by ExoPlayer. If it cannot be
  *   played, its text is spoken instead.
  * - [SpeechItem.Text]: ElevenLabs when the app has a key (the MP3 plays in ExoPlayer);
- *   on any failure, or without a key, the system `TextToSpeech` in the speech language.
+ *   on any failure, or without a key, the system `TextToSpeech` in the speech language. English
+ *   speaks in Google's British male voice when the phone has Google's engine (design/DECISIONS.md, 2026-12-06).
  *
  * Audio focus belongs to [AndroidAudioRouter], so ExoPlayer does not handle it.
  * Runs on the main thread ([ApplicationScope]); stopping is synchronous, so a new
@@ -92,9 +93,8 @@ class AndroidSpeechOutput @Inject constructor(
             .build()
     }
 
-    private var tts: TextToSpeech? = null
-    private var ttsReady: CompletableDeferred<Boolean>? = null
-    private var ttsLocale: Locale? = null
+    private val defaultEngine = Engine(pkg = null)
+    private val googleEngine = Engine(pkg = SystemVoice.GOOGLE_ENGINE)
     private val utterances = ConcurrentHashMap<String, (Boolean) -> Unit>()
     private var utteranceSeq = 0
 
@@ -191,21 +191,54 @@ class AndroidSpeechOutput @Inject constructor(
     }
 
     // ---------------------------------------------------------------------------------------
-    // System voice (PARITY F6)
+    // System voice (PARITY F6; English in a British man's voice, design/DECISIONS.md 2026-12-06)
     // ---------------------------------------------------------------------------------------
 
-    private suspend fun speakWithSystemVoice(text: String): Boolean {
-        val engine = systemEngine() ?: return false
-        useLanguage(engine, settings.current().speech.languageTag)
-        Log.d(TAG, "speaking with the system voice in $ttsLocale")
-        val parts = SystemVoice.chunks(text, TextToSpeech.getMaxSpeechInputLength() - 1)
-        return parts.all { speakPart(engine, it) }
+    /** A text-to-speech engine, bound on first use: the phone's default ([pkg] null) or a named one. */
+    private class Engine(val pkg: String?) {
+        var tts: TextToSpeech? = null
+        var ready: CompletableDeferred<Boolean>? = null
+
+        /** The locale [useLanguage] last set, so it is not set again for every reply. */
+        var locale: Locale? = null
+
+        /** A named engine that did not start is not tried again in this process. */
+        var failed = false
     }
 
-    private suspend fun systemEngine(): TextToSpeech? {
-        val ready = ttsReady ?: CompletableDeferred<Boolean>().also { deferred ->
-            ttsReady = deferred
-            tts = TextToSpeech(context) { status -> deferred.complete(status == TextToSpeech.SUCCESS) }.apply {
+    private suspend fun speakWithSystemVoice(text: String): Boolean {
+        val languageTag = settings.current().speech.languageTag
+        val tts = britishVoice(languageTag)
+            ?: bound(defaultEngine)?.also { useLanguage(defaultEngine, it, languageTag) }
+            ?: return false
+        Log.d(TAG, "speaking with the system voice ${tts.voice?.name}")
+        val parts = SystemVoice.chunks(text, TextToSpeech.getMaxSpeechInputLength() - 1)
+        return parts.all { speakPart(tts, it) }
+    }
+
+    /**
+     * English replies in Google's British male voice when the phone has Google's engine. A voice the
+     * engine lists but has not downloaded is asked for anyway: Google fetches it, and speaks in a voice
+     * it has until then. Null when the default engine should speak, as for other languages.
+     */
+    private suspend fun britishVoice(languageTag: String): TextToSpeech? {
+        if (Locale.forLanguageTag(languageTag).language != "en" || googleEngine.failed) return null
+        // Without Google's engine this binds the default one, which has none of Google's voices.
+        val tts = bound(googleEngine) ?: return null
+        val voices = tts.voices.orEmpty()
+        val pick = SystemVoice.britishMale(voices.map { it.info() }) ?: return null
+        if (pick.notInstalled || tts.voice?.name != pick.name) {
+            if (pick.notInstalled) Log.d(TAG, "${pick.name} is not on the phone yet; Google's engine fetches it")
+            voices.firstOrNull { it.name == pick.name }?.let(tts::setVoice)
+        }
+        return tts
+    }
+
+    private suspend fun bound(engine: Engine): TextToSpeech? {
+        val ready = engine.ready ?: CompletableDeferred<Boolean>().also { deferred ->
+            engine.ready = deferred
+            val listener = TextToSpeech.OnInitListener { status -> deferred.complete(status == TextToSpeech.SUCCESS) }
+            engine.tts = (if (engine.pkg == null) TextToSpeech(context, listener) else TextToSpeech(context, listener, engine.pkg)).apply {
                 setAudioAttributes(
                     android.media.AudioAttributes.Builder()
                         .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
@@ -215,20 +248,21 @@ class AndroidSpeechOutput @Inject constructor(
                 setOnUtteranceProgressListener(progress)
             }
         }
-        if (withTimeoutOrNull(TTS_INIT_TIMEOUT_MS) { ready.await() } == true) return tts
-        // No engine, or it failed to start: try again with the next reply.
-        Log.w(TAG, "no system text-to-speech engine")
-        tts?.shutdown()
-        tts = null
-        ttsReady = null
-        ttsLocale = null
+        if (withTimeoutOrNull(TTS_INIT_TIMEOUT_MS) { ready.await() } == true) return engine.tts
+        // No engine, or it failed to start: the default one is tried again with the next reply.
+        Log.w(TAG, "no system text-to-speech engine${engine.pkg?.let { " ($it)" }.orEmpty()}")
+        engine.tts?.shutdown()
+        engine.tts = null
+        engine.ready = null
+        engine.locale = null
+        engine.failed = engine.pkg != null
         return null
     }
 
     /** The speech language if the engine has it, else en-US with a notice; then the best installed voice. */
-    private fun useLanguage(engine: TextToSpeech, languageTag: String) {
+    private fun useLanguage(engine: Engine, tts: TextToSpeech, languageTag: String) {
         val wanted = Locale.forLanguageTag(languageTag)
-        val locale = if (engine.isLanguageAvailable(wanted) >= TextToSpeech.LANG_AVAILABLE) {
+        val locale = if (tts.isLanguageAvailable(wanted) >= TextToSpeech.LANG_AVAILABLE) {
             wanted
         } else {
             if (languageTag != SpeechLanguages.DEFAULT && fallbackReported.add(languageTag)) {
@@ -236,13 +270,13 @@ class AndroidSpeechOutput @Inject constructor(
             }
             Locale.US
         }
-        if (locale == ttsLocale) return
-        engine.setLanguage(locale)
-        val voices = engine.voices.orEmpty()
+        if (locale == engine.locale) return
+        tts.setLanguage(locale)
+        val voices = tts.voices.orEmpty()
         SystemVoice.best(voices.map { it.info() }, locale)?.let { best ->
-            voices.firstOrNull { it.name == best.name }?.let(engine::setVoice)
+            voices.firstOrNull { it.name == best.name }?.let(tts::setVoice)
         }
-        ttsLocale = locale
+        engine.locale = locale
     }
 
     private suspend fun speakPart(engine: TextToSpeech, text: String): Boolean = suspendCancellableCoroutine { continuation ->

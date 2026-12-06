@@ -7,6 +7,7 @@ import com.noxideus.noxivision.core.data.SecretCipher
 import com.noxideus.noxivision.core.model.AppSettings
 import com.noxideus.noxivision.core.model.ConnectionMode
 import com.noxideus.noxivision.core.model.ElevenLabsSettings
+import com.noxideus.noxivision.core.model.ElevenLabsVoices
 import com.noxideus.noxivision.core.model.FrameConfig
 import com.noxideus.noxivision.core.model.ServerSettings
 import com.noxideus.noxivision.core.model.SpeechSettings
@@ -98,7 +99,7 @@ class DataStoreSettingsRepositoryTest {
         assertThat(repo.current().elevenLabs).isEqualTo(ElevenLabsSettings("sk_live_key", "CYw3kZ02Hs0563khs1Fj"))
 
         repo.updateElevenLabs(ElevenLabsSettings(apiKey = "", voiceId = "unknown"))
-        assertThat(repo.current().elevenLabs).isEqualTo(ElevenLabsSettings("", "21m00Tcm4TlvDq8ikWAM"))
+        assertThat(repo.current().elevenLabs).isEqualTo(ElevenLabsSettings("", ElevenLabsVoices.DEFAULT_ID))
     }
 
     @Test

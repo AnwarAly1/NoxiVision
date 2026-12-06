@@ -29,6 +29,7 @@ import com.noxideus.noxivision.core.model.SpeechSettings
 import com.noxideus.noxivision.core.model.SpeechToText
 import com.noxideus.noxivision.core.model.SttEvent
 import com.noxideus.noxivision.core.model.ElevenLabsSettings
+import com.noxideus.noxivision.core.model.ElevenLabsVoices
 import com.noxideus.noxivision.core.network.ConnectionTestResult
 import com.noxideus.noxivision.core.network.ServerTester
 import kotlinx.coroutines.CompletableDeferred
@@ -545,7 +546,7 @@ class SettingsViewModelTest {
         assertThat(settings.elevenLabsSaves).isEmpty()
 
         vm.saveElevenLabsKey()
-        assertThat(settings.elevenLabsSaves.last()).isEqualTo(ElevenLabsSettings("sk_new", "21m00Tcm4TlvDq8ikWAM"))
+        assertThat(settings.elevenLabsSaves.last()).isEqualTo(ElevenLabsSettings("sk_new", ElevenLabsVoices.DEFAULT_ID))
         assertThat(vm.state.value.elevenLabsEnabled).isTrue()
         assertThat(vm.state.value.elevenLabsDirty).isFalse()
 

@@ -329,8 +329,8 @@ Accept: audio/mpeg
 
 - A non-200 status or a timeout falls back to Android `TextToSpeech` in the
   app's speech-language setting (en-US by default).
-- Default voice: Rachel `21m00Tcm4TlvDq8ikWAM`. The 10 voices are listed in
-  PARITY.md §F.
+- Default voice: Eldrin `6WwXjDDEMyNmFG95zycZ` on Android (since 2026-12-06),
+  Rachel `21m00Tcm4TlvDq8ikWAM` on iOS. The voices are listed in PARITY.md §F.
 - `optimize_streaming_latency` is sent in the body exactly as iOS sends it.
   ElevenLabs documents it as a query parameter, so it likely has no effect.
   It is kept for parity.

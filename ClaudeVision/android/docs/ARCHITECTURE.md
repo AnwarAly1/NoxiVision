@@ -341,6 +341,9 @@ An ordered queue of `SpeechItem.RemoteAudio(url)` / `SpeechItem.Text(text)`:
   set; the MP3 bytes play in ExoPlayer. On error, or with no key →
   `TextToSpeech` in the speech-language locale, using the best installed voice
   for it; it falls back to en-US with a notice if the engine lacks the locale.
+  English speaks in Google's British male voice instead, through Google's
+  engine, when the phone has it (`SystemVoice.BRITISH_MALE`); other languages
+  use the default engine.
   ElevenLabs Flash v2.5 and the server's audio are multilingual, so they read
   the reply in whatever language Claude answered.
 - `stopAll()` clears the queue and stops both engines (tap-to-interrupt).
