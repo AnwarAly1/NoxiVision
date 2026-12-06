@@ -329,3 +329,8 @@ These are checked in §6 B, with stop conditions.
 - 2026-12-06: from the laptop, `10.0.0.141:18790` times out while port 22 answers (§10, 3).
   Finding out which side blocks it was not tried further: it needs the owner (the gateway, or
   `sudo` on the box).
+- 2026-12-06: the owner's check from the laptop: `http://10.0.0.141/` (Caddy, port 80) also gives
+  no answer (`000`). From the laptop's WireGuard address only port 22 reaches the box. The box runs
+  no firewall service of its own (nftables and ufw inactive), so the limit is the friend's
+  gateway. Asked the friend for: TCP 18790 to `10.0.0.141` from WireGuard peers only, and a
+  peer for the phone (key made on the phone, split tunnel, MTU 1280, keepalive 25).
