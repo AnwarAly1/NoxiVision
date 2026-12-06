@@ -39,6 +39,12 @@ import com.noxideus.noxivision.core.model.WakeWordListener
 import com.noxideus.noxivision.core.model.WakeWordState
 import com.noxideus.noxivision.core.model.ElevenLabsSettings
 import com.noxideus.noxivision.core.model.BackgroundSession
+import com.noxideus.noxivision.core.model.LocationSettings
+import com.noxideus.noxivision.core.model.LocationSource
+import com.noxideus.noxivision.core.model.NavigationStart
+import com.noxideus.noxivision.core.model.Navigator
+import com.noxideus.noxivision.core.model.Trip
+import com.noxideus.noxivision.core.model.Whereabouts
 import com.noxideus.noxivision.core.network.OutgoingMessage
 import com.noxideus.noxivision.core.network.SendResult
 import com.noxideus.noxivision.core.network.ServerEvent
@@ -107,11 +113,14 @@ class FakeSettingsRepository(initial: AppSettings = AppSettings()) : SettingsRep
     override suspend fun updateElevenLabs(elevenLabs: ElevenLabsSettings) {
         state.value = state.value.copy(elevenLabs = elevenLabs)
     }
+    override suspend fun updateLocation(location: LocationSettings) {
+        state.value = state.value.copy(location = location)
+    }
 }
 
 /**
  * [granted] is the local network permission; [cameraGranted] the camera; [micGranted] the
- * microphone; [bluetoothGranted] Nearby devices; [notificationsGranted] notifications.
+ * microphone; [bluetoothGranted] Nearby devices; [notificationsGranted] notifications; [locationGranted] location.
  */
 class FakePermissionChecker(
     var granted: Boolean = true,
@@ -119,6 +128,7 @@ class FakePermissionChecker(
     var micGranted: Boolean = true,
     var bluetoothGranted: Boolean = true,
     var notificationsGranted: Boolean = true,
+    var locationGranted: Boolean = true,
 ) : PermissionChecker {
     override fun isGranted(permission: AppPermission) = when (permission) {
         AppPermission.LOCAL_NETWORK -> granted
@@ -126,6 +136,7 @@ class FakePermissionChecker(
         AppPermission.MICROPHONE -> micGranted
         AppPermission.BLUETOOTH -> bluetoothGranted
         AppPermission.NOTIFICATIONS -> notificationsGranted
+        AppPermission.LOCATION -> locationGranted
     }
 }
 
@@ -200,6 +211,39 @@ class FakeWakeWordListener(private val stt: FakeSpeechToText? = null) : WakeWord
 
     fun hear(atMs: Long) {
         check(wakes.tryEmit(WakeWord(atMs)))
+    }
+}
+
+/** Where the phone is: [here], found at once. */
+class FakeLocationSource(var here: Whereabouts? = null) : LocationSource {
+    var prepares = 0
+    val waits = mutableListOf<Long>()
+
+    override fun prepare() {
+        prepares++
+    }
+
+    override suspend fun current(waitMs: Long): Whereabouts? {
+        waits += waitMs
+        return here
+    }
+}
+
+/** Google Maps: installed while [available]; [result] is what a start gives. */
+class FakeNavigator(
+    var available: Boolean = false,
+    var fromBackground: Boolean = false,
+    var result: NavigationStart = NavigationStart.STARTED,
+) : Navigator {
+    val started = mutableListOf<Pair<Trip, Boolean>>()
+
+    override fun isAvailable() = available
+
+    override fun canStartFromBackground() = fromBackground
+
+    override fun navigate(trip: Trip, appVisible: Boolean): NavigationStart {
+        started += trip to appVisible
+        return result
     }
 }
 

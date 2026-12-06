@@ -122,6 +122,16 @@ class SettingsScreenshotTest {
     }
 
     @Test
+    fun location() = page("settings_location", SettingsPage.LOCATION) {
+        LocationContent(state.copy(locationGranted = true, mapsAvailable = true), LocationActions({}, {}))
+    }
+
+    @Test
+    fun locationDenied() = page("settings_location_denied", SettingsPage.LOCATION) {
+        LocationContent(state.copy(locationDenied = LocationDenied(permanently = true)), LocationActions({}, {}))
+    }
+
+    @Test
     fun background() = page("settings_background", SettingsPage.BACKGROUND) {
         BackgroundContent(state.copy(notificationsAllowed = false))
     }
@@ -173,6 +183,7 @@ class SettingsScreenshotTest {
         SettingsPage.CAMERA -> "Camera"
         SettingsPage.GLASSES -> "Glasses"
         SettingsPage.VOICE -> "Voice"
+        SettingsPage.LOCATION -> "Location"
         SettingsPage.BACKGROUND -> "Background"
     }
 

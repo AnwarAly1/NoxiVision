@@ -10,6 +10,7 @@ import com.noxideus.noxivision.core.model.Clock
 import com.noxideus.noxivision.core.model.CodeReader
 import com.noxideus.noxivision.core.model.ConnectionState
 import com.noxideus.noxivision.core.model.DetectedCode
+import com.noxideus.noxivision.core.model.Directions
 import com.noxideus.noxivision.core.model.Earcon
 import com.noxideus.noxivision.core.model.Earcons
 import com.noxideus.noxivision.core.model.FrameConfig
@@ -19,8 +20,12 @@ import com.noxideus.noxivision.core.model.FrameSourceType
 import com.noxideus.noxivision.core.model.GlassesFrames
 import com.noxideus.noxivision.core.model.GlassesManager
 import com.noxideus.noxivision.core.model.GlassesRegistration
+import com.noxideus.noxivision.core.model.LocationSettings
+import com.noxideus.noxivision.core.model.LocationSource
 import com.noxideus.noxivision.core.model.ModesRepository
 import com.noxideus.noxivision.core.model.ModesState
+import com.noxideus.noxivision.core.model.NavigationStart
+import com.noxideus.noxivision.core.model.Navigator
 import com.noxideus.noxivision.core.model.NetworkMonitor
 import com.noxideus.noxivision.core.model.PermissionChecker
 import com.noxideus.noxivision.core.model.PermissionRequester
@@ -36,11 +41,13 @@ import com.noxideus.noxivision.core.model.SpeechToText
 import com.noxideus.noxivision.core.model.SttError
 import com.noxideus.noxivision.core.model.SttEvent
 import com.noxideus.noxivision.core.model.TranscriptEntry
+import com.noxideus.noxivision.core.model.Trip
 import com.noxideus.noxivision.core.model.TurnState
 import com.noxideus.noxivision.core.model.VisionMode
 import com.noxideus.noxivision.core.model.WakeWord
 import com.noxideus.noxivision.core.model.WakeWordListener
 import com.noxideus.noxivision.core.model.WakeWordState
+import com.noxideus.noxivision.core.model.Whereabouts
 import com.noxideus.noxivision.core.model.isActive
 import com.noxideus.noxivision.core.model.needsSettingsFix
 import com.noxideus.noxivision.core.model.scanMessage
@@ -58,6 +65,7 @@ import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -133,6 +141,12 @@ sealed interface SessionBanner {
 
     /** "Hey Claude" is on but its model did not load; the mic button still works (Phase 8). */
     data object WakeWordUnavailable : SessionBanner
+
+    /** Claude found directions, but Google Maps is not installed or would not start (ARCHITECTURE.md §6.7). */
+    data object MapsUnavailable : SessionBanner
+
+    /** Claude found directions with the app in the background and notifications off: nothing could start them. */
+    data object DirectionsBlocked : SessionBanner
 }
 
 enum class SendOutcome {
@@ -248,6 +262,10 @@ class SessionController @Inject constructor(
     private val audioRouter: AudioRouter,
     private val wakeWord: WakeWordListener,
     private val earcons: Earcons,
+    /** Where the phone is, for each message (ARCHITECTURE.md §6.7). */
+    private val location: LocationSource,
+    /** Directions in Google Maps, when Claude's reply asks for them. */
+    private val navigator: Navigator,
     private val clock: Clock,
     @param:ApplicationScope private val scope: CoroutineScope,
 ) : SessionConnection {
@@ -343,6 +361,17 @@ class SessionController @Inject constructor(
     /** This utterance began with the wake phrase, which the recognizer may have heard the end of. */
     private var afterWake = false
 
+    private var locationSettings = LocationSettings()
+
+    /** The session service takes the location type once this is granted (as the camera and mic). */
+    private val locationGranted = MutableStateFlow(permissions.isGranted(AppPermission.LOCATION))
+
+    /** Directions in the reply being read aloud: Maps starts once it has been heard, or its voice would talk over it. */
+    private var pendingTrip: Trip? = null
+
+    /** The trip each recent reply asked for, so its edit or a repeat doesn't start it again. */
+    private val tripsAsked = LinkedHashMap<String, Trip>()
+
     /** A wake-mode message waiting for the camera's first frame before it goes. */
     private var frameWaitJob: Job? = null
 
@@ -376,9 +405,14 @@ class SessionController @Inject constructor(
         scope.launch {
             transport.events.collect(::onServerEvent)
         }
+        // A permission answered anywhere, Settings too: the session service takes the location type at once.
+        scope.launch {
+            permissionRequester.pending.filter { it == null }.collect { locationGranted.value = permissions.isGranted(AppPermission.LOCATION) }
+        }
         scope.launch {
             settings.settings.collect { appSettings ->
                 speechSettings = appSettings.speech
+                locationSettings = appSettings.location
                 _state.update { it.copy(configured = appSettings.server.isComplete) }
                 if (appSettings.speech.wakeWord != wakeMode.value) setWakeMode(appSettings.speech.wakeWord)
             }
@@ -402,7 +436,8 @@ class SessionController @Inject constructor(
                 transport.connection.map { it.isActive }.distinctUntilChanged(),
                 uiVisible,
                 _state.map { Triple(it.cameraAccess, it.micAccess, it.source) }.distinctUntilChanged(),
-            ) { active, visible, _ -> active to visible }
+                locationGranted,
+            ) { active, visible, _, _ -> active to visible }
                 .collect { (active, visible) ->
                     when {
                         !active -> background.stop()
@@ -544,6 +579,7 @@ class SessionController @Inject constructor(
         startedUis++
         refreshCameraAccess()
         refreshMicAccess()
+        locationGranted.value = permissions.isGranted(AppPermission.LOCATION)
         uiVisible.value = true
         when (transport.connection.value) {
             ConnectionState.Connected -> maybeAskForCamera()
@@ -729,13 +765,18 @@ class SessionController @Inject constructor(
         }
         startReplyTimeout()
         speechOutput.prepare()
+        val sharesLocation = sharesLocation()
+        if (sharesLocation) location.prepare()
 
         val send = scope.launch {
+            // Where the phone is, found while the camera's first frame comes.
+            val whereabouts = if (sharesLocation) async { location.current(LOCATION_WAIT_MS) } else null
             val frame = jpeg ?: if (waitForFrame) withTimeoutOrNull(FIRST_FRAME_WAIT_MS) { nextFrame(camera) } else null
             if (frame != null && jpeg == null) {
                 _state.update { s -> s.copy(transcript = s.transcript.map { if (it.id == id && it.role == Role.USER) it.copy(withImage = true) else it }) }
             }
-            val result = transport.send(OutgoingMessage(id, activeMode.wireText(text), source, frame))
+            val wire = activeMode.wireText(text, context = wireContext(whereabouts?.await()))
+            val result = transport.send(OutgoingMessage(id, wire, source, frame))
             if (result != SendResult.SENT) {
                 replyTimeoutJob?.cancel()
                 _state.update { s ->
@@ -763,6 +804,15 @@ class SessionController @Inject constructor(
             FrameSourceType.GLASSES -> glassesGate.value.routeReady
         }
     }
+
+    /** Each message says where the phone is while the setting is on and the permission granted (§6.7). */
+    private fun sharesLocation(): Boolean = locationSettings.shareWithClaude && permissions.isGranted(AppPermission.LOCATION)
+
+    /** The lines under the mode's prompt: where the phone is, and how to ask for directions while Maps is there. */
+    private fun wireContext(whereabouts: Whereabouts?): List<String> = listOfNotNull(
+        whereabouts?.wireLine(),
+        Directions.INSTRUCTION.takeIf { navigator.isAvailable() },
+    )
 
     /** The first frame of a camera that is starting; null if it fails after starting (re)trying. */
     private suspend fun nextFrame(camera: FrameSource): ByteArray? {
@@ -802,6 +852,7 @@ class SessionController @Inject constructor(
     fun reset() {
         replyTimeoutJob?.cancel()
         frameWaitJob?.cancel()
+        pendingTrip = null
         stopListening()
         stopSpeaking()
         hideCodeToast()
@@ -818,12 +869,15 @@ class SessionController @Inject constructor(
                 // for a correction, the edit is Claude's whole answer (PARITY B4, B6).
                 replyTimeoutJob?.cancel()
                 val now = clock.nowMs()
-                val upsert = _state.value.transcript.upsertReply(event.id, event.text, now, event.toolNames)
+                // Directions come as a tag in the text (§6.7), taken out before the reply is shown or read.
+                val reply = Directions.parse(event.text)
+                val upsert = _state.value.transcript.upsertReply(event.id, reply.text, now, event.toolNames)
                 _state.update { s ->
                     s.copy(transcript = upsert.entries, awaitingReply = false, thinking = null).normalized()
                 }
                 // Edits update the bubble but are not read again (decided 2026-12-04).
-                if (!upsert.isEdit) speak(event)
+                if (!upsert.isEdit) speak(event, reply.text, tagged = reply.text != event.text)
+                reply.trip?.let { askForTrip(event.id, it) }
             }
             is ServerEvent.Thinking -> _state.update { it.copy(thinking = event.text) }
             is ServerEvent.RequestFailed -> onRequestFailed(event)
@@ -921,6 +975,14 @@ class SessionController @Inject constructor(
         if (userInitiated && !notificationsAsked && !permissions.isGranted(AppPermission.NOTIFICATIONS)) {
             notificationsAsked = true
             permissionRequester.request(AppPermission.NOTIFICATIONS)
+        }
+        // Each message says where the phone is (§6.7). Asked once, at a Connect tap and before the
+        // service starts, so it takes the location type; after that only from Settings.
+        val location = settings.current().location
+        if (userInitiated && location.shareWithClaude && !location.permissionAsked && !permissions.isGranted(AppPermission.LOCATION)) {
+            settings.updateLocation(location.copy(permissionAsked = true))
+            permissionRequester.request(AppPermission.LOCATION)
+            locationGranted.value = permissions.isGranted(AppPermission.LOCATION)
         }
 
         val endpoint = server.toEndpoint()
@@ -1059,8 +1121,9 @@ class SessionController @Inject constructor(
             if (delayMs > 0) delay(delayMs)
             audioReleaseJob?.cancel()
             audioRouter.enterListening()
-            // A reply follows what is said now: the phone's voice loads while the user speaks.
+            // A reply follows what is said now: the phone's voice loads, and the phone finds where it is, while the user speaks.
             speechOutput.prepare()
+            if (sharesLocation()) location.prepare()
             heardParts = ""
             finishOnFinal = false
             afterWake = audioSinceMs != null
@@ -1243,14 +1306,19 @@ class SessionController @Inject constructor(
         }
     }
 
-    /** Every new reply is read aloud, in order (PARITY F1, F2, B11). A late reply closes the mic. */
-    private fun speak(reply: ServerEvent.Reply) {
-        if (reply.text.isBlank() && reply.audioUrl == null) return
+    /**
+     * Every new reply is read aloud, in order (PARITY F1, F2, B11). A late reply closes the mic.
+     * [text] is the reply without a directions tag; when it had one ([tagged]), the server's audio
+     * would read the tag out, so the phone reads the text instead.
+     */
+    private fun speak(reply: ServerEvent.Reply, text: String, tagged: Boolean) {
+        val audioUrl = reply.audioUrl.takeUnless { tagged }
+        if (text.isBlank() && audioUrl == null) return
         stopListening()
         audioReleaseJob?.cancel()
         _state.update { it.copy(speaking = true).normalized() }
         audioRouter.enterSpeaking()
-        speechOutput.enqueue(reply.audioUrl?.let { SpeechItem.RemoteAudio(it, reply.text) } ?: SpeechItem.Text(reply.text))
+        speechOutput.enqueue(audioUrl?.let { SpeechItem.RemoteAudio(it, text) } ?: SpeechItem.Text(text))
     }
 
     private fun stopSpeaking() {
@@ -1258,11 +1326,35 @@ class SessionController @Inject constructor(
         _state.update { it.copy(speaking = false).normalized() }
         speechOutput.stopAll()
         scheduleAudioRelease()
+        // Cut short (the mic button, a new question): the directions asked for still start.
+        pendingTrip?.let(::startTrip)
+    }
+
+    /** Claude asked for directions (§6.7): they start once the reply has been read aloud. */
+    private fun askForTrip(replyId: String, trip: Trip) {
+        if (tripsAsked[replyId] == trip) return
+        tripsAsked[replyId] = trip
+        while (tripsAsked.size > TRIPS_REMEMBERED) tripsAsked.remove(tripsAsked.keys.first())
+        if (_state.value.speaking) pendingTrip = trip else startTrip(trip)
+    }
+
+    /** Google Maps starts navigating, and speaks every turn; in the background a notification may have to be tapped. */
+    private fun startTrip(trip: Trip) {
+        pendingTrip = null
+        val result = navigator.navigate(trip, appVisible = uiVisible.value)
+        Log.d(TAG, "directions (${trip.mode.name.lowercase()}): ${result.name.lowercase()}")
+        when (result) {
+            NavigationStart.STARTED, NavigationStart.NOTIFIED -> Unit
+            NavigationStart.BLOCKED -> showBanner(SessionBanner.DirectionsBlocked)
+            NavigationStart.UNAVAILABLE -> showBanner(SessionBanner.MapsUnavailable)
+        }
     }
 
     private fun onSpeechFinished() {
         _state.update { it.copy(speaking = false).normalized() }
         scheduleAudioRelease()
+        // Directions start now that the reply has been heard. The mic stays closed: it would hear Maps' voice.
+        pendingTrip?.let { return startTrip(it) }
         // iOS listens again after a reply when still connected (PARITY E6). Never prompts.
         val current = _state.value
         if (current.connection == ConnectionState.Connected && !current.awaitingReply && sessionRunning()) {
@@ -1463,6 +1555,15 @@ class SessionController @Inject constructor(
 
         /** Wake mode: how long a message waits for the starting camera's first frame (glasses: 3–4 s). */
         const val FIRST_FRAME_WAIT_MS = 6_000L
+
+        /**
+         * How long a message waits for where the phone is and its address (§6.7). The search starts
+         * as the user speaks, so it is usually done; otherwise the last known place goes.
+         */
+        const val LOCATION_WAIT_MS = 1_500L
+
+        /** Replies whose directions are remembered, so an edit doesn't start them again. */
+        private const val TRIPS_REMEMBERED = 20
 
         private const val FRAME_POLL_MS = 100L
 

@@ -23,9 +23,24 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Where the phone is goes to Claude with each message while sharing is on (ARCHITECTURE.md
+         §6.7). Asked at the first Connect tap and from Settings, never at launch; only while the
+         app is in use or its session service runs, never in the background otherwise. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Optional, granted by the user in system settings ("Appear on top"): Android then lets the
+         app open Google Maps for directions while it is in the background. Without it a
+         notification starts them (ARCHITECTURE.md §6.7). The app never draws over other apps. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- The session service's notification (Android 13+). Asked at a Connect tap; without it the
          service still runs, its notification hidden. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Location is optional: directions in Google Maps work without it. -->
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
 
     <!-- The app still works without a camera (text only, or the glasses in Phase 6). -->
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
@@ -41,6 +56,8 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- Directions: Google Maps, which takes google.navigation: links. -->
+        <package android:name="com.google.android.apps.maps" />
     </queries>
 
     <!-- Secrets are Keystore-encrypted and the key is never backed up, so backup and
@@ -91,10 +108,10 @@
         </activity>
 
         <!-- Keeps the session alive with the screen off; started on Connect while the app is
-             visible, as Android requires for camera and microphone (ARCHITECTURE.md §8). -->
+             visible, as Android requires for camera, microphone and location (ARCHITECTURE.md §8). -->
         <service
             android:name=".service.SessionService"
             android:exported="false"
-            android:foregroundServiceType="camera|microphone|connectedDevice|mediaPlayback" />
+            android:foregroundServiceType="camera|microphone|connectedDevice|mediaPlayback|location" />
     </application>
 </manifest>

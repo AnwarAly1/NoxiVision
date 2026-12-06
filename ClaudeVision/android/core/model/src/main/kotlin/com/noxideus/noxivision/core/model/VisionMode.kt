@@ -159,10 +159,11 @@ object BuiltInModes {
 /**
  * The text sent to Claude for [userText] in this mode: iOS's format exactly, including the two newlines
  * (PROTOCOL.md §1.3, iOS SessionViewModel.swift:340), with Android's [manner] after the mode's prompt
- * (**Δ**). Null [manner] gives iOS's text. Neither server reads the text; it goes to Claude as it is.
+ * and its [context] lines under it, such as where the phone is (**Δ**). Null [manner] and no [context]
+ * give iOS's text. Neither server reads the text; it goes to Claude as it is.
  */
-fun VisionMode.wireText(userText: String, manner: String? = Manner.BUTLER): String =
-    "[Mode: $name] $systemPrompt${manner?.let { " $it" }.orEmpty()}\n\nUser: $userText"
+fun VisionMode.wireText(userText: String, manner: String? = Manner.BUTLER, context: List<String> = emptyList()): String =
+    "[Mode: $name] $systemPrompt${manner?.let { " $it" }.orEmpty()}${context.joinToString("") { "\n$it" }}\n\nUser: $userText"
 
 /** How the assistant talks, whatever the mode (design/DECISIONS.md, 2026-12-06). */
 object Manner {

@@ -7,6 +7,7 @@ import com.noxideus.noxivision.core.model.ConnectionMode
 import com.noxideus.noxivision.core.model.ElevenLabsSettings
 import com.noxideus.noxivision.core.model.ElevenLabsVoices
 import com.noxideus.noxivision.core.model.FrameConfig
+import com.noxideus.noxivision.core.model.LocationSettings
 import com.noxideus.noxivision.core.model.ServerSettings
 import com.noxideus.noxivision.core.model.SettingsRepository
 import com.noxideus.noxivision.core.model.SpeechSettings
@@ -70,6 +71,12 @@ class DataStoreSettingsRepository(
         dataStore.updateData { stored -> stored.copy(elevenLabs = StoredElevenLabs(keyCipher = keyCipher, voiceId = voiceId)) }
     }
 
+    override suspend fun updateLocation(location: LocationSettings) {
+        dataStore.updateData { stored ->
+            stored.copy(location = StoredLocation(shareWithClaude = location.shareWithClaude, permissionAsked = location.permissionAsked))
+        }
+    }
+
     private fun toModel(stored: StoredSettings): AppSettings {
         val blob = stored.server.tokenCipher
         val token = blob?.let(cipher::decrypt)
@@ -93,6 +100,7 @@ class DataStoreSettingsRepository(
                 stored.speech.phoneVoice,
             ).coerced(),
             elevenLabs = ElevenLabsSettings(apiKey = key.orEmpty(), voiceId = ElevenLabsVoices.byId(stored.elevenLabs.voiceId).id),
+            location = LocationSettings(stored.location.shareWithClaude, stored.location.permissionAsked),
             secretsUnreadable = (blob != null && token == null) ||
                 (gatewayBlob != null && gatewayKey == null) ||
                 (keyBlob != null && key == null),

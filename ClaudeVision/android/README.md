@@ -47,4 +47,6 @@ Integration test against the real channel server (starts it with a temporary
 2. In the app: Settings → host (the computer's LAN IP), port 18790, and the token
    from the dashboard (`http://localhost:18790`). Test, then Connect. The app
    reconnects by itself when Claude Code restarts.
-3. Android 17 asks for the local network permission on the first Connect.
+3. Android 17 asks for the local network permission on the first Connect. The first Connect also
+   asks for notifications and the location: each message tells Claude where the phone is, and
+   "Take me to …" starts directions in Google Maps (Settings → Location; ARCHITECTURE.md §6.7).

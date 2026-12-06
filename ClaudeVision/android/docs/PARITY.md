@@ -168,6 +168,7 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | J9 | Settings stored in UserDefaults as plain JSON (token and API key **unencrypted**) | `CC:35-50` | Typed DataStore (kotlinx.serialization). Token, ElevenLabs key and gateway key are AES-GCM encrypted with an Android Keystore key; excluded from backup **Δ** | P1 / P4 | L |
 | J10 | — | — | Connection mode **Auto / Channel / Gateway**, plus gateway key (PROTOCOL §2.1, §3) **Δ** | P7 | L |
 | J11 | — | — | **"Hey Claude"** switch in Voice; switching it on asks for the microphone first (rationale, then the system prompt) and stays off if refused **Δ** | P8 | L |
+| J12 | — | — | **Location** page: "Share my location with Claude" (on by default; switching it on asks for the location first), Location access, Google Maps installed, "Start Maps from the background" ("Appear on top", opens its system page) (ARCHITECTURE §6.7) **Δ** (2026-12-06) | — | M |
 
 ## K. Gateway mode
 
@@ -189,7 +190,7 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | L4 | Bottom bar: Reset, Mic, Source toggle (frosted) | `CV:498-584` | The deck: an opaque band on the ground at the bottom, as a camera app's own. The mode wheel (I2), then Type (opens the conversation sheet), the shutter (the mic: tap, or hold to talk; when disconnected it connects, or retries now) and the source button. Reset is **New conversation**, in the conversation sheet **Δ** | P2–P6 | L |
 | L5 | Haptics on taps and detections | throughout `CV` / `SV` | `HapticFeedback` / `View.performHapticFeedback` | P2 | L |
 | L6 | Portrait only | Info.plist | Portrait lock (with the Android 16+ large-screen caveat; the S26 Ultra is not affected) | P1 | L |
-| L7 | Background modes: audio, bluetooth, external-accessory | Info.plist | **Foreground service** (`camera \| microphone \| connectedDevice \| mediaPlayback`) with an ongoing notification + Stop action, public on the lock screen (ARCHITECTURE §8 for where it shows); the session survives screen-off: the glasses, mic and replies go on, the phone camera stops (C7). Swiping the app away ends the session, except with "Hey Claude" on (E10), which keeps listening until Stop. If Android ends the process, a Resume notification. Settings → Background shows battery optimization and notifications (ARCHITECTURE §8) **Δ** | P7 | M |
+| L7 | Background modes: audio, bluetooth, external-accessory | Info.plist | **Foreground service** (`camera \| microphone \| connectedDevice \| mediaPlayback \| location`) with an ongoing notification + Stop action, public on the lock screen (ARCHITECTURE §8 for where it shows); the session survives screen-off: the glasses, mic and replies go on, the phone camera stops (C7). Swiping the app away ends the session, except with "Hey Claude" on (E10), which keeps listening until Stop. If Android ends the process, a Resume notification. Settings → Background shows battery optimization and notifications (ARCHITECTURE §8) **Δ** | P7 | M |
 | L8 | Tap on the background dismisses the keyboard | `CV:132-134` | Same (`LocalFocusManager.clearFocus()`) | P2 | L |
 
 ## M. Not ported
@@ -245,3 +246,4 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | A5 | A server that is not the selected mode stops with "Wrong server" | iOS logs the `/health` answer and goes on |
 | L7 | Resume notification after Android ends the process; battery and notification status in Settings | Android can't restart a camera or mic service from the background; One UI's battery management ends long sessions |
 | C10, E10, J11 | "Hey Claude": an on-device wake word starts a conversation, and in that mode the camera (phone or glasses) runs only during one | Asked for on 2026-12-05: the glasses should not stream all the time. Meta's own voice invocations are development-only and only launch the app |
+| B1, J12 | Each message says where the phone is, and Claude can start turn-by-turn directions in Google Maps with a tag in its reply (ARCHITECTURE §6.7) | Asked for on 2026-12-06: "act like a location app" while driving with the glasses. iOS has neither; nothing changes in the servers or the protocol |

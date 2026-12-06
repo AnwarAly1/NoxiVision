@@ -49,7 +49,7 @@ class SessionWakeTest {
     private fun TestScope.controller(connected: Boolean = true): SessionController {
         val controller = SessionController(
             transport, settings, FakeModesRepository(), permissions, PermissionCoordinator(), FakeNetworkMonitor(), background,
-            phone, glassesFrames, FakeGlassesManager(), FakeCodeReader(), stt, output, router, wake, earcons, FakeClock(now = 1_000),
+            phone, glassesFrames, FakeGlassesManager(), FakeCodeReader(), stt, output, router, wake, earcons, FakeLocationSource(), FakeNavigator(), FakeClock(now = 1_000),
             backgroundScope,
         )
         if (connected) transport.connection.value = ConnectionState.Connected

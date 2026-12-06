@@ -62,6 +62,8 @@
     <string name="session_banner_elevenlabs_key">ElevenLabs rejected the API key, so the phone\'s voice read the reply. Check the key in Settings.</string>
     <string name="session_banner_elevenlabs_failed">ElevenLabs failed (HTTP %1$d), so the phone\'s voice read the reply.</string>
     <string name="session_banner_elevenlabs_no_answer">ElevenLabs did not answer, so the phone\'s voice read the reply.</string>
+    <string name="session_banner_maps_unavailable">Claude found directions, but Google Maps is not on this phone. Install it to get turn-by-turn directions.</string>
+    <string name="session_banner_directions_blocked">Claude found directions while Noxi Vision was in the background, and Android let nothing start them. Allow notifications, or “Appear on top” in Settings, Location.</string>
     <string name="session_banner_no_voice">No voice could read the reply aloud. Check Android\'s text-to-speech settings.</string>
     <string name="session_banner_wake_word_unavailable">“Hey Claude” can\'t listen on this phone. The mic button still works.</string>
     <string name="session_wake_title">Say “Hey Claude”</string>

@@ -41,6 +41,8 @@ object NoxiIcons {
     val Mic = R.drawable.noxi_ic_mic
     val MicFilled = R.drawable.noxi_ic_mic_filled
     val MicOff = R.drawable.noxi_ic_mic_off
+    /** Material Symbols "near_me": where the phone is, and directions. Also a mode glyph. */
+    val NearMe = R.drawable.noxi_mode_near_me
     val NetworkError = R.drawable.noxi_ic_wifi_tethering_error
     val Notifications = R.drawable.noxi_ic_notifications
     val NoPhotography = R.drawable.noxi_ic_no_photography

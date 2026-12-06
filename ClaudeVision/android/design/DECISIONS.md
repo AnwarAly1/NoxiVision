@@ -160,3 +160,25 @@ Kokoro, the full model in the app, and George, with the other British men in a p
   minutes without a reply (about 330 MB while loaded).
 - **Unchanged:** French and Arabic replies keep the phone's engine; a reply that comes with the
   server's audio keeps the server's voice; the servers, the protocol and the iOS app.
+
+## 2026-12-06 · Location and directions
+
+**Owner:** "I want the app in my phone to be able to act like a location app, so that if I'm wearing
+my glasses while driving, I'll ask Claude to set a place, and he can tell me where I should go, like
+right, left." Offered the choices, the owner picked Google Maps for the turns and the location with
+every question.
+
+- **Google Maps speaks the turns.** Claude picks the place and ends its reply with
+  `[navigate: <place>]`; the app takes the tag out and starts Maps' own navigation once the reply has
+  been read. Turn-by-turn from Claude was not offered: it has no live route, traffic or position.
+- **The location with every message,** while the setting is on (the default): the address, the
+  coordinates, how precise they are, and the speed and heading when moving. One fix per message,
+  found while the user speaks; nothing is tracked.
+- **No server or protocol change.** Both go in the message text, as the mode's prompt and the manner
+  do; the servers pass it to Claude without reading it.
+- **In the background, a notification.** Android blocks an app in the background from opening Maps,
+  and a foreground service does not lift that. "Appear on top" does: offered in Settings → Location,
+  never asked for by the app.
+- **Asked once, at a Connect tap,** before the session service starts, so the location goes on with
+  the screen off. After that only Settings asks.
+

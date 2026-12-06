@@ -26,6 +26,13 @@ enum class AppPermission {
      * tap. Without it the service still runs; only its notification is hidden.
      */
     NOTIFICATIONS,
+
+    /**
+     * `ACCESS_FINE_LOCATION` with `ACCESS_COARSE_LOCATION` (Android asks for both at once; the user
+     * may allow only the approximate one, which counts as granted). Asked at the first Connect tap
+     * while sharing the location with Claude is on, and from Settings (ARCHITECTURE.md §6.7).
+     */
+    LOCATION,
 }
 
 enum class PermissionResult { GRANTED, DENIED, DENIED_PERMANENTLY }

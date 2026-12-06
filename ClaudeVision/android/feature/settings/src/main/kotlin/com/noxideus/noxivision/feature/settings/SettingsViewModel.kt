@@ -14,6 +14,8 @@ import com.noxideus.noxivision.core.model.FrameSourceType
 import com.noxideus.noxivision.core.model.GlassesInfo
 import com.noxideus.noxivision.core.model.GlassesManager
 import com.noxideus.noxivision.core.model.GlassesRegistration
+import com.noxideus.noxivision.core.model.LocationSettings
+import com.noxideus.noxivision.core.model.Navigator
 import com.noxideus.noxivision.core.model.PermissionChecker
 import com.noxideus.noxivision.core.model.PermissionRequester
 import com.noxideus.noxivision.core.model.PermissionResult
@@ -54,6 +56,9 @@ data class BluetoothDenied(val permanently: Boolean)
 
 /** The microphone was refused when "Hey Claude" was switched on. */
 data class MicDenied(val permanently: Boolean)
+
+/** Location was refused when sharing it was switched on, or asked for again. */
+data class LocationDenied(val permanently: Boolean)
 
 data class SettingsUiState(
     val loaded: Boolean = false,
@@ -109,6 +114,14 @@ data class SettingsUiState(
     val elevenLabsVoiceId: String = ElevenLabsVoices.DEFAULT_ID,
     /** The key field differs from the saved key. */
     val elevenLabsDirty: Boolean = false,
+    /** Where the phone is goes with each message (ARCHITECTURE.md §6.7). Saved at once. */
+    val location: LocationSettings = LocationSettings(),
+    val locationGranted: Boolean = false,
+    val locationDenied: LocationDenied? = null,
+    /** Google Maps is installed: Claude can start directions. */
+    val mapsAvailable: Boolean = false,
+    /** "Appear on top" is allowed: directions start with the app in the background, without a notification. */
+    val mapsFromBackground: Boolean = false,
 )
 
 /**
@@ -127,6 +140,7 @@ class SettingsViewModel @Inject constructor(
     private val glasses: GlassesManager,
     private val simulatedGlasses: SimulatedGlasses,
     private val battery: BatteryOptimization,
+    private val navigator: Navigator,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SettingsUiState(simulatedGlassesAvailable = simulatedGlasses.available))
@@ -138,6 +152,7 @@ class SettingsViewModel @Inject constructor(
     private var support: RecognitionLanguages? = null
 
     private var wakeJob: Job? = null
+    private var locationJob: Job? = null
 
     /** Downloads asked for in this screen; the recognizer reports them as pending only later. */
     private val downloadsRequested = mutableSetOf<String>()
@@ -161,6 +176,7 @@ class SettingsViewModel @Inject constructor(
                     elevenLabsEnabled = current.elevenLabs.enabled,
                     elevenLabsVoiceId = current.elevenLabs.voiceId,
                     speechAvailable = speechToText.isAvailable(),
+                    location = current.location,
                 )
             }
             savedElevenLabs = current.elevenLabs
@@ -315,6 +331,50 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { repository.updateSpeech(speech) }
     }
 
+    // -----------------------------------------------------------------------------------------
+    // Location and directions (ARCHITECTURE.md §6.7)
+    // -----------------------------------------------------------------------------------------
+
+    /**
+     * Sharing the location with Claude: on only once the location is allowed (rationale, then the
+     * system prompt), as "Hey Claude" with the microphone. Saved at once; the next message uses it.
+     */
+    fun onShareLocationChange(on: Boolean) {
+        if (locationJob?.isActive == true) return
+        locationJob = viewModelScope.launch {
+            if (on && !ensureLocation()) return@launch
+            saveLocation(_state.value.location.copy(shareWithClaude = on))
+        }
+    }
+
+    /** The access row, while sharing is on and the location not allowed: asks again. */
+    fun requestLocationAccess() {
+        if (locationJob?.isActive == true) return
+        locationJob = viewModelScope.launch { ensureLocation() }
+    }
+
+    private suspend fun ensureLocation(): Boolean {
+        val result = if (permissions.isGranted(AppPermission.LOCATION)) {
+            PermissionResult.GRANTED
+        } else {
+            permissionRequester.request(AppPermission.LOCATION)
+        }
+        val denied = when (result) {
+            PermissionResult.GRANTED -> null
+            PermissionResult.DENIED -> LocationDenied(permanently = false)
+            PermissionResult.DENIED_PERMANENTLY -> LocationDenied(permanently = true)
+        }
+        _state.update { it.copy(locationDenied = denied, locationGranted = denied == null) }
+        // Asked here, so a Connect tap doesn't ask again.
+        if (!_state.value.location.permissionAsked) saveLocation(_state.value.location.copy(permissionAsked = true))
+        return denied == null
+    }
+
+    private suspend fun saveLocation(location: LocationSettings) {
+        _state.update { it.copy(location = location) }
+        repository.updateLocation(location)
+    }
+
     /** While dragging: snapped to 0.5 s steps, not saved yet. */
     fun onPauseThresholdChange(ms: Long) = _state.update {
         it.copy(speech = it.speech.copy(pauseThresholdMs = snap(ms, SpeechSettings.PAUSE_THRESHOLD_STEP_MS)).coerced())
@@ -382,11 +442,19 @@ class SettingsViewModel @Inject constructor(
 
     fun onToggleGatewayKeyVisible() = _state.update { it.copy(gatewayKeyVisible = !it.gatewayKeyVisible) }
 
-    /** Battery and notification access can change in system settings; read again when the screen is back. */
+    /**
+     * Battery, notification and location access, and Google Maps, can change in system settings or
+     * the Play Store; read again when the screen is back.
+     */
     fun refreshBackground() = _state.update {
+        val locationGranted = permissions.isGranted(AppPermission.LOCATION)
         it.copy(
             batteryOptimized = battery.isOptimized(),
             notificationsAllowed = permissions.isGranted(AppPermission.NOTIFICATIONS),
+            locationGranted = locationGranted,
+            locationDenied = it.locationDenied.takeUnless { locationGranted },
+            mapsAvailable = navigator.isAvailable(),
+            mapsFromBackground = navigator.canStartFromBackground(),
         )
     }
 

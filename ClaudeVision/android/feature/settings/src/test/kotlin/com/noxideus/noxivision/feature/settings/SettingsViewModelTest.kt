@@ -11,6 +11,10 @@ import com.noxideus.noxivision.core.model.FrameSourceType
 import com.noxideus.noxivision.core.model.GlassesInfo
 import com.noxideus.noxivision.core.model.GlassesManager
 import com.noxideus.noxivision.core.model.GlassesRegistration
+import com.noxideus.noxivision.core.model.LocationSettings
+import com.noxideus.noxivision.core.model.NavigationStart
+import com.noxideus.noxivision.core.model.Navigator
+import com.noxideus.noxivision.core.model.Trip
 import com.noxideus.noxivision.core.model.PermissionChecker
 import com.noxideus.noxivision.core.model.BatteryOptimization
 import com.noxideus.noxivision.core.model.ConnectionMode
@@ -75,6 +79,17 @@ class SettingsViewModelTest {
             // Saving a secret again makes it readable, as in the real repository.
             state.value = state.value.copy(elevenLabs = elevenLabs.copy(apiKey = elevenLabs.apiKey.trim()), secretsUnreadable = false)
         }
+        val locationSaves = mutableListOf<LocationSettings>()
+        override suspend fun updateLocation(location: LocationSettings) {
+            locationSaves += location
+            state.value = state.value.copy(location = location)
+        }
+    }
+
+    private class FakeNavigator(var available: Boolean = true, var fromBackground: Boolean = false) : Navigator {
+        override fun isAvailable() = available
+        override fun canStartFromBackground() = fromBackground
+        override fun navigate(trip: Trip, appVisible: Boolean) = NavigationStart.STARTED
     }
 
     private class FakeSpeech : SpeechToText {
@@ -152,12 +167,14 @@ class SettingsViewModelTest {
     private var bluetoothGranted = true
     private var notificationsGranted = true
     private var micGranted = true
+    private var locationGranted = true
     private var batteryOptimized = false
     private val permissions = PermissionChecker {
         when (it) {
             AppPermission.BLUETOOTH -> bluetoothGranted
             AppPermission.NOTIFICATIONS -> notificationsGranted
             AppPermission.MICROPHONE -> micGranted
+            AppPermission.LOCATION -> locationGranted
             else -> granted
         }
     }
@@ -166,6 +183,7 @@ class SettingsViewModelTest {
     private val speech = FakeSpeech()
     private val glasses = FakeGlasses()
     private val simulated = FakeSimulatedGlasses()
+    private val navigator = FakeNavigator()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -174,7 +192,7 @@ class SettingsViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(settings: FakeSettings = FakeSettings(SAVED)) =
-        SettingsViewModel(settings, session, tester, permissions, requester, speech, glasses, simulated, battery)
+        SettingsViewModel(settings, session, tester, permissions, requester, speech, glasses, simulated, battery, navigator)
 
     @Test
     fun `loads the saved settings into the form`() = runTest(dispatcher) {
@@ -529,6 +547,60 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `location sharing, its access, Google Maps and the background start are shown`() = runTest(dispatcher) {
+        locationGranted = false
+        navigator.fromBackground = true
+        val vm = viewModel(FakeSettings(SAVED))
+        assertThat(vm.state.value.location).isEqualTo(LocationSettings())
+        assertThat(vm.state.value.locationGranted).isFalse()
+        assertThat(vm.state.value.mapsAvailable).isTrue()
+        assertThat(vm.state.value.mapsFromBackground).isTrue()
+
+        // Allowed and Maps removed in system settings, back on the screen.
+        locationGranted = true
+        navigator.available = false
+        vm.refreshBackground()
+        assertThat(vm.state.value.locationGranted).isTrue()
+        assertThat(vm.state.value.mapsAvailable).isFalse()
+    }
+
+    @Test
+    fun `sharing goes on only once the location is allowed, and off at once`() = runTest(dispatcher) {
+        locationGranted = false
+        val settings = FakeSettings(SAVED.copy(location = LocationSettings(shareWithClaude = false)))
+        val vm = viewModel(settings)
+
+        vm.onShareLocationChange(true)
+        assertThat(requester.pending.value).isEqualTo(AppPermission.LOCATION)
+        requester.onResult(AppPermission.LOCATION, PermissionResult.DENIED)
+        assertThat(vm.state.value.location.shareWithClaude).isFalse()
+        assertThat(vm.state.value.locationDenied).isEqualTo(LocationDenied(permanently = false))
+        // Asked here: a Connect tap won't ask again.
+        assertThat(settings.state.value.location).isEqualTo(LocationSettings(shareWithClaude = false, permissionAsked = true))
+
+        vm.onShareLocationChange(true)
+        locationGranted = true
+        requester.onResult(AppPermission.LOCATION, PermissionResult.GRANTED)
+        assertThat(vm.state.value.location.shareWithClaude).isTrue()
+        assertThat(vm.state.value.locationDenied).isNull()
+        assertThat(vm.state.value.locationGranted).isTrue()
+
+        vm.onShareLocationChange(false)
+        assertThat(requester.pending.value).isNull()
+        assertThat(settings.locationSaves.last()).isEqualTo(LocationSettings(shareWithClaude = false, permissionAsked = true))
+    }
+
+    @Test
+    fun `the access row asks again while sharing is on, and a refusal for good says where to allow it`() = runTest(dispatcher) {
+        locationGranted = false
+        val vm = viewModel(FakeSettings(SAVED))
+        vm.requestLocationAccess()
+        requester.onResult(AppPermission.LOCATION, PermissionResult.DENIED_PERMANENTLY)
+        assertThat(vm.state.value.locationDenied).isEqualTo(LocationDenied(permanently = true))
+        assertThat(vm.state.value.location.shareWithClaude).isTrue()
+    }
+
+    @Test
     fun `with the microphone allowed Hey Claude switches on without asking`() = runTest(dispatcher) {
         val settings = FakeSettings(SAVED)
         val vm = viewModel(settings)
@@ -674,7 +746,7 @@ class SettingsViewModelTest {
         assertThat(simulated.enabled.value).isTrue()
         assertThat(vm.state.value.simulatedGlassesEnabled).isTrue()
 
-        val release = SettingsViewModel(FakeSettings(SAVED), session, tester, permissions, requester, speech, glasses, FakeSimulatedGlasses(available = false), battery)
+        val release = SettingsViewModel(FakeSettings(SAVED), session, tester, permissions, requester, speech, glasses, FakeSimulatedGlasses(available = false), battery, navigator)
         assertThat(release.state.value.simulatedGlassesAvailable).isFalse()
     }
 

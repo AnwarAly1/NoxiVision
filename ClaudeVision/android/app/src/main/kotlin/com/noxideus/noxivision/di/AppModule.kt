@@ -5,6 +5,8 @@ import com.noxideus.noxivision.core.model.ApplicationScope
 import com.noxideus.noxivision.core.model.BackgroundSession
 import com.noxideus.noxivision.core.model.BatteryOptimization
 import com.noxideus.noxivision.core.model.Clock
+import com.noxideus.noxivision.core.model.LocationSource
+import com.noxideus.noxivision.core.model.Navigator
 import com.noxideus.noxivision.core.model.NetworkMonitor
 import com.noxideus.noxivision.core.model.PermissionChecker
 import com.noxideus.noxivision.core.model.PermissionCoordinator
@@ -18,8 +20,10 @@ import com.noxideus.noxivision.core.network.gateway.GatewayTransport
 import com.noxideus.noxivision.core.network.health.HealthChecker
 import com.noxideus.noxivision.core.network.health.HealthProbe
 import com.noxideus.noxivision.platform.AndroidBatteryOptimization
+import com.noxideus.noxivision.platform.AndroidLocationSource
 import com.noxideus.noxivision.platform.AndroidNetworkMonitor
 import com.noxideus.noxivision.platform.AndroidPermissionChecker
+import com.noxideus.noxivision.platform.GoogleMapsNavigator
 import com.noxideus.noxivision.service.SessionServiceLauncher
 import dagger.Binds
 import dagger.Module
@@ -102,4 +106,10 @@ abstract class PlatformModule {
 
     @Binds
     abstract fun batteryOptimization(impl: AndroidBatteryOptimization): BatteryOptimization
+
+    @Binds
+    abstract fun locationSource(impl: AndroidLocationSource): LocationSource
+
+    @Binds
+    abstract fun navigator(impl: GoogleMapsNavigator): Navigator
 }

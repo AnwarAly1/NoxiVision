@@ -49,7 +49,7 @@ class SessionViewModelTest {
             transport, FakeSettingsRepository(settings), FakeModesRepository(), permissions, requester,
             FakeNetworkMonitor(), FakeBackgroundSession(), frames, glassesFrames, FakeGlassesManager(), FakeCodeReader(),
             FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(),
-            wake, FakeEarcons(), FakeClock(), backgroundScope,
+            wake, FakeEarcons(), FakeLocationSource(), FakeNavigator(), FakeClock(), backgroundScope,
         )
         this@SessionViewModelTest.controller = controller
         return SessionViewModel(controller, FakePreviewHost(), FakeGlassesPreviewHost()).also { vm ->

@@ -34,7 +34,7 @@ import javax.inject.Inject
 
 /**
  * Keeps the session alive with the screen off or in another app (ARCHITECTURE.md §8, PARITY
- * L7). A foreground service of the types `camera|microphone|connectedDevice|mediaPlayback`; each
+ * L7). A foreground service of the types `camera|microphone|connectedDevice|mediaPlayback|location`; each
  * `startForeground` passes only the types whose permission is granted, since Android 14 refuses
  * the others. The session itself stays in [SessionController]; this only holds the process in
  * the foreground and shows the ongoing notification, with Stop.
@@ -133,7 +133,10 @@ class SessionService : Service() {
 
     private fun notificationNow() = SessionNotifications.ongoing(this, notice(session.get().state.value))
 
-    /** Media playback always; camera, mic and connected device only once their permission is granted. */
+    /**
+     * Media playback always; camera, mic, connected device and location only once their permission
+     * is granted. Location lets each message say where the phone is with the screen off (§6.7).
+     */
     private fun grantedTypes(): Int {
         var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -142,6 +145,7 @@ class SessionService : Service() {
         }
         // Before Android 12 there is no Nearby devices permission (isGranted is then true).
         if (permissions.isGranted(AppPermission.BLUETOOTH)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        if (permissions.isGranted(AppPermission.LOCATION)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         return types
     }
 

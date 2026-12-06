@@ -26,16 +26,21 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 
-/** The platform permission behind an [AppPermission] on this OS version, or null if none is needed. */
-fun AppPermission.manifestPermission(): String? = when (this) {
+/**
+ * The platform permissions behind an [AppPermission] on this OS version, asked for together; empty
+ * if none is needed. Any one of them granted counts: the user may allow only the approximate location.
+ */
+fun AppPermission.manifestPermissions(): List<String> = when (this) {
     AppPermission.LOCAL_NETWORK ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) Manifest.permission.ACCESS_LOCAL_NETWORK else null
-    AppPermission.CAMERA -> Manifest.permission.CAMERA
-    AppPermission.MICROPHONE -> Manifest.permission.RECORD_AUDIO
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) listOf(Manifest.permission.ACCESS_LOCAL_NETWORK) else emptyList()
+    AppPermission.CAMERA -> listOf(Manifest.permission.CAMERA)
+    AppPermission.MICROPHONE -> listOf(Manifest.permission.RECORD_AUDIO)
     AppPermission.BLUETOOTH ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Manifest.permission.BLUETOOTH_CONNECT else null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) listOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyList()
     AppPermission.NOTIFICATIONS ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.POST_NOTIFICATIONS else null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
+    // Android 12+ ignores a request for the precise location alone: both go together.
+    AppPermission.LOCATION -> listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 }
 
 @HiltViewModel
@@ -57,13 +62,13 @@ fun PermissionHost(viewModel: PermissionViewModel = hiltViewModel()) {
     val activity = LocalActivity.current
     var systemPromptShown by remember(pending) { mutableStateOf(false) }
 
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         val permission = pending ?: return@rememberLauncherForActivityResult
-        val name = permission.manifestPermission()
+        val names = permission.manifestPermissions()
         val result = when {
-            granted -> PermissionResult.GRANTED
+            results.values.any { it } -> PermissionResult.GRANTED
             // After a denial, "should show rationale" is false only when the system won't ask again.
-            activity != null && name != null && !ActivityCompat.shouldShowRequestPermissionRationale(activity, name) ->
+            activity != null && names.none { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) } ->
                 PermissionResult.DENIED_PERMANENTLY
             else -> PermissionResult.DENIED
         }
@@ -71,8 +76,8 @@ fun PermissionHost(viewModel: PermissionViewModel = hiltViewModel()) {
     }
 
     val permission = pending ?: return
-    val name = permission.manifestPermission()
-    if (name == null) {
+    val names = permission.manifestPermissions()
+    if (names.isEmpty()) {
         LaunchedEffect(permission) { viewModel.onResult(permission, PermissionResult.GRANTED) }
         return
     }
@@ -84,6 +89,7 @@ fun PermissionHost(viewModel: PermissionViewModel = hiltViewModel()) {
         AppPermission.MICROPHONE -> Triple(NoxiIcons.Mic, R.string.permission_microphone_title, R.string.permission_microphone_body)
         AppPermission.BLUETOOTH -> Triple(NoxiIcons.Bluetooth, R.string.permission_bluetooth_title, R.string.permission_bluetooth_body)
         AppPermission.NOTIFICATIONS -> Triple(NoxiIcons.Notifications, R.string.permission_notifications_title, R.string.permission_notifications_body)
+        AppPermission.LOCATION -> Triple(NoxiIcons.NearMe, R.string.permission_location_title, R.string.permission_location_body)
     }
     PermissionRationaleSheet(
         icon = icon,
@@ -93,7 +99,7 @@ fun PermissionHost(viewModel: PermissionViewModel = hiltViewModel()) {
         notNowLabel = stringResource(com.noxideus.noxivision.core.ui.R.string.noxi_action_not_now),
         onContinue = {
             systemPromptShown = true
-            launcher.launch(name)
+            launcher.launch(names.toTypedArray())
         },
         onNotNow = { viewModel.onResult(permission, PermissionResult.DENIED) },
     )

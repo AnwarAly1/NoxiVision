@@ -22,6 +22,7 @@ data class StoredSettings(
     val camera: StoredCamera = StoredCamera(),
     val speech: StoredSpeech = StoredSpeech(),
     val elevenLabs: StoredElevenLabs = StoredElevenLabs(),
+    val location: StoredLocation = StoredLocation(),
 ) {
     /** This file brought up to [CURRENT_VERSION]. */
     fun migrated(): StoredSettings {
@@ -85,6 +86,13 @@ data class StoredSpeech(
 data class StoredElevenLabs(
     val keyCipher: String? = null,
     val voiceId: String = ElevenLabsVoices.DEFAULT_ID,
+)
+
+/** 2026-12-06: where the phone is goes to Claude. Missing in older files: shared, not asked yet. */
+@Serializable
+data class StoredLocation(
+    val shareWithClaude: Boolean = true,
+    val permissionAsked: Boolean = false,
 )
 
 object StoredSettingsSerializer : Serializer<StoredSettings> {

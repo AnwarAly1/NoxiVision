@@ -468,6 +468,8 @@ private fun SessionBannerView(banner: SessionBanner, actions: SessionActions, mo
         }
         SessionBanner.NoVoice -> stringResource(R.string.session_banner_no_voice) to null
         SessionBanner.WakeWordUnavailable -> stringResource(R.string.session_banner_wake_word_unavailable) to null
+        SessionBanner.MapsUnavailable -> stringResource(R.string.session_banner_maps_unavailable) to null
+        SessionBanner.DirectionsBlocked -> stringResource(R.string.session_banner_directions_blocked) to openSettings
         is SessionBanner.BluetoothDenied ->
             if (banner.permanently) {
                 stringResource(R.string.session_banner_bluetooth_denied_settings) to

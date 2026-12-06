@@ -118,6 +118,10 @@ file_path?}`. Claude reads `file_path` to see the image.
    (`SessionViewModel.swift:340`). The format is exact, including the two newlines.
    Since 2026-12-06 Android adds its manner after the prompt (`" " + Manner.BUTLER`),
    in the same layout; the servers pass the text to Claude without reading it.
+   Also since 2026-12-06, lines go between the prompt and the blank line: where the phone is
+   (`[User's location: …]`) and how to ask for directions (`[Directions: …]`). Claude's reply may
+   end with `[navigate: <place>]`, which the app takes out (ARCHITECTURE.md §6.7). Text only: no
+   field, frame or endpoint changes.
 2. `image` = the latest JPEG from the **active** source (may be null).
 3. `source` = `"iphone"` (phone camera) or `"rayban"` (glasses).
 4. If `image != null && image.size > 100_000` bytes (`SessionViewModel.swift:356`,

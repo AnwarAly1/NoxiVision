@@ -56,6 +56,7 @@ data class AppSettings(
     val camera: FrameConfig = FrameConfig(),
     val speech: SpeechSettings = SpeechSettings(),
     val elevenLabs: ElevenLabsSettings = ElevenLabsSettings(),
+    val location: LocationSettings = LocationSettings(),
     /**
      * A stored secret could not be decrypted (for example, the Keystore key was
      * reset). The affected secret reads as empty and must be entered again.
@@ -73,4 +74,6 @@ interface SettingsRepository {
 
     /** The key is stored encrypted; an empty key removes it. */
     suspend fun updateElevenLabs(elevenLabs: ElevenLabsSettings)
+
+    suspend fun updateLocation(location: LocationSettings)
 }

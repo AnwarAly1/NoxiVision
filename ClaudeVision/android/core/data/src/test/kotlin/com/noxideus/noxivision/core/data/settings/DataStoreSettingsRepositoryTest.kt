@@ -9,6 +9,7 @@ import com.noxideus.noxivision.core.model.ConnectionMode
 import com.noxideus.noxivision.core.model.ElevenLabsSettings
 import com.noxideus.noxivision.core.model.ElevenLabsVoices
 import com.noxideus.noxivision.core.model.FrameConfig
+import com.noxideus.noxivision.core.model.LocationSettings
 import com.noxideus.noxivision.core.model.ServerSettings
 import com.noxideus.noxivision.core.model.SpeechSettings
 import kotlinx.coroutines.CoroutineScope
@@ -97,6 +98,14 @@ class DataStoreSettingsRepositoryTest {
         assertThat(repo.current().speech.phoneVoice).isEqualTo("bm_lewis")
         repo.updateSpeech(SpeechSettings(phoneVoice = "af_heart"))
         assertThat(repo.current().speech.phoneVoice).isEqualTo("bm_george")
+    }
+
+    @Test
+    fun `location sharing starts on, not asked yet, and both are kept`() = runBlocking {
+        val repo = repository(File(folder.root, "settings.json"), FakeCipher())
+        assertThat(repo.current().location).isEqualTo(LocationSettings(shareWithClaude = true, permissionAsked = false))
+        repo.updateLocation(LocationSettings(shareWithClaude = false, permissionAsked = true))
+        assertThat(repo.current().location).isEqualTo(LocationSettings(shareWithClaude = false, permissionAsked = true))
     }
 
     @Test

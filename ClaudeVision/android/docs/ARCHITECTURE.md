@@ -581,6 +581,49 @@ and only launch the app, so the app listens for its own phrase.
 - **Failure:** if the model does not load, the spotter reports `FAILED` and a
   banner says so; the mic button still works.
 
+### 6.7 Location and directions (2026-12-06)
+
+The owner: "I want the app in my phone to be able to act like a location app, so that if I'm
+wearing my glasses while driving, I'll ask Claude to set a place, and he can tell me where I should
+go, like right, left." Offered the choices, the owner picked Google Maps for the turns and the
+location with every question. Nothing changes in the servers or the protocol: both ride in the
+message text (PROTOCOL.md §1.3).
+
+- **Where the phone is, with each message.** While Settings → Location → "Share my location with
+  Claude" is on (the default) and the location is allowed, a line goes under the mode's prompt:
+  `[User's location: <address> (<lat>, <lon>, ±12 m), moving at 48 km/h heading north-east]`. The
+  speed and heading only above 5.4 km/h; the age only for a fix over 2 minutes old
+  (`Whereabouts.wireLine`). `AndroidLocationSource` asks `LocationManager` for one fix as the mic
+  opens (`prepare`), from the fused provider (Android 12+, high accuracy), else GPS, else the
+  network; it tracks nothing. A message waits up to 1.5 s for the fix and its address
+  (`LOCATION_WAIT_MS`), while the camera's first frame comes; then the last known fix goes (none
+  older than 30 minutes), or no line at all. The address is the platform `Geocoder`'s (Google's
+  service, in the phone's language), kept while the phone stays within 30 m. The log gives how
+  long a fix and an address took, never the place.
+- **Directions.** While Google Maps is installed, a second line tells Claude to end a reply with
+  `[navigate: <destination>]`, or `[navigate walking: …]` / `[navigate cycling: …]`
+  (`Directions.INSTRUCTION`). `Directions.parse` takes the tag out of the reply before it is
+  shown or read, and the last one gives the trip. Once the reply has been read aloud (or cut
+  short), `GoogleMapsNavigator` opens `google.navigation:q=<destination>&mode=d|w|b` in Maps, which
+  starts turn-by-turn navigation from where the phone is and speaks every turn. The mic does not
+  open after that reply, or it would hear Maps' voice. A reply with server audio and a tag is read
+  by the phone instead, since that audio would read the tag out. An edit with the same trip does
+  not start it again.
+- **The background.** Android lets an app open another app's screen only while it is visible, or
+  with "Appear on top" allowed for it (`SYSTEM_ALERT_WINDOW`); a foreground service is not enough,
+  and a blocked start fails without an error. So in the background, without "Appear on top", a
+  high-importance "Directions to …" notification starts Maps when tapped (the destination is hidden
+  on the lock screen). Settings → Location → "Start Maps from the background" opens the system page
+  for "Appear on top"; the app never draws over other apps. With notifications off too, a banner
+  says nothing could start them.
+- **Permission.** `ACCESS_FINE_LOCATION` with `ACCESS_COARSE_LOCATION` (Android 12+ asks for both;
+  approximate alone counts as allowed). Asked once, at a Connect tap, before the session service
+  starts, so the service takes the `location` type and messages carry the location with the screen
+  off (§8, §9). After that only Settings asks: switching sharing on, or the Location access row.
+- **Privacy.** The location goes only in messages, to the server and Claude; the geocoder sends
+  the coordinates to Google's service for the address. Sharing off sends neither line about the
+  location; the directions line still goes while Maps is installed.
+
 ## 7. Meta glasses (DAT)
 
 ### 7.1 Verified facts (Meta docs, 2026-12-04)
@@ -766,7 +809,9 @@ placeholders, as in Meta's sample. The iOS Info.plist App ID and token are
 | `RECORD_AUDIO` | First mic tap, or switching on "Hey Claude" in Settings | Mic disabled with a CTA. Text input works. "Hey Claude" stays off, with the reason (and Open app settings when permanent) |
 | `BLUETOOTH_CONNECT` (API 31+) | Switching to glasses, or Connect Glasses | Glasses unavailable |
 | `POST_NOTIFICATIONS` (API 33+) | The first Connect tap, once per process (never at the launch auto-connect) | Service still runs; notification is hidden; Settings → Background says so |
-| Normal (manifest only) | `INTERNET`, `MODIFY_AUDIO_SETTINGS`, `FOREGROUND_SERVICE` + `_CAMERA` / `_MICROPHONE` / `_CONNECTED_DEVICE` / `_MEDIA_PLAYBACK`, `BLUETOOTH` (`maxSdkVersion 30`) | n/a |
+| `ACCESS_FINE_LOCATION` + `ACCESS_COARSE_LOCATION` | The first Connect tap while sharing is on, once ever (never at the launch auto-connect); switching sharing on in Settings → Location; its Location access row | Messages go without the location; sharing stays off when switched on and refused, with the reason (and Open app settings when permanent). Directions still work (§6.7) |
+| "Appear on top" (`SYSTEM_ALERT_WINDOW`, a system setting) | Never asked: Settings → Location → "Start Maps from the background" opens its system page | Directions found in the background start from a notification tap (§6.7) |
+| Normal (manifest only) | `INTERNET`, `MODIFY_AUDIO_SETTINGS`, `FOREGROUND_SERVICE` + `_CAMERA` / `_MICROPHONE` / `_CONNECTED_DEVICE` / `_MEDIA_PLAYBACK` / `_LOCATION`, `BLUETOOTH` (`maxSdkVersion 30`) | n/a |
 | Glasses camera (inside Meta AI) | Starting the glasses stream | Source error: "Grant camera access in the Meta AI app" |
 
 ## 10. Glasses blockers and risks

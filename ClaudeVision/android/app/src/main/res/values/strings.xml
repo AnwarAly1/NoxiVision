@@ -15,6 +15,9 @@
     <string name="permission_notifications_title">Allow notifications</string>
     <string name="permission_notifications_body">While connected, the session goes on with the screen off. Android shows a notification while it runs, where you can stop it. Without notifications the session still runs, but you won\'t see it there.</string>
 
+    <string name="permission_location_title">Allow your location</string>
+    <string name="permission_location_body">While sharing your location is on, each message tells Claude where your phone is: the street and the coordinates, and your speed when you move. Claude can then tell you what is around you and find the places you ask for. Your location goes only with your messages, to the Noxi Vision server and Claude. Without it, directions in Google Maps still work.</string>
+
     <string name="notification_channel_session">Session</string>
     <string name="notification_channel_session_description">Shows that a session is running with the screen off, and stops it.</string>
     <string name="notification_connected">Connected to Claude</string>
@@ -34,4 +37,9 @@
     <string name="notification_resume_title">Session ended</string>
     <string name="notification_resume_text">Android stopped Noxi Vision. Open it to connect again.</string>
     <string name="notification_action_resume">Resume</string>
+    <string name="notification_channel_directions">Directions</string>
+    <string name="notification_channel_directions_description">Starts the directions Claude found, when Noxi Vision could not open Google Maps itself.</string>
+    <string name="notification_directions_title">Directions to %1$s</string>
+    <string name="notification_directions_text">Tap to start Google Maps.</string>
+    <string name="notification_directions_public">Tap to start the directions in Google Maps.</string>
 </resources>

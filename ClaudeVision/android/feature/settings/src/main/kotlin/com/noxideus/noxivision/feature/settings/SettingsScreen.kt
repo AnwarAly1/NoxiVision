@@ -48,6 +48,7 @@ enum class SettingsPage(@StringRes val title: Int, @DrawableRes val icon: Int) {
     CAMERA(R.string.settings_section_camera, NoxiIcons.PhotoCamera),
     GLASSES(R.string.settings_section_glasses, NoxiIcons.Eyeglasses),
     VOICE(R.string.settings_section_voice, NoxiIcons.Mic),
+    LOCATION(R.string.settings_section_location, NoxiIcons.NearMe),
     BACKGROUND(R.string.settings_section_background, NoxiIcons.Bolt),
 }
 
@@ -148,12 +149,19 @@ fun SettingsPageScreen(
                     onPhoneVoiceSelected = viewModel::onPhoneVoiceSelected,
                 ),
             )
+            SettingsPage.LOCATION -> LocationContent(
+                state = state,
+                actions = LocationActions(
+                    onShareChange = viewModel::onShareLocationChange,
+                    onRequestAccess = viewModel::requestLocationAccess,
+                ),
+            )
             SettingsPage.BACKGROUND -> BackgroundContent(state)
         }
     }
 }
 
-/** Back from system settings: battery, notification and permission states may have changed. */
+/** Back from system settings: battery, notification, location and "Appear on top" states may have changed. */
 @Composable
 private fun RefreshOnResume(viewModel: SettingsViewModel) {
     LifecycleResumeEffect(viewModel) {
@@ -271,6 +279,14 @@ private fun summary(page: SettingsPage, state: SettingsUiState, modes: ModesUiSt
             ),
             color = if (state.wakeMicDenied != null) Graphite.Warning else Graphite.Label3,
         )
+    }
+    SettingsPage.LOCATION -> {
+        val maps = stringResource(if (state.mapsAvailable) R.string.settings_summary_maps else R.string.settings_summary_no_maps)
+        when {
+            !state.location.shareWithClaude -> Summary(pair(stringResource(R.string.settings_summary_location_off), maps))
+            !state.locationGranted -> Summary(pair(stringResource(R.string.settings_summary_location_needed), maps), Graphite.Warning)
+            else -> Summary(pair(stringResource(R.string.settings_summary_location_shared), maps))
+        }
     }
     SettingsPage.BACKGROUND -> when {
         state.batteryOptimized -> Summary(stringResource(R.string.settings_summary_battery_optimized), Graphite.Warning)
