@@ -157,10 +157,24 @@ object BuiltInModes {
 }
 
 /**
- * The text sent to Claude for [userText] in this mode (PROTOCOL.md §1.3, iOS
- * SessionViewModel.swift:340). The format is exact, including the two newlines.
+ * The text sent to Claude for [userText] in this mode: iOS's format exactly, including the two newlines
+ * (PROTOCOL.md §1.3, iOS SessionViewModel.swift:340), with Android's [manner] after the mode's prompt
+ * (**Δ**). Null [manner] gives iOS's text. Neither server reads the text; it goes to Claude as it is.
  */
-fun VisionMode.wireText(userText: String): String = "[Mode: $name] $systemPrompt\n\nUser: $userText"
+fun VisionMode.wireText(userText: String, manner: String? = Manner.BUTLER): String =
+    "[Mode: $name] $systemPrompt${manner?.let { " $it" }.orEmpty()}\n\nUser: $userText"
+
+/** How the assistant talks, whatever the mode (design/DECISIONS.md, 2026-12-06). */
+object Manner {
+    /**
+     * The owner: "make it talk like Jarvis too", addressed as "sir". A manner described, not a character
+     * named, so Claude does not play a film role. It goes with the British male voice (PARITY F4, F6).
+     */
+    const val BUTLER = "Speak as a composed, impeccably polite British AI butler: precise and unhurried, with a dry, " +
+        "understated wit used sparingly. Address the user as \"sir\" (\"monsieur\" in French, the polite equivalent " +
+        "in other languages). The mode's task and accuracy come first; the manner only sets the tone, and replies " +
+        "stay as brief as before."
+}
 
 /** The choices of the custom-mode form, verbatim from iOS (Views/SettingsView.swift `AddCustomModeView`, PARITY I6). */
 object CustomModeChoices {

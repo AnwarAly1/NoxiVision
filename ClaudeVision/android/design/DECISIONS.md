@@ -128,3 +128,10 @@ has a key, the phone's own voice otherwise and whenever ElevenLabs fails.
   Arabic, the default engine speaks as before.
 - **Unchanged:** a reply that comes with the server's audio keeps the server's voice (PARITY F9), and
   the iOS app.
+- **The manner, too.** Owner: "yes, make it talk like Jarvis too", addressed as "sir". Every message
+  carries the manner after the mode's prompt (`Manner.BUTLER`, PARITY B2): a composed, impeccably
+  polite British AI butler, precise and unhurried, with a dry, understated wit used sparingly; "sir"
+  ("monsieur" in French); the mode's task and accuracy first, replies as brief as before. It
+  describes a manner and names no character, so Claude does not play a film role. It lives in the
+  app, not in the servers' instructions: neither server reads the message text, so both stay as they
+  are and the iOS app is unaffected.

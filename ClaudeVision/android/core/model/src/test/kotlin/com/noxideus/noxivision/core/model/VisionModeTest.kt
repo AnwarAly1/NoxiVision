@@ -9,7 +9,16 @@ class VisionModeTest {
     @Test
     fun `wire text matches the iOS format exactly`() {
         val mode = BuiltInModes.General.copy(name = "General", systemPrompt = "Prompt.")
-        assertThat(mode.wireText("hi")).isEqualTo("[Mode: General] Prompt.\n\nUser: hi")
+        assertThat(mode.wireText("hi", manner = null)).isEqualTo("[Mode: General] Prompt.\n\nUser: hi")
+    }
+
+    @Test
+    fun `Android adds the butler manner after the mode's prompt, keeping iOS's layout`() {
+        val mode = BuiltInModes.General.copy(name = "General", systemPrompt = "Prompt.")
+        assertThat(mode.wireText("hi")).isEqualTo("[Mode: General] Prompt. ${Manner.BUTLER}\n\nUser: hi")
+        assertThat(Manner.BUTLER).contains("British")
+        assertThat(Manner.BUTLER).contains("\"sir\"")
+        assertThat(Manner.BUTLER).doesNotContain("\n")
     }
 
     @Test

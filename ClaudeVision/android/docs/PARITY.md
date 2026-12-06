@@ -41,7 +41,7 @@ iOS file abbreviations: `SVM` = ViewModels/SessionViewModel.swift,
 | # | iOS behavior | iOS source | Android plan | Phase | Risk |
 | --- | --- | --- | --- | --- | --- |
 | B1 | Text input (1–4 lines, send button when non-empty, submit on enter) | `CV:469-494` | Compose `TextField`, `maxLines = 4`, IME send action, at the foot of the conversation sheet (Type in the deck opens it ready to type) **Δ** | P2 | L |
-| B2 | Mode prefix: `"[Mode: <name>] <prompt>\n\nUser: <text>"` | `SVM:340` | Identical string (unit-tested) | P2 | L |
+| B2 | Mode prefix: `"[Mode: <name>] <prompt>\n\nUser: <text>"` | `SVM:340` | Same layout, with Android's manner after the prompt: `"[Mode: <name>] <prompt> <manner>\n\nUser: <text>"` **Δ** (2026-12-06, the owner: "make it talk like Jarvis"). The manner (`Manner.BUTLER`) asks for a polite British AI butler with a dry wit who calls the user "sir". Neither server reads the text, so no protocol change (unit-tested) | P2 | L |
 | B3 | Text-only send over WS `{id, text, source}` | `CB:142-169` | Same; `id = android-<ms>-<n>` **Δ**. Sent only once `connected`; otherwise a "not sent" banner and the draft is kept | P2 | L |
 | B4 | `reply` appended as an assistant bubble | `SVM:96-119` | Upsert by `id`: new id → append; known id → **edit in place, no re-speak** **Δ**. Any reply ends the wait, an edit included (as on iOS; on the S26, asked for a correction, Claude only called `edit_message`). User and Claude ids are kept apart: an edit aimed at a user message id becomes a new Claude bubble | P2 | L |
 | B5 | `thinking` frame: callback declared, nothing listens to it | `CB:129-131` | Shown in the caption beside a spinner while the reply is awaited: the server's hint, or "Thinking" (the server never sends one today) **Δ** | P2 | L |
