@@ -122,7 +122,7 @@ class SessionWakeTest {
     }
 
     @Test
-    fun `under the session service the wake word goes on with the screen off`() = runWakeTest {
+    fun `under the session service the wake word goes on with the screen off, without the phone camera`() = runWakeTest {
         background.startsService = true
         val controller = controller()
         controller.onUiStopped()
@@ -130,7 +130,24 @@ class SessionWakeTest {
 
         wake.hear(atMs = 50_000)
         assertThat(controller.state.value.listening).isTrue()
-        assertThat(phone.running).isTrue()
+        assertThat(phone.running).isFalse()
+
+        // No camera is starting, so the question goes at once, without a frame.
+        say("What is this?")
+        assertThat(transport.sent.single().jpeg).isNull()
+    }
+
+    @Test
+    fun `under the session service the glasses start for a conversation with the screen off`() = runWakeTest {
+        background.startsService = true
+        val controller = controller()
+        controller.selectFrameSource(FrameSourceType.GLASSES)
+        controller.onUiStopped()
+        assertThat(glassesFrames.running).isFalse()
+
+        wake.hear(atMs = 50_000)
+        assertThat(glassesFrames.running).isTrue()
+        assertThat(phone.running).isFalse()
     }
 
     @Test

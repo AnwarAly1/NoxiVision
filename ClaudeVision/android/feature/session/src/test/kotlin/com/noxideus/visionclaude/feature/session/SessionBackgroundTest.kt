@@ -9,6 +9,7 @@ import com.noxideus.visionclaude.core.model.PermissionCoordinator
 import com.noxideus.visionclaude.core.model.PermissionResult
 import com.noxideus.visionclaude.core.model.UnreachableReason
 import com.noxideus.visionclaude.core.network.ServerEvent
+import com.noxideus.visionclaude.feature.session.SessionController.Companion.GLASSES_ROUTE_SETTLE_MS
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -25,12 +26,13 @@ class SessionBackgroundTest {
     private val requester = PermissionCoordinator()
     private val background = FakeBackgroundSession()
     private val phone = FakeFrameSource()
+    private val glassesFrames = FakeFrameSource(FrameSourceType.GLASSES)
     private val stt = FakeSpeechToText()
     private val output = FakeSpeechOutput()
 
     private fun TestScope.controller() = SessionController(
         transport, FakeSettingsRepository(CONFIGURED), FakeModesRepository(), permissions, requester, FakeNetworkMonitor(), background,
-        phone, FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), FakeCodeReader(), stt, output, FakeAudioRouter(),
+        phone, glassesFrames, FakeGlassesManager(), FakeCodeReader(), stt, output, FakeAudioRouter(),
         FakeWakeWordListener(), FakeWakeTone(), FakeClock(now = 1_000), backgroundScope,
     )
 
@@ -84,17 +86,36 @@ class SessionBackgroundTest {
     }
 
     @Test
-    fun `with the service, the camera and the mic go on with the screen off`() = runBackgroundTest {
+    fun `with the service, the mic goes on with the screen off and the phone camera stops until the app is back`() = runBackgroundTest {
         val controller = controller()
         controller.onUiStarted()
         transport.connection.value = ConnectionState.Connected
         controller.onMicTap()
         assertThat(controller.state.value.listening).isTrue()
+        assertThat(phone.running).isTrue()
 
         controller.onUiStopped()
 
-        assertThat(phone.running).isTrue()
+        assertThat(phone.running).isFalse()
         assertThat(controller.state.value.listening).isTrue()
+
+        controller.onUiStarted()
+        assertThat(phone.running).isTrue()
+    }
+
+    @Test
+    fun `with the service, the glasses go on with the screen off`() = runBackgroundTest {
+        val controller = controller()
+        controller.onUiStarted()
+        transport.connection.value = ConnectionState.Connected
+        controller.selectFrameSource(FrameSourceType.GLASSES)
+        advanceTimeBy(GLASSES_ROUTE_SETTLE_MS + 1)
+        assertThat(glassesFrames.running).isTrue()
+
+        controller.onUiStopped()
+
+        assertThat(glassesFrames.running).isTrue()
+        assertThat(phone.running).isFalse()
     }
 
     @Test

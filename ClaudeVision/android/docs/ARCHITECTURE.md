@@ -435,9 +435,11 @@ and only launch the app, so the app listens for its own phrase.
      conversation is over: the camera stops and the spotter listens again.
 
   A mic tap or a typed message also starts a conversation.
-- **Camera:** runs only during a conversation. A message waits up to 6 s for
-  the starting camera's first frame (the glasses take 3–4 s), and goes without
-  one if the camera fails after starting or the time runs out.
+- **Camera:** runs only during a conversation, and the phone camera only with
+  the app on screen (§8). A message waits up to 6 s for the starting camera's
+  first frame (the glasses take 3–4 s), and goes without one if the camera
+  fails after starting or the time runs out. Off screen on the phone source no
+  camera starts, so it goes at once.
 - **When the spotter listens:** wake mode is on, the session is connected, the
   mic is allowed, the app is visible or the session service runs (§8; its
   microphone type lets it go on with the screen off), and no conversation is
@@ -589,19 +591,26 @@ placeholders, as in Meta's sample. The iOS Info.plist App ID and token are
   before it calls `startForeground` crashes the app, the launcher keeps a
   `wanted` flag that the service reads once it is up.
 - While the service runs, leaving the app or turning the screen off keeps the
-  camera, the mic and the hands-free loop going. Without it (refused by
-  Android, or no session), leaving the app stops the camera and closes the
-  mic, as before. Swiping the app away from Recents ends the session.
+  glasses, the mic and the hands-free loop going. The phone camera stops
+  either way, as on iOS, and starts again when the app is back: off screen it
+  films a pocket or a table, and on the S26 it was 601 of the app's 693 mAh
+  over an hour, mostly off screen, and why the phone ran hot (2026-12-06). A
+  message sent meanwhile on the phone source goes without a frame. Without
+  the service (refused by Android, or no session), leaving the app also stops
+  the glasses and closes the mic. Swiping the app away from Recents ends the
+  session.
 - A permission granted later (the camera after a prompt) restarts the service
   with the new type.
 - FGS types are declared as `camera|microphone|connectedDevice|mediaPlayback`.
   Each `startForeground` call passes only the types whose runtime permission is
   granted. Meta's sample uses `connectedDevice` for background glasses
-  streaming.
+  streaming. The phone camera no longer runs off screen, so the `camera` type
+  is unused; it stays until the glasses are checked streaming off screen
+  without it on the S26.
 - **Phone camera:** CameraX is bound to a session-scoped `LifecycleOwner`
-  owned by `PhoneCameraSource`, not the Activity, so `ImageAnalysis` keeps
-  producing JPEGs with the screen off. The preview surface is attached only while
-  visible.
+  owned by `PhoneCameraSource`, not the Activity; `SessionController` starts
+  it while the app is visible and stops it when the app leaves. The preview
+  surface is attached only while visible.
 - **Glasses:** the HEVC path (§7.3) is used because it is the documented
   background-capable path.
 - If the process dies, Android restarts the service with no intent

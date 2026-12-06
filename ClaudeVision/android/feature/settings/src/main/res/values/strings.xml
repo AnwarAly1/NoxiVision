@@ -101,7 +101,7 @@
     <string name="settings_server_is_channel">Channel server</string>
     <string name="settings_server_is_gateway">Gateway server</string>
     <string name="settings_section_background">Background</string>
-    <string name="settings_background_help">While connected, the session goes on with the screen off or in another app. A notification shows it and can stop it.</string>
+    <string name="settings_background_help">While connected, the session goes on with the screen off or in another app. The glasses keep seeing; the phone\'s camera stops until you come back. A notification shows the session and can stop it.</string>
     <string name="settings_battery">Battery</string>
     <string name="settings_battery_optimized">Optimized</string>
     <string name="settings_battery_unrestricted">Unrestricted</string>

@@ -402,24 +402,26 @@ class SessionController @Inject constructor(
                     }
                 }
         }
-        // One source runs while the UI is visible or the session service keeps the session going
-        // (in wake mode, only during a conversation): the phone camera once access is granted, the
-        // glasses once their mic route settled. The other is stopped first (PARITY H12). New
-        // capture settings apply live.
+        // One source runs at a time (in wake mode, only during a conversation); the other is
+        // stopped first (PARITY H12). The phone camera runs only while the UI is visible and
+        // access is granted: off screen it would film a pocket or a table, and it was most of the
+        // app's battery and heat (PARITY C7). The glasses run while the UI is visible or the
+        // session service keeps the session going, once their mic route settled. New capture
+        // settings apply live.
         scope.launch {
             var startedAttempt = glassesGate.value.attempt
             combine(
                 combine(uiVisible, background.active, wakeMode, conversation) { visible, inBackground, wake, talking ->
-                    (visible || inBackground) && (!wake || talking)
+                    CameraWindow(onScreen = visible, running = (visible || inBackground) && (!wake || talking))
                 },
                 _state.map { it.cameraAccess == PermissionAccess.GRANTED }.distinctUntilChanged(),
                 _frameSource,
                 glassesGate,
                 settings.settings.map { it.camera }.distinctUntilChanged(),
-            ) { visible, granted, source, gate, camera ->
+            ) { window, granted, source, gate, camera ->
                 val running = when {
-                    !visible -> null
-                    source == FrameSourceType.PHONE -> FrameSourceType.PHONE.takeIf { granted }
+                    !window.running -> null
+                    source == FrameSourceType.PHONE -> FrameSourceType.PHONE.takeIf { granted && window.onScreen }
                     else -> FrameSourceType.GLASSES.takeIf { gate.routeReady }
                 }
                 RunningSource(running, camera, gate.attempt)
@@ -543,9 +545,10 @@ class SessionController @Inject constructor(
     }
 
     /**
-     * The app went to the background (or the screen went off). Under the session service the
-     * session goes on: camera, mic, replies (PARITY L7). Without it the camera stops and the mic
-     * closes, since Android gives background apps silence. A reply being read aloud goes on.
+     * The app went to the background (or the screen went off). The phone camera stops (PARITY
+     * C7). Under the session service the rest of the session goes on: the glasses, mic, replies
+     * (PARITY L7). Without it the glasses stop too and the mic closes, since Android gives
+     * background apps silence. A reply being read aloud goes on.
      */
     fun onUiStopped() {
         startedUis = (startedUis - 1).coerceAtLeast(0)
@@ -553,7 +556,7 @@ class SessionController @Inject constructor(
         if (!uiVisible.value && !background.active.value) stopListening()
     }
 
-    /** The session may use the camera and mic: the app is visible, or the session service runs. */
+    /** The session may use the glasses and mic: the app is visible, or the session service runs. */
     private fun sessionRunning(): Boolean = uiVisible.value || background.active.value
 
     /**
@@ -728,13 +731,13 @@ class SessionController @Inject constructor(
 
     /**
      * Wake mode: the camera runs only during a conversation, so it is just starting when the first
-     * message goes. True when it will run (the session runs; the phone camera is allowed, or the
-     * glasses are the source).
+     * message goes. True when it will run (the session runs; the phone camera is allowed and the
+     * app on screen, or the glasses are the source).
      */
     private fun cameraStarting(): Boolean {
         if (!wakeMode.value || !sessionRunning()) return false
         return when (_frameSource.value) {
-            FrameSourceType.PHONE -> _state.value.cameraAccess == PermissionAccess.GRANTED
+            FrameSourceType.PHONE -> uiVisible.value && _state.value.cameraAccess == PermissionAccess.GRANTED
             FrameSourceType.GLASSES -> glassesGate.value.routeReady
         }
     }
@@ -1411,6 +1414,12 @@ class SessionController @Inject constructor(
 
 /** The glasses may start once [routeReady]; a new [attempt] restarts them. */
 private data class GlassesGate(val routeReady: Boolean = false, val attempt: Int = 0)
+
+/**
+ * When a camera may run: [running] for the glasses (the UI is visible or the session service runs;
+ * in wake mode, during a conversation), and the phone camera also needs [onScreen].
+ */
+private data class CameraWindow(val onScreen: Boolean, val running: Boolean)
 
 /** Which source runs ([type] null: none), with what settings. */
 private data class RunningSource(val type: FrameSourceType?, val config: FrameConfig, val attempt: Int)

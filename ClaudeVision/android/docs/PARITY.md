@@ -62,10 +62,10 @@ iOS file abbreviations: `SVM` = ViewModels/SessionViewModel.swift,
 | C4 | JPEG quality default 0.85 (slider 0.1–1.0, step 0.1) | `CC:7`, `SV:333-344` | Same default: `Bitmap.compress(JPEG, 85)`. The slider runs 10–100 % in steps of 5, so the 85 default is a slider position **Δ** | P3 | L |
 | C5 | Frames in sensor orientation (connection orientation is never set) | `CM:318-337` | JPEG is rotated **upright** using `ImageInfo.rotationDegrees` **Δ** | P3 | L |
 | C6 | Send the latest frame with every message; >100 000 bytes → `POST /upload`, otherwise base64 over WS; upload failure falls back to WS | `SVM:342-367`, `CB:172-207` | Identical rule and fallback (unit-tested) | P3 | L |
-| C7 | Camera starts after `status: connected` | `SVM:121-130` | CAMERA is asked for after the first connection, as iOS starts the camera then. Once granted, the camera runs whenever the app is in the foreground (Settings included), so the preview shows before connecting; a frame is only sent with a message, and only while the camera status is Connected **Δ** | P3 | L |
+| C7 | Camera starts after `status: connected` | `SVM:121-130` | CAMERA is asked for after the first connection, as iOS starts the camera then. Once granted, the camera runs whenever the app is in the foreground (Settings included), so the preview shows before connecting. Off screen it stops, also under the session service (L7), as iOS's does in the background; a frame is only sent with a message, and only while the camera status is Connected **Δ** | P3 | L |
 | C8 | Frame-source status (Disconnected / Connecting / Connected / Error) | `FS:30-48` | Same sealed `FrameSourceStatus` | P3 | L |
 | C9 | Keep the screen awake while the app is open | `CV:139-144` | `FLAG_KEEP_SCREEN_ON` on the activity window, so Settings is covered too, as under the iOS settings sheet | P3 | L |
-| C10 | The camera runs whenever the session does | `SVM:121-130` | Same, unless "Hey Claude" is on (E10): then only during a conversation, and a message waits up to 6 s for the starting camera's first frame **Δ** | P8 | L |
+| C10 | The camera runs whenever the session does | `SVM:121-130` | Same (the phone camera only with the app on screen, C7), unless "Hey Claude" is on (E10): then only during a conversation, and a message waits up to 6 s for the starting camera's first frame **Δ** | P8 | L |
 
 ## D. QR / barcode detection (phone camera only, as on iOS)
 
@@ -189,7 +189,7 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | L4 | Bottom bar: Reset, Mic, Source toggle (frosted) | `CV:498-584` | Same, as NoxForge's floating bar (the ground at 88 %, a hairline). No gradient scrims behind the overlay: each element sits on its own bar (L1 **Δ**). The round button is the mic (tap, or hold to talk); when disconnected it connects (or retries now); the keyboard opens from the message field | P2–P6 | L |
 | L5 | Haptics on taps and detections | throughout `CV` / `SV` | `HapticFeedback` / `View.performHapticFeedback` | P2 | L |
 | L6 | Portrait only | Info.plist | Portrait lock (with the Android 16+ large-screen caveat; the S26 Ultra is not affected) | P1 | L |
-| L7 | Background modes: audio, bluetooth, external-accessory | Info.plist | **Foreground service** (`camera \| microphone \| connectedDevice \| mediaPlayback`) with an ongoing notification + Stop action, public on the lock screen (ARCHITECTURE §8 for where it shows); the session survives screen-off. If Android ends the process, a Resume notification. Settings → Background shows battery optimization and notifications (ARCHITECTURE §8) **Δ** | P7 | M |
+| L7 | Background modes: audio, bluetooth, external-accessory | Info.plist | **Foreground service** (`camera \| microphone \| connectedDevice \| mediaPlayback`) with an ongoing notification + Stop action, public on the lock screen (ARCHITECTURE §8 for where it shows); the session survives screen-off: the glasses, mic and replies go on, the phone camera stops (C7). If Android ends the process, a Resume notification. Settings → Background shows battery optimization and notifications (ARCHITECTURE §8) **Δ** | P7 | M |
 | L8 | Tap on the background dismisses the keyboard | `CV:132-134` | Same (`LocalFocusManager.clearFocus()`) | P2 | L |
 
 ## M. Not ported
