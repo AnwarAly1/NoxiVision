@@ -276,9 +276,13 @@ interface ClaudeTransport {
 - Two states stop a session on a setting, with no retries: `KeyRejected` and
   `WrongServer(found)`, next to the Channel mode's `AuthFailed`.
 - `Endpoint` carries `baseUrl`, token, mode and gateway key. The client is
-  plain HTTP: a `network_security_config` base-config allows cleartext, because
-  the host is any user-entered LAN IP or hostname. Debug logging redacts
-  `Authorization`, `xi-api-key` and `X-Gateway-Key`.
+  plain HTTP on the LAN: a `network_security_config` base-config allows
+  cleartext, because the host is any user-entered LAN IP or hostname. With
+  **HTTPS** on (Settings → Server, saved as `ServerSettings.secure`; a pasted
+  `https://` address turns it on, with port 443), the base URL is `https` and
+  OkHttp opens the socket as `wss`. That is for a server behind a TLS proxy or
+  tunnel, such as the Cloudflare Tunnel in `deploy/HOSTING.md` (2026-12-06).
+  Debug logging redacts `Authorization`, `xi-api-key` and `X-Gateway-Key`.
 
 ### 6.3 Speech-to-text
 

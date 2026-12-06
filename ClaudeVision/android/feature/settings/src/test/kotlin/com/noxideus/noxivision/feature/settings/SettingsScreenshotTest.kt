@@ -86,7 +86,7 @@ class SettingsScreenshotTest {
     fun server() = page("settings_server", SettingsPage.SERVER) {
         ServerContent(
             state.copy(test = TestState.Done(ConnectionTestResult.ChannelOk(clients = 1, serverTts = true))),
-            ServerActions({}, {}, {}, {}, {}, {}, {}, {}, {}),
+            ServerActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
         )
     }
 
@@ -94,7 +94,7 @@ class SettingsScreenshotTest {
     fun serverErrors() = page("settings_server_errors", SettingsPage.SERVER) {
         ServerContent(
             state.copy(host = "http://", hostError = FieldError.INVALID, token = "", tokenError = FieldError.REQUIRED, dirty = true),
-            ServerActions({}, {}, {}, {}, {}, {}, {}, {}, {}),
+            ServerActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
         )
     }
 

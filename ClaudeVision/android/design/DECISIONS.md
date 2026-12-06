@@ -182,3 +182,15 @@ every question.
 - **Asked once, at a Connect tap,** before the session service starts, so the location goes on with
   the screen off. After that only Settings asks.
 
+## 2026-12-06 · HTTPS to the server
+
+**Owner:** "Can we use HTTPS instead or something like that?" (the box's port did not get through
+the WireGuard gateway), then: "Go with the tunnel, noxivision.osixlab.com, and fix /token".
+
+- **One switch, HTTPS, under the port.** On: the app speaks `https` and `wss`; off: plain `http` and
+  `ws` on the Wi-Fi, as before. Pasting `https://noxivision.osixlab.com` turns it on and fills
+  port 443; pasting an `http://` address turns it off. Saved with the server, like the address;
+  an older settings file reads as off.
+- **No other change:** the same token, the same paths, the same server. TLS ends at Cloudflare's
+  edge, and the tunnel carries the requests to the channel on the box.
+

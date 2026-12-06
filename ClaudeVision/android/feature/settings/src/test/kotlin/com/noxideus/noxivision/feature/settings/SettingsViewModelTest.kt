@@ -273,6 +273,56 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `a pasted https address turns HTTPS on, with port 443 when it names none`() = runTest(dispatcher) {
+        val settings = FakeSettings(AppSettings())
+        val vm = viewModel(settings)
+        vm.onHostChange("https://noxivision.example.com/")
+        vm.save()
+
+        assertThat(vm.state.value.host).isEqualTo("noxivision.example.com")
+        assertThat(vm.state.value.port).isEqualTo("443")
+        assertThat(vm.state.value.secure).isTrue()
+        assertThat(settings.saves.single()).isEqualTo(ServerSettings("noxivision.example.com", 443, "", secure = true))
+        assertThat(vm.state.value.dirty).isFalse()
+    }
+
+    @Test
+    fun `a pasted http address turns HTTPS off and keeps the port field`() = runTest(dispatcher) {
+        val settings = FakeSettings(AppSettings(server = ServerSettings("noxivision.example.com", 443, "t", secure = true)))
+        val vm = viewModel(settings)
+        vm.onPortChange("18790")
+        vm.onHostChange("http://192.168.1.30")
+        vm.save()
+
+        assertThat(settings.saves.single()).isEqualTo(ServerSettings("192.168.1.30", 18790, "t", secure = false))
+    }
+
+    @Test
+    fun `the HTTPS switch moves a default port along, and leaves a chosen one`() = runTest(dispatcher) {
+        val vm = viewModel(FakeSettings(AppSettings()))
+
+        vm.onSecureChange(true)
+        assertThat(vm.state.value.port).isEqualTo("443")
+        assertThat(vm.state.value.dirty).isTrue()
+        vm.onSecureChange(false)
+        assertThat(vm.state.value.port).isEqualTo("18790")
+        assertThat(vm.state.value.dirty).isFalse()
+
+        vm.onPortChange("8443")
+        vm.onSecureChange(true)
+        assertThat(vm.state.value.port).isEqualTo("8443")
+    }
+
+    @Test
+    fun `a saved https server loads with the switch on`() = runTest(dispatcher) {
+        val vm = viewModel(FakeSettings(AppSettings(server = ServerSettings("noxivision.example.com", 443, "t", secure = true))))
+
+        assertThat(vm.state.value.secure).isTrue()
+        assertThat(vm.state.value.port).isEqualTo("443")
+        assertThat(vm.state.value.dirty).isFalse()
+    }
+
+    @Test
     fun `save allows an empty token, connect and test in Channel mode do not`() = runTest(dispatcher) {
         val settings = FakeSettings(AppSettings())
         val vm = viewModel(settings)

@@ -13,7 +13,8 @@ enum class ServerType { CHANNEL, GATEWAY }
 
 /**
  * Where the server is and how to authenticate (PARITY J1, J10). [token] is the Channel token;
- * [gatewayKey] the optional `X-Gateway-Key` (PROTOCOL.md §2.1).
+ * [gatewayKey] the optional `X-Gateway-Key` (PROTOCOL.md §2.1). [secure]: `https` and `wss`, for
+ * a server behind a TLS proxy or tunnel (`deploy/HOSTING.md`); off, plain `http` and `ws` on the LAN.
  */
 data class ServerSettings(
     val host: String = "",
@@ -21,18 +22,22 @@ data class ServerSettings(
     val token: String = "",
     val mode: ConnectionMode = ConnectionMode.AUTO,
     val gatewayKey: String = "",
+    val secure: Boolean = false,
 ) {
     /** Host and port are set; a token too when only the Channel server will do (a Gateway needs none). */
     val isComplete: Boolean
         get() = host.isNotBlank() && port in PORT_RANGE && (mode != ConnectionMode.CHANNEL || token.isNotBlank())
 
-    fun toEndpoint(): ServerEndpoint = ServerEndpoint(host.trim(), port, token.trim(), mode, gatewayKey.trim())
+    fun toEndpoint(): ServerEndpoint = ServerEndpoint(host.trim(), port, token.trim(), mode, gatewayKey.trim(), secure)
 
     override fun toString(): String =
-        "ServerSettings(host=$host, port=$port, token=${token.redacted()}, mode=$mode, gatewayKey=${gatewayKey.redacted()})"
+        "ServerSettings(host=$host, port=$port, token=${token.redacted()}, mode=$mode, gatewayKey=${gatewayKey.redacted()}, secure=$secure)"
 
     companion object {
         const val DEFAULT_PORT = 18790
+
+        /** The HTTPS port, which a public address such as a Cloudflare Tunnel uses. */
+        const val DEFAULT_SECURE_PORT = 443
         val PORT_RANGE = 1..65535
     }
 }
@@ -44,9 +49,11 @@ data class ServerEndpoint(
     val token: String,
     val mode: ConnectionMode = ConnectionMode.AUTO,
     val gatewayKey: String = "",
+    /** `https` and `wss` instead of `http` and `ws` ([ServerSettings.secure]). */
+    val secure: Boolean = false,
 ) {
     override fun toString(): String =
-        "ServerEndpoint(host=$host, port=$port, token=<redacted>, mode=$mode, gatewayKey=${gatewayKey.redacted()})"
+        "ServerEndpoint(host=$host, port=$port, token=<redacted>, mode=$mode, gatewayKey=${gatewayKey.redacted()}, secure=$secure)"
 }
 
 private fun String.redacted(): String = if (isEmpty()) "<empty>" else "<redacted>"

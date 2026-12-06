@@ -146,6 +146,17 @@ class DataStoreSettingsRepositoryTest {
     }
 
     @Test
+    fun `https is saved with the server and read back`() = runBlocking {
+        val file = File(folder.root, "settings.json")
+        val repo = repository(file, FakeCipher())
+
+        repo.updateServer(ServerSettings(host = "noxivision.example.com", port = 443, token = "t", secure = true))
+
+        assertThat(repo.current().server).isEqualTo(ServerSettings("noxivision.example.com", 443, "t", secure = true))
+        assertThat(file.readText()).contains("\"secure\":true")
+    }
+
+    @Test
     fun `blank token is stored as no token`() = runBlocking {
         val file = File(folder.root, "settings.json")
         val repo = repository(file, FakeCipher())

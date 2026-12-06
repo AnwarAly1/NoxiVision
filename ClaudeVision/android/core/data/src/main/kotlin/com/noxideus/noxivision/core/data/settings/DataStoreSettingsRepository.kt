@@ -36,6 +36,7 @@ class DataStoreSettingsRepository(
                     tokenCipher = tokenCipher,
                     mode = server.mode.stored(),
                     gatewayKeyCipher = gatewayKeyCipher,
+                    secure = server.secure,
                 ),
             )
         }
@@ -91,6 +92,7 @@ class DataStoreSettingsRepository(
                 token = token.orEmpty(),
                 mode = connectionMode(stored.server.mode),
                 gatewayKey = gatewayKey.orEmpty(),
+                secure = stored.server.secure,
             ),
             camera = FrameConfig(stored.camera.frameIntervalMs, stored.camera.jpegQuality).coerced(),
             speech = SpeechSettings(

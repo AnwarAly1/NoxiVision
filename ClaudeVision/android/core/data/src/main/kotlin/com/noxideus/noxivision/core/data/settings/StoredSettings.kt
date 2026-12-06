@@ -55,6 +55,8 @@ data class StoredServer(
     val mode: String = MODE_AUTO,
     /** Phase 7: the encrypted `X-Gateway-Key`, or null when none is set. */
     val gatewayKeyCipher: String? = null,
+    /** 2026-12-06: https and wss. Missing in older files, which then read as plain http. */
+    val secure: Boolean = false,
 ) {
     companion object {
         const val MODE_AUTO = "auto"

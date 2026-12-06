@@ -29,6 +29,12 @@ class ServerSettingsTest {
     }
 
     @Test
+    fun `endpoint keeps https`() {
+        assertThat(ServerSettings("noxivision.example.com", 443, "t", secure = true).toEndpoint().secure).isTrue()
+        assertThat(ServerSettings("mac.local", 18790, "t").toEndpoint().secure).isFalse()
+    }
+
+    @Test
     fun `toString never prints the token or the gateway key`() {
         assertThat(ServerSettings("h", 1, "s3cret-token", gatewayKey = "gw-s3cret").toString()).doesNotContain("s3cret")
         assertThat(ServerEndpoint("h", 1, "s3cret-token", gatewayKey = "gw-s3cret").toString()).doesNotContain("s3cret")

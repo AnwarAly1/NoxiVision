@@ -169,6 +169,7 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | J10 | — | — | Connection mode **Auto / Channel / Gateway**, plus gateway key (PROTOCOL §2.1, §3) **Δ** | P7 | L |
 | J11 | — | — | **"Hey Claude"** switch in Voice; switching it on asks for the microphone first (rationale, then the system prompt) and stays off if refused **Δ** | P8 | L |
 | J12 | — | — | **Location** page: "Share my location with Claude" (on by default; switching it on asks for the location first), Location access, Google Maps installed, "Start Maps from the background" ("Appear on top", opens its system page) (ARCHITECTURE §6.7) **Δ** (2026-12-06) | — | M |
+| J13 | — | — | **HTTPS** switch under the port (a pasted `https://` address turns it on, port 443): `https` and `wss` for a server behind a tunnel (ARCHITECTURE §6.2) **Δ** (2026-12-06) | — | S |
 
 ## K. Gateway mode
 
@@ -210,6 +211,7 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | A7 | Connect is idempotent | iOS can leave two sockets open |
 | A8, E8 | Permissions requested at the moment of use | Your quality rules |
 | B3 | Message ids `android-<ms>-<n>` | Opaque to the server; makes the source obvious in Claude's channel metadata |
+| J13 | HTTPS to the server (`https`, `wss`) | The owner's server runs on a remote box behind a Cloudflare Tunnel (`deploy/HOSTING.md`); iOS speaks only `http`/`ws` |
 | B4 | Reply edits update in place and are not spoken again | Decided 2026-12-04 |
 | B5 | `thinking` is displayed | Ready for when the server starts sending it |
 | B6 | Cancel + 120 s soft timeout on the awaiting-reply lock | iOS can lock up forever if Claude never calls `reply` |

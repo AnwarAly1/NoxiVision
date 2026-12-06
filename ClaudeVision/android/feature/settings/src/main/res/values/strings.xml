@@ -78,6 +78,8 @@
     <string name="settings_host">Address</string>
     <string name="settings_host_placeholder">192.168.x.x</string>
     <string name="settings_port">Port</string>
+    <string name="settings_secure">HTTPS</string>
+    <string name="settings_secure_short">On for an https:// address, such as a tunnel. Off for a computer on your Wi-Fi</string>
     <string name="settings_token">Token</string>
     <string name="settings_token_show">Show token</string>
     <string name="settings_token_hide">Hide token</string>

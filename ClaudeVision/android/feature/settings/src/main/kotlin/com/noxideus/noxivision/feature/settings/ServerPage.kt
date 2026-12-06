@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -25,8 +27,10 @@ import com.noxideus.noxivision.core.model.ServerType
 import com.noxideus.noxivision.core.network.ConnectionTestResult
 import com.noxideus.noxivision.core.ui.component.ButtonStyle
 import com.noxideus.noxivision.core.ui.component.FormTextRow
+import com.noxideus.noxivision.core.ui.component.ListRow
 import com.noxideus.noxivision.core.ui.component.NoxiButton
 import com.noxideus.noxivision.core.ui.component.NoxiCard
+import com.noxideus.noxivision.core.ui.component.NoxiSwitch
 import com.noxideus.noxivision.core.ui.component.RowDivider
 import com.noxideus.noxivision.core.ui.component.Section
 import com.noxideus.noxivision.core.ui.component.SectionFooter
@@ -39,6 +43,7 @@ import com.noxideus.noxivision.core.ui.theme.Graphite
 internal class ServerActions(
     val onHostChange: (String) -> Unit,
     val onPortChange: (String) -> Unit,
+    val onSecureChange: (Boolean) -> Unit,
     val onTokenChange: (String) -> Unit,
     val onToggleTokenVisible: () -> Unit,
     val onModeChange: (ConnectionMode) -> Unit,
@@ -49,7 +54,8 @@ internal class ServerActions(
 )
 
 /**
- * Server (PARITY J1–J3, J10): where the computer is, which server it runs, the secret each server
+ * Server (PARITY J1–J3, J10): where the computer is (an address on the Wi-Fi, or an https one such
+ * as a Cloudflare Tunnel), which server it runs, the secret each server
  * asks for, then Save and Test side by side and what the test found. The fields are form rows: the
  * name on the left, the value typed on the right.
  */
@@ -72,6 +78,14 @@ internal fun ServerContent(state: SettingsUiState, actions: ServerActions) {
             onValueChange = actions.onPortChange,
             error = state.portError?.let { errorText(it, R.string.settings_error_port_invalid) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+        )
+        RowDivider()
+        ListRow(
+            title = stringResource(R.string.settings_secure),
+            subtitle = stringResource(R.string.settings_secure_short),
+            // The row handles the tap, so TalkBack reads one switch with its name.
+            trailing = { NoxiSwitch(checked = state.secure, onCheckedChange = null) },
+            modifier = Modifier.toggleable(value = state.secure, role = Role.Switch, onValueChange = actions.onSecureChange),
         )
     }
     Section(title = stringResource(R.string.settings_server_type), footer = stringResource(modeHelp(state.mode))) {

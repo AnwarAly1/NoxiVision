@@ -106,6 +106,8 @@ class StoredSettingsSerializerTest {
         val json = """{"server":{"host":"mac.local"},"fromTheFuture":{"x":1}}"""
         val value = StoredSettingsSerializer.readFrom(ByteArrayInputStream(json.toByteArray()))
         assertThat(value).isEqualTo(StoredSettings(server = StoredServer(host = "mac.local")))
+        // A file from before HTTPS existed reads as plain http.
+        assertThat(value.server.secure).isFalse()
     }
 
     @Test

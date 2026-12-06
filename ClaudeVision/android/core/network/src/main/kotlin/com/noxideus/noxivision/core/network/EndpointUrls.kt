@@ -4,13 +4,16 @@ import com.noxideus.noxivision.core.model.ServerEndpoint
 import com.noxideus.noxivision.core.model.ServerSettings
 import okhttp3.HttpUrl
 
-/** URL building for user-entered hosts (IP, hostname, IPv6). Plain HTTP on the LAN. */
+/**
+ * URL building for user-entered hosts (IP, hostname, IPv6): plain HTTP on the LAN, or HTTPS when
+ * the server is behind a TLS proxy or tunnel ([ServerEndpoint.secure]).
+ */
 object EndpointUrls {
 
-    fun httpBase(endpoint: ServerEndpoint): HttpUrl? = httpBase(endpoint.host, endpoint.port)
+    fun httpBase(endpoint: ServerEndpoint): HttpUrl? = httpBase(endpoint.host, endpoint.port, endpoint.secure)
 
-    fun httpBase(host: String, port: Int): HttpUrl? = try {
-        HttpUrl.Builder().scheme("http").host(host.trim()).port(port).build()
+    fun httpBase(host: String, port: Int, secure: Boolean = false): HttpUrl? = try {
+        HttpUrl.Builder().scheme(if (secure) "https" else "http").host(host.trim()).port(port).build()
     } catch (e: IllegalArgumentException) {
         null
     }
@@ -18,7 +21,7 @@ object EndpointUrls {
     fun isValidHost(host: String): Boolean =
         host.isNotBlank() && httpBase(host, ServerSettings.DEFAULT_PORT) != null
 
-    /** OkHttp maps http → ws for WebSocket requests. */
+    /** OkHttp maps http → ws and https → wss for WebSocket requests. */
     fun webSocket(base: HttpUrl): HttpUrl = base.newBuilder().addPathSegment("ws").build()
 
     fun health(base: HttpUrl): HttpUrl = base.newBuilder().addPathSegment("health").build()

@@ -12,10 +12,19 @@ class HostInputTest {
     }
 
     @Test
-    fun `pasted URLs give host and port`() {
-        assertThat(HostInput.parse("http://192.168.1.20:18790/")).isEqualTo(HostInput.Parsed("192.168.1.20", 18790))
-        assertThat(HostInput.parse("ws://mac.local:18791/ws?token=abc")).isEqualTo(HostInput.Parsed("mac.local", 18791))
-        assertThat(HostInput.parse("HTTPS://mac.local")).isEqualTo(HostInput.Parsed("mac.local", null))
+    fun `pasted URLs give host, port and whether the scheme is secure`() {
+        assertThat(HostInput.parse("http://192.168.1.20:18790/")).isEqualTo(HostInput.Parsed("192.168.1.20", 18790, secure = false))
+        assertThat(HostInput.parse("ws://mac.local:18791/ws?token=abc")).isEqualTo(HostInput.Parsed("mac.local", 18791, secure = false))
+        assertThat(HostInput.parse("HTTPS://mac.local")).isEqualTo(HostInput.Parsed("mac.local", null, secure = true))
+        assertThat(HostInput.parse("https://noxivision.example.com/health"))
+            .isEqualTo(HostInput.Parsed("noxivision.example.com", null, secure = true))
+        assertThat(HostInput.parse("wss://noxivision.example.com:8443/ws")).isEqualTo(HostInput.Parsed("noxivision.example.com", 8443, secure = true))
+    }
+
+    @Test
+    fun `no scheme says nothing about https`() {
+        assertThat(HostInput.parse("noxivision.example.com").secure).isNull()
+        assertThat(HostInput.parse("192.168.1.20:18790").secure).isNull()
     }
 
     @Test

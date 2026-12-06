@@ -64,6 +64,8 @@ data class SettingsUiState(
     val loaded: Boolean = false,
     val host: String = "",
     val port: String = ServerSettings.DEFAULT_PORT.toString(),
+    /** HTTPS (a tunnel or TLS proxy) or plain HTTP on the LAN. Saved with Save, like the address. */
+    val secure: Boolean = false,
     val token: String = "",
     val tokenVisible: Boolean = false,
     /** Auto / Channel / Gateway (PARITY J10). Saved with Save, like the address. */
@@ -166,6 +168,7 @@ class SettingsViewModel @Inject constructor(
                     loaded = true,
                     host = current.server.host,
                     port = current.server.port.toString(),
+                    secure = current.server.secure,
                     token = current.server.token,
                     mode = current.server.mode,
                     gatewayKey = current.server.gatewayKey,
@@ -432,6 +435,16 @@ class SettingsViewModel @Inject constructor(
 
     fun onPortChange(value: String) = edit { it.copy(port = value.filter(Char::isDigit).take(5), portError = null) }
 
+    /** HTTPS on or off. The port follows when it was the other one's default (18790 and 443). */
+    fun onSecureChange(on: Boolean) = edit {
+        val port = when {
+            on && it.port == ServerSettings.DEFAULT_PORT.toString() -> ServerSettings.DEFAULT_SECURE_PORT.toString()
+            !on && it.port == ServerSettings.DEFAULT_SECURE_PORT.toString() -> ServerSettings.DEFAULT_PORT.toString()
+            else -> it.port
+        }
+        it.copy(secure = on, port = port, portError = null)
+    }
+
     fun onTokenChange(value: String) = edit { it.copy(token = value, tokenError = null) }
 
     fun onToggleTokenVisible() = _state.update { it.copy(tokenVisible = !it.tokenVisible) }
@@ -521,16 +534,24 @@ class SettingsViewModel @Inject constructor(
 
     private fun isDirty(state: SettingsUiState): Boolean {
         val parsed = HostInput.parse(state.host)
-        val port = parsed.port ?: state.port.toIntOrNull()
-        return parsed.host != saved.host || port != saved.port || state.token.trim() != saved.token ||
+        val port = parsed.port ?: parsed.defaultPort() ?: state.port.toIntOrNull()
+        val secure = parsed.secure ?: state.secure
+        return parsed.host != saved.host || port != saved.port || secure != saved.secure || state.token.trim() != saved.token ||
             state.mode != saved.mode || state.gatewayKey.trim() != saved.gatewayKey
     }
 
-    /** Normalizes the form (a pasted URL fills host and port) and returns the settings, or null with errors shown. */
+    /** A pasted `https://` or `wss://` address without a port means 443; other schemes keep the port field. */
+    private fun HostInput.Parsed.defaultPort(): Int? = ServerSettings.DEFAULT_SECURE_PORT.takeIf { secure == true }
+
+    /**
+     * Normalizes the form (a pasted URL fills host and port, and its scheme sets HTTPS) and returns
+     * the settings, or null with errors shown.
+     */
     private fun validate(requireToken: Boolean): ServerSettings? {
         val current = _state.value
         val parsed = HostInput.parse(current.host)
-        val portText = parsed.port?.toString() ?: current.port
+        val secure = parsed.secure ?: current.secure
+        val portText = (parsed.port ?: parsed.defaultPort())?.toString() ?: current.port
         val port = portText.toIntOrNull()
         val token = current.token.trim()
 
@@ -550,12 +571,20 @@ class SettingsViewModel @Inject constructor(
             it.copy(
                 host = parsed.host,
                 port = portText,
+                secure = secure,
                 hostError = hostError,
                 portError = portError,
                 tokenError = tokenError,
             )
         }
         if (hostError != null || portError != null || tokenError != null || port == null) return null
-        return ServerSettings(host = parsed.host, port = port, token = token, mode = current.mode, gatewayKey = current.gatewayKey.trim())
+        return ServerSettings(
+            host = parsed.host,
+            port = port,
+            token = token,
+            mode = current.mode,
+            gatewayKey = current.gatewayKey.trim(),
+            secure = secure,
+        )
     }
 }

@@ -104,6 +104,7 @@ fun SettingsPageScreen(
                 actions = ServerActions(
                     onHostChange = viewModel::onHostChange,
                     onPortChange = viewModel::onPortChange,
+                    onSecureChange = viewModel::onSecureChange,
                     onTokenChange = viewModel::onTokenChange,
                     onToggleTokenVisible = viewModel::onToggleTokenVisible,
                     onModeChange = viewModel::onModeChange,
