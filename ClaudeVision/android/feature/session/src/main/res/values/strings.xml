@@ -71,7 +71,7 @@
     <string name="session_banner_no_voice">No voice could read the reply aloud. Check Android\'s text-to-speech settings.</string>
     <string name="session_banner_wake_word_unavailable">“Hey Claude” can\'t listen on this phone. The mic button still works.</string>
     <string name="session_wake_title">Say “Hey Claude”</string>
-    <string name="session_wake_body">Only the phone listens, for its name. The camera starts when you call, and stops when the conversation is over.</string>
+    <string name="session_wake_body">Only the phone listens, for its name. A chime tells you it\'s listening. The camera starts when you call, and stops when the conversation is over.</string>
     <string name="session_wake_mic_title">“Hey Claude” needs the microphone</string>
     <string name="session_wake_mic_body">Tap the mic button to allow it.</string>
     <string name="session_banner_bluetooth_denied">The glasses need Nearby devices access to connect over Bluetooth.</string>

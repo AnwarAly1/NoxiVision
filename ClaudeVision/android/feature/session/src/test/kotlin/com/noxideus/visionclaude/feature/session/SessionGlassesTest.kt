@@ -37,7 +37,7 @@ class SessionGlassesTest {
         val controller = SessionController(
             transport, FakeSettingsRepository(CONFIGURED), FakeModesRepository(), permissions, requester, FakeNetworkMonitor(),
             FakeBackgroundSession(startsService = false), phone, glassesFrames, glasses, FakeCodeReader(), stt, FakeSpeechOutput(), router,
-            FakeWakeWordListener(), FakeWakeTone(), FakeClock(now = 1_000), backgroundScope,
+            FakeWakeWordListener(), FakeEarcons(), FakeClock(now = 1_000), backgroundScope,
         )
         if (connected) transport.connection.value = ConnectionState.Connected
         controller.onUiStarted()

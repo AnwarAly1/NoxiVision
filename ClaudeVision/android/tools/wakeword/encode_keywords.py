@@ -12,13 +12,11 @@ Check: run it without phrases; it must reproduce the model's sample `keywords.tx
         media/audio/src/main/assets/wakeword/keywords.txt "HEY CLAUDE" "HI CLAUDE" ...
 
 The model dir is the unpacked
-sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile.tar.bz2 (kws-models release).
+sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2 (kws-models release). Each phrase is
+tagged with itself ("HEY CLAUD" -> @HEY_CLAUD), so the app's log says which one was heard.
 """
 import struct
 import sys
-
-TAG = "@HEY_CLAUDE"
-
 
 def _varint(b, i):
     result = shift = 0
@@ -115,7 +113,7 @@ def main(argv):
     print(f"{len(expected)}/{len(expected)} sample keywords reproduced", file=sys.stderr)
     if len(argv) < 4:
         return
-    lines = [f"{encode(phrase, pieces)} {TAG}" for phrase in argv[3:]]
+    lines = [f"{encode(phrase, pieces)} @{'_'.join(phrase.upper().split())}" for phrase in argv[3:]]
     with open(argv[2], "w", encoding="utf-8") as out:
         out.write("\n".join(lines) + "\n")
     for phrase, line in zip(argv[3:], lines):

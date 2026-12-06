@@ -17,11 +17,14 @@ class WakePhraseTest {
     fun `common mishearings of Claude go too`() {
         assertThat(stripWakePhrase("Cloud what's on the menu")).isEqualTo("What's on the menu")
         assertThat(stripWakePhrase("hey clod, translate this")).isEqualTo("Translate this")
+        assertThat(stripWakePhrase("high cloud what is this")).isEqualTo("What is this")
+        assertThat(stripWakePhrase("Hey claw, read it")).isEqualTo("Read it")
     }
 
     @Test
     fun `French and Arabic`() {
         assertThat(stripWakePhrase("Claude, c'est quoi ?")).isEqualTo("C'est quoi ?")
+        assertThat(stripWakePhrase("Eh Claude, regarde ça")).isEqualTo("Regarde ça")
         assertThat(stripWakePhrase("هاي كلود، ما هذا؟")).isEqualTo("ما هذا؟")
     }
 

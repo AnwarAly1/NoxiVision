@@ -59,7 +59,7 @@
     <string name="settings_language_checking">Checking the phone\'s languages…</string>
     <string name="settings_pause">Pause before sending</string>
     <string name="settings_wake_word">“Hey Claude”</string>
-    <string name="settings_wake_word_help">Say it to start talking. Until then only the phone listens, for its name, and the camera stays off. Uses the phone\'s mic, also with the glasses.</string>
+    <string name="settings_wake_word_help">Say it to start talking: a chime tells you it\'s listening. Say “Claude” the English way, like “klawd”. Until then only the phone listens, for its name, and the camera stays off. Uses the phone\'s mic, also with the glasses.</string>
     <string name="settings_wake_word_mic_denied">“Hey Claude” needs the microphone to listen for its name.</string>
     <string name="settings_wake_word_mic_denied_settings">The microphone is off for VisionClaude. Turn it on in app settings to use “Hey Claude”.</string>
     <string name="settings_pause_value">%1$.1f s</string>

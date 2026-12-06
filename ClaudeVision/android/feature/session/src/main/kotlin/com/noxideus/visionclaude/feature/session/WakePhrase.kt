@@ -15,6 +15,6 @@ internal fun stripWakePhrase(heard: String): String {
 
 /** "Claude" as recognizers write it in English and French, and in Arabic script. */
 private val WAKE_PHRASE = Regex(
-    """^\s*(?:(?:hey|hi|hay|hé|ok|okay|هاي|هلا|يا)[\s,]+)?(?:claude|claud|clod|cloud|clyde|clawed|كلود)(?![\p{L}\p{N}])[\s,.!?;:،-]*""",
+    """^\s*(?:(?:hey|hi|high|hay|hé|eh|ok|okay|هاي|هلا|يا)[\s,]+)?(?:claude|claud|clod|cloud|clyde|clawed|claw|clog|كلود)(?![\p{L}\p{N}])[\s,.!?;:،-]*""",
     RegexOption.IGNORE_CASE,
 )

@@ -10,6 +10,8 @@ import com.noxideus.visionclaude.core.model.Clock
 import com.noxideus.visionclaude.core.model.CodeReader
 import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.DetectedCode
+import com.noxideus.visionclaude.core.model.Earcon
+import com.noxideus.visionclaude.core.model.Earcons
 import com.noxideus.visionclaude.core.model.FrameConfig
 import com.noxideus.visionclaude.core.model.FrameSource
 import com.noxideus.visionclaude.core.model.FrameSourceStatus
@@ -36,7 +38,6 @@ import com.noxideus.visionclaude.core.model.SttEvent
 import com.noxideus.visionclaude.core.model.TranscriptEntry
 import com.noxideus.visionclaude.core.model.TurnState
 import com.noxideus.visionclaude.core.model.VisionMode
-import com.noxideus.visionclaude.core.model.WakeTone
 import com.noxideus.visionclaude.core.model.WakeWord
 import com.noxideus.visionclaude.core.model.WakeWordListener
 import com.noxideus.visionclaude.core.model.WakeWordState
@@ -246,7 +247,7 @@ class SessionController @Inject constructor(
     private val speechOutput: SpeechOutput,
     private val audioRouter: AudioRouter,
     private val wakeWord: WakeWordListener,
-    private val wakeTone: WakeTone,
+    private val earcons: Earcons,
     private val clock: Clock,
     @param:ApplicationScope private val scope: CoroutineScope,
 ) : SessionConnection {
@@ -1051,7 +1052,14 @@ class SessionController @Inject constructor(
             listenAgain(audioSinceMs)
             if (!hold) startNoSpeechTimer()
             beginConversation()
+            // Wake mode, as "Hey Meta": a chime says the mic is open, after the phrase and for a follow-up.
+            cue(Earcon.LISTENING)
         }
+    }
+
+    /** Wake mode's chimes ([Earcons]); without wake mode the screen shows the same. */
+    private fun cue(earcon: Earcon) {
+        if (wakeMode.value) earcons.play(earcon)
     }
 
     private fun startNoSpeechTimer() {
@@ -1059,7 +1067,10 @@ class SessionController @Inject constructor(
         noSpeechJob = scope.launch {
             delay(NO_SPEECH_TIMEOUT_MS)
             val current = _state.value
-            if (current.listening && !current.holdToTalk && current.partial.isBlank()) endListening()
+            if (current.listening && !current.holdToTalk && current.partial.isBlank()) {
+                endListening()
+                cue(Earcon.CLOSED)
+            }
         }
     }
 
@@ -1142,7 +1153,12 @@ class SessionController @Inject constructor(
                         refreshMicAccess()
                         showBanner(SessionBanner.MicDenied(permanently = false))
                     }
-                    else -> if (heard.isNotBlank()) sendUtterance(heard) else showBanner(SessionBanner.SpeechError(event.error))
+                    else -> if (heard.isNotBlank()) {
+                        sendUtterance(heard)
+                    } else {
+                        showBanner(SessionBanner.SpeechError(event.error))
+                        cue(Earcon.CLOSED)
+                    }
                 }
             }
         }
@@ -1169,6 +1185,7 @@ class SessionController @Inject constructor(
         // The recognizer heard the mic from just before the wake phrase ended, so "… Claude" may lead.
         val text = if (afterWake) stripWakePhrase(heard) else heard
         afterWake = false
+        cue(if (text.isBlank()) Earcon.CLOSED else Earcon.HEARD)
         if (text.isNotBlank()) sendText(text)
     }
 
@@ -1258,7 +1275,7 @@ class SessionController @Inject constructor(
     }
 
     /**
-     * The wake phrase was heard: a short tone, then the mic listens from just after the phrase. The
+     * The wake phrase was heard: a chime, and the mic listens from just after the phrase. The
      * recognizer takes the mic over before the wake word lets go of it, so no word in between is lost.
      */
     private fun onWake(wake: WakeWord) {
@@ -1266,7 +1283,6 @@ class SessionController @Inject constructor(
         if (!wakeMode.value || current.connection != ConnectionState.Connected || !sessionRunning()) return
         if (conversation.value || current.listening || current.awaitingReply || current.speaking) return
         Log.d(TAG, "wake word: conversation starts")
-        wakeTone.play()
         startListening(hold = false, userInitiated = false, audioSinceMs = wake.heardAtMs - WAKE_PREROLL_MS)
         if (_state.value.listening) wakeWord.stop()
     }

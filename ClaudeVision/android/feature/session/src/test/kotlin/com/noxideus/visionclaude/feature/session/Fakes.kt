@@ -8,6 +8,8 @@ import com.noxideus.visionclaude.core.model.AudioRouter
 import com.noxideus.visionclaude.core.model.Clock
 import com.noxideus.visionclaude.core.model.CodeReader
 import com.noxideus.visionclaude.core.model.DetectedCode
+import com.noxideus.visionclaude.core.model.Earcon
+import com.noxideus.visionclaude.core.model.Earcons
 import com.noxideus.visionclaude.core.model.ConnectionState
 import com.noxideus.visionclaude.core.model.FrameConfig
 import com.noxideus.visionclaude.core.model.FrameSource
@@ -32,7 +34,6 @@ import com.noxideus.visionclaude.core.model.SpeechOutput
 import com.noxideus.visionclaude.core.model.SpeechSettings
 import com.noxideus.visionclaude.core.model.SpeechToText
 import com.noxideus.visionclaude.core.model.SttEvent
-import com.noxideus.visionclaude.core.model.WakeTone
 import com.noxideus.visionclaude.core.model.WakeWord
 import com.noxideus.visionclaude.core.model.WakeWordListener
 import com.noxideus.visionclaude.core.model.WakeWordState
@@ -202,11 +203,11 @@ class FakeWakeWordListener(private val stt: FakeSpeechToText? = null) : WakeWord
     }
 }
 
-class FakeWakeTone : WakeTone {
-    var plays = 0
+class FakeEarcons : Earcons {
+    val played = mutableListOf<Earcon>()
 
-    override fun play() {
-        plays++
+    override fun play(earcon: Earcon) {
+        played += earcon
     }
 }
 

@@ -405,12 +405,34 @@ and only launch the app, so the app listens for its own phrase.
   first decodes of each installed version run under a mark in no-backup
   storage. If the app ended during them, the next start reports the wake word
   as failed (a banner) instead of crashing again. An update tries again.
-- **Phrases:** `assets/wakeword/keywords.txt` lists "hey Claude", "hi Claude",
-  and "hey clod" / "hey clawed" (the same sounds spelled differently). Each is
-  written as the model's word pieces by `tools/wakeword/encode_keywords.py`, a
-  SentencePiece unigram encoder that uses only the standard library and first
-  checks that it reproduces the model's sample keywords. Score 1.5, threshold
-  0.25: sherpa-onnx's defaults, to be tuned on the S26.
+- **Phrases:** the spotter only fires on a phrase written exactly as the
+  model's word pieces, and the model never writes the name "Claude" as the
+  dictionary does (`▁C LA U DE`). Run as a plain recognizer on the S26 with the
+  phone's own English voices (2026-12-06), it wrote "Hey Claude" as "hey
+  claud", "hey cloud", "hey clawed", "hey clog", "hay clod", "high cloud" (for
+  "hi Claude") and a few more. So `assets/wakeword/keywords.txt` lists those 23
+  spellings, each tagged with itself so the log says which one was heard. The
+  first list (2026-12-05) led with the dictionary spelling, which never fired;
+  only its "hey clawed" and "hey clod" lines did. The lines are written by
+  `tools/wakeword/encode_keywords.py`, a SentencePiece unigram encoder that
+  uses only the standard library and first checks that it reproduces the
+  model's sample keywords. Each spelling matches its canonical split.
+- **Threshold:** 0.15, score 1.5. Measured with the phone's voices: eight
+  offline US English voices, five "Hey Claude" sentences each, and ordinary
+  sentences plus a paragraph of speech.
+
+  | | English "Hey Claude" | False wakes |
+  | --- | --- | --- |
+  | First list, 0.25 | 7 of 12 (3 voices) | "Hey Clyde" once |
+  | New list, 0.25 | 39 of 40 | "Hey Clyde" (5 of 8 voices), "They clawed …" once |
+  | New list, 0.15 | 40 of 40 | the same |
+  | New list, 0.15, score 2.5 | 38 of 40 | 18, including ordinary speech |
+
+  No spelling caught "Claude" alone without waking on "Claudia", "clouds"
+  or "closed" in the paragraph, so a phrase always starts with a greeting.
+  The French and Arabic voices saying "Hey Claude" were heard 2 times in 15:
+  the model hears a French "Claude" as "clue" or "include", which can't be
+  phrases. The English pronunciation ("klawd") is the one to use.
 - **Mic:** always the phone's, through `MicFeed`, the single `AudioRecord`
   speech recognition already uses (§6.3). The spotter reads every chunk
   (`setTap`). The glasses' mic is their Bluetooth hands-free link: held open
@@ -427,14 +449,26 @@ and only launch the app, so the app listens for its own phrase.
   so the question must come after the tone.
 - **A conversation:**
   1. The phrase is heard.
-  2. A tone plays (`ToneGenerator`, media stream, so the glasses play it).
-  3. The app listens, and sends what was said.
+  2. A rising chime plays: the mic is open.
+  3. The app listens. A soft note says the question was heard, and it goes
+     to Claude.
   4. The reply is read aloud.
   5. The app listens again for a follow-up (E6).
-  6. After 8 s with no words the mic closes. Two seconds later the
-     conversation is over: the camera stops and the spotter listens again.
+  6. After 8 s with no words the mic closes, with a falling chime. Two
+     seconds later the conversation is over: the camera stops and the spotter
+     listens again.
 
   A mic tap or a typed message also starts a conversation.
+- **Chimes** (`ChimeEarcons`), as Meta's glasses give for "Hey Meta": rising
+  (C6 then G6) each time the mic opens in wake mode, after the phrase and for
+  a follow-up; one soft E6 when the question is heard; falling (G6 then C6)
+  when the mic closes without a question (nothing said, only the phrase, or a
+  recognizer error). They are bell tones made in code and played with
+  `AudioTrack` on the media stream, as replies are, so they follow the media
+  volume and play in the glasses when the glasses are the media output. Each
+  starts with 180 ms of silence: an idle Bluetooth output clips the start of a
+  sound that short while it wakes, and the first build's 200 ms
+  `ToneGenerator` beep could be lost entirely. No chimes without wake mode.
 - **Camera:** runs only during a conversation, and the phone camera only with
   the app on screen (§8). A message waits up to 6 s for the starting camera's
   first frame (the glasses take 3–4 s), and goes without one if the camera
@@ -698,10 +732,15 @@ Phases 1–5 have **no dependency on DAT, Meta accounts or glasses**. The
   app's settings and native libraries, then:
   - decodes 10 s of noise without a wake;
   - spots "light up" in the model archive's sample recording;
-  - does not hear "Hey Claude" in that recording.
+  - does not hear "Hey Claude" in that recording;
+  - hears "Hey Claude" in four sentences said by up to eight of the phone's
+    offline English voices (at most 1 in 10 missed), written to WAV by the
+    system TTS (`WakeWordVoicesTest`, skipped without such voices);
+  - does not wake on ordinary sentences and a paragraph in those voices.
 
-  Run it whenever the model or sherpa-onnx changes. It ends with "Process
-  crashed" on the bad `-mobile` model.
+  Run it whenever the model, the phrases, the threshold or sherpa-onnx
+  changes. It ends with "Process crashed" on the bad `-mobile` model, and the
+  voices test fails on the first phrase list (7 of 32 missed).
 - **Device checklist per phase** (manual on the S26 Ultra): permissions,
   routing, screen-off, Samsung battery behavior.
 - **Voice on the emulator** (Phase 4, when the phone is not at hand): an API 36

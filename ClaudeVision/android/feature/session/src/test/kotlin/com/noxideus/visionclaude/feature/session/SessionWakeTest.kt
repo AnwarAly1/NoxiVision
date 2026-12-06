@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.noxideus.visionclaude.core.model.BuiltInModes
 import com.noxideus.visionclaude.core.model.ConnectionFailure
 import com.noxideus.visionclaude.core.model.ConnectionState
+import com.noxideus.visionclaude.core.model.Earcon
 import com.noxideus.visionclaude.core.model.FrameError
 import com.noxideus.visionclaude.core.model.FrameSourceStatus
 import com.noxideus.visionclaude.core.model.FrameSourceType
@@ -42,12 +43,12 @@ class SessionWakeTest {
     private val output = FakeSpeechOutput()
     private val router = FakeAudioRouter()
     private val wake = FakeWakeWordListener(stt)
-    private val tone = FakeWakeTone()
+    private val earcons = FakeEarcons()
 
     private fun TestScope.controller(connected: Boolean = true): SessionController {
         val controller = SessionController(
             transport, settings, FakeModesRepository(), permissions, PermissionCoordinator(), FakeNetworkMonitor(), background,
-            phone, glassesFrames, FakeGlassesManager(), FakeCodeReader(), stt, output, router, wake, tone, FakeClock(now = 1_000),
+            phone, glassesFrames, FakeGlassesManager(), FakeCodeReader(), stt, output, router, wake, earcons, FakeClock(now = 1_000),
             backgroundScope,
         )
         if (connected) transport.connection.value = ConnectionState.Connected
@@ -117,7 +118,7 @@ class SessionWakeTest {
         assertThat(wake.calls).containsExactly("start", "stop").inOrder()
 
         wake.hear(atMs = 50_000)
-        assertThat(tone.plays).isEqualTo(0)
+        assertThat(earcons.played).isEmpty()
         assertThat(controller.state.value.listening).isFalse()
     }
 
@@ -163,11 +164,11 @@ class SessionWakeTest {
     // ---------------------------------------------------------------------------------------
 
     @Test
-    fun `hey Claude plays the tone, listens from just before it was heard, and starts the camera`() = runWakeTest {
+    fun `hey Claude chimes, listens from just before it was heard, and starts the camera`() = runWakeTest {
         val controller = controller()
         wake.hear(atMs = 50_000)
 
-        assertThat(tone.plays).isEqualTo(1)
+        assertThat(earcons.played).containsExactly(Earcon.LISTENING)
         assertThat(controller.state.value.listening).isTrue()
         assertThat(stt.audioSince).containsExactly(50_000 - WAKE_PREROLL_MS)
         assertThat(router.calls).contains("listen")
@@ -203,6 +204,27 @@ class SessionWakeTest {
         say("Hey Claude")
         assertThat(transport.sent).isEmpty()
         assertThat(controller.state.value.awaitingReply).isFalse()
+        assertThat(earcons.played).containsExactly(Earcon.LISTENING, Earcon.CLOSED).inOrder()
+    }
+
+    @Test
+    fun `a question heard chimes once more`() = runWakeTest {
+        controller()
+        cameraReady()
+        wake.hear(atMs = 50_000)
+        say("Claude, what is this?")
+        assertThat(earcons.played).containsExactly(Earcon.LISTENING, Earcon.HEARD).inOrder()
+    }
+
+    @Test
+    fun `without wake mode the mic makes no sound`() = runWakeTest {
+        setWakeWord(false)
+        val controller = controller()
+        cameraReady()
+        controller.onMicTap()
+        say("What is this?")
+        assertThat(transport.sent).hasSize(1)
+        assertThat(earcons.played).isEmpty()
     }
 
     @Test
@@ -210,7 +232,7 @@ class SessionWakeTest {
         controller()
         wake.hear(atMs = 50_000)
         wake.hear(atMs = 51_000)
-        assertThat(tone.plays).isEqualTo(1)
+        assertThat(earcons.played).containsExactly(Earcon.LISTENING)
         assertThat(stt.starts).hasSize(1)
     }
 
@@ -314,6 +336,8 @@ class SessionWakeTest {
         // Nothing said: the mic closes, and a moment later the conversation is over.
         advanceTimeBy(NO_SPEECH_TIMEOUT_MS)
         assertThat(controller.state.value.listening).isFalse()
+        // The mic's chimes, as "Hey Meta": open, question heard, open again for a follow-up, closed.
+        assertThat(earcons.played).containsExactly(Earcon.LISTENING, Earcon.HEARD, Earcon.LISTENING, Earcon.CLOSED).inOrder()
         assertThat(controller.state.value.conversation).isTrue()
         advanceTimeBy(CONVERSATION_QUIET_MS + 1)
         assertThat(controller.state.value.conversation).isFalse()

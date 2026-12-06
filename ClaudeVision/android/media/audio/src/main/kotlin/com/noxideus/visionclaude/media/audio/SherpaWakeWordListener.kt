@@ -262,9 +262,13 @@ class SherpaWakeWordListener @Inject internal constructor(
 
 private const val MODEL_DIR = "wakeword"
 
-/** sherpa-onnx's defaults; to be tuned on the S26 with real voices (ARCHITECTURE.md §6.6). */
+/**
+ * Measured on the S26 with the phone's voices (ARCHITECTURE.md §6.6): at 0.15 every English "Hey
+ * Claude" was heard, against 39 of 40 at sherpa-onnx's default 0.25, with the same false wakes. A
+ * higher score did not hear more English and woke on ordinary speech.
+ */
 private const val KEYWORDS_SCORE = 1.5f
-private const val KEYWORDS_THRESHOLD = 0.25f
+private const val KEYWORDS_THRESHOLD = 0.15f
 
 /** The spotter's model and phrases, from the app's assets (also used by the on-device tests). */
 internal fun wakeWordConfig() = KeywordSpotterConfig(

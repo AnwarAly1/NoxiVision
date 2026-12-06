@@ -4,12 +4,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.k2fsa.sherpa.onnx.KeywordSpotter
-import com.k2fsa.sherpa.onnx.OnlineStream
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.random.Random
 
 /**
@@ -29,9 +26,8 @@ class WakeWordModelTest {
     @Test
     fun decodesTenSecondsOfQuietNoiseWithoutAWake() {
         val random = Random(42)
-        val noise = FloatArray(10 * RATE) { (random.nextFloat() - 0.5f) * 0.01f }
-        val stream = spotter.createStream()
-        val result = spot(stream, noise)
+        val noise = FloatArray(10 * MicFeed.SAMPLE_RATE) { (random.nextFloat() - 0.5f) * 0.01f }
+        val result = spotter.spot(noise)
         assertThat(result.decodes).isAtLeast(25)
         assertThat(result.heard).isEmpty()
     }
@@ -39,66 +35,19 @@ class WakeWordModelTest {
     @Test
     fun spotsAPhraseInRealSpeech() {
         // "After early nightfall the yellow lamps would light up here and there …"
-        val stream = spotter.createStream("▁ L IGHT ▁UP @LIGHT_UP")
-        val result = spot(stream, speech())
+        val result = spotter.spot(speech(), keywords = "▁ L IGHT ▁UP @LIGHT_UP")
         assertThat(result.heard).containsExactly("LIGHT_UP")
     }
 
     @Test
     fun theSameSpeechIsNotHeyClaude() {
-        val result = spot(spotter.createStream(), speech())
-        assertThat(result.heard).isEmpty()
-    }
-
-    private class Spotted(val heard: List<String>, val decodes: Int)
-
-    /** Feeds [samples] then 2 s of silence in 100 ms batches, as the app does. */
-    private fun spot(stream: OnlineStream, samples: FloatArray): Spotted {
-        val heard = mutableListOf<String>()
-        var decodes = 0
-        val all = samples + FloatArray(2 * RATE)
-        var start = 0
-        while (start < all.size) {
-            val end = minOf(start + RATE / 10, all.size)
-            stream.acceptWaveform(all.copyOfRange(start, end), RATE)
-            start = end
-            while (spotter.isReady(stream)) {
-                spotter.decode(stream)
-                decodes++
-                val keyword = spotter.getResult(stream).keyword
-                if (keyword.isNotEmpty()) {
-                    heard += keyword
-                    spotter.reset(stream)
-                }
-            }
-        }
-        stream.release()
-        return Spotted(heard, decodes)
+        assertThat(spotter.spot(speech()).heard).isEmpty()
     }
 
     /** The model archive's sample 0.wav: 16 kHz mono 16-bit PCM. */
     private fun speech(): FloatArray {
-        val bytes = assets.open("wakeword-test/light-up.wav").use { it.readBytes() }
-        val wav = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        // RIFF chunks after the 12-byte header; the samples are in "data".
-        var at = 12
-        while (at + 8 <= bytes.size) {
-            val id = String(bytes, at, 4, Charsets.US_ASCII)
-            val size = wav.getInt(at + 4)
-            if (id == "fmt ") {
-                assertThat(wav.getShort(at + 8 + 2).toInt()).isEqualTo(1) // mono
-                assertThat(wav.getInt(at + 8 + 4)).isEqualTo(RATE)
-            }
-            if (id == "data") {
-                val count = size / 2
-                return FloatArray(count) { wav.getShort(at + 8 + it * 2) / 32_768f }
-            }
-            at += 8 + size + (size and 1)
-        }
-        error("no data chunk")
-    }
-
-    private companion object {
-        const val RATE = MicFeed.SAMPLE_RATE
+        val wav = readWav(assets.open("wakeword-test/light-up.wav").use { it.readBytes() })
+        assertThat(wav.rate).isEqualTo(MicFeed.SAMPLE_RATE)
+        return wav.samples
     }
 }

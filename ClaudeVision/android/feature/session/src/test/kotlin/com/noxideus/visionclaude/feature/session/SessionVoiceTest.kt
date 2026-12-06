@@ -40,7 +40,7 @@ class SessionVoiceTest {
     private fun TestScope.controller(connected: Boolean = true, uiVisible: Boolean = true): SessionController {
         val controller = SessionController(
             transport, settings, FakeModesRepository(), permissions, requester, FakeNetworkMonitor(), FakeBackgroundSession(startsService = false),
-            FakeFrameSource(), FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), FakeCodeReader(), stt, output, router, FakeWakeWordListener(), FakeWakeTone(), FakeClock(now = 1_000), backgroundScope,
+            FakeFrameSource(), FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), FakeCodeReader(), stt, output, router, FakeWakeWordListener(), FakeEarcons(), FakeClock(now = 1_000), backgroundScope,
         )
         if (connected) transport.connection.value = ConnectionState.Connected
         if (uiVisible) controller.onUiStarted()

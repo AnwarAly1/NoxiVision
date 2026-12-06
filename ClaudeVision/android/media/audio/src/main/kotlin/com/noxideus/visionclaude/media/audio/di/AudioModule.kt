@@ -1,16 +1,16 @@
 package com.noxideus.visionclaude.media.audio.di
 
 import com.noxideus.visionclaude.core.model.AudioRouter
+import com.noxideus.visionclaude.core.model.Earcons
 import com.noxideus.visionclaude.core.model.SpeechOutput
 import com.noxideus.visionclaude.core.model.SpeechToText
-import com.noxideus.visionclaude.core.model.WakeTone
 import com.noxideus.visionclaude.core.model.WakeWordListener
 import com.noxideus.visionclaude.core.network.ElevenLabsClient
 import com.noxideus.visionclaude.media.audio.AndroidAudioRouter
 import com.noxideus.visionclaude.media.audio.AndroidSpeechOutput
 import com.noxideus.visionclaude.media.audio.AndroidSpeechToText
+import com.noxideus.visionclaude.media.audio.ChimeEarcons
 import com.noxideus.visionclaude.media.audio.SherpaWakeWordListener
-import com.noxideus.visionclaude.media.audio.ToneWakeTone
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -35,7 +35,7 @@ abstract class AudioModule {
     abstract fun wakeWordListener(impl: SherpaWakeWordListener): WakeWordListener
 
     @Binds
-    abstract fun wakeTone(impl: ToneWakeTone): WakeTone
+    abstract fun earcons(impl: ChimeEarcons): Earcons
 
     companion object {
         @Provides

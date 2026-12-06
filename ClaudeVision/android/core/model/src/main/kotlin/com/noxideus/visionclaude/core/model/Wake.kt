@@ -39,7 +39,21 @@ interface WakeWordListener {
     fun stop()
 }
 
-/** The short sound that says "I'm listening" after the wake phrase (through the glasses when they play media). */
-fun interface WakeTone {
-    fun play()
+/**
+ * The short sounds of a "Hey Claude" conversation, as Meta's glasses give for "Hey Meta": they play
+ * where replies play, so in the glasses when they are the media output.
+ */
+enum class Earcon {
+    /** The mic just opened: say the question. */
+    LISTENING,
+
+    /** The question was heard and goes to Claude. */
+    HEARD,
+
+    /** The mic closed without a question (nothing said, or only the phrase). */
+    CLOSED,
+}
+
+fun interface Earcons {
+    fun play(earcon: Earcon)
 }
