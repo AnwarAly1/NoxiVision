@@ -477,10 +477,22 @@ and only launch the app, so the app listens for its own phrase.
 - **When the spotter listens:** wake mode is on, the session is connected, the
   mic is allowed, the app is visible or the session service runs (§8; its
   microphone type lets it go on with the screen off), and no conversation is
-  going on.
+  going on. Swiping the app away keeps it listening (`onAppClosed`); Stop in
+  the notification ends it. "Hey Meta" is heard by the glasses themselves and
+  wakes Meta AI even when it never ran; an app's own wake word can't do that
+  on Android. The mic needs a foreground service started while the app is on
+  screen, and Android 15+ forbids starting one of the microphone type at boot.
+  So after a reboot, a force stop or Stop in the notification, the app has to
+  be opened once.
 - **Privacy:** the audio is decoded on the phone only; nothing leaves it before
   the phrase. Android shows its mic indicator the whole time the spotter
   listens.
+- **Diagnosis:** at the end of each recognizer session the log gives how much
+  audio it got and its level in dBFS (`MicFeed`), never the words. On
+  2026-12-06 the S26's on-device recognizer (SODA, en-US) got two questions
+  after a wake, noted speech in them, and returned no words, while the same
+  recognizer, fed a synthesized English question through the same kind of
+  pipe, wrote it out at full and at 5 % level.
 - **Failure:** if the model does not load, the spotter reports `FAILED` and a
   banner says so; the mic button still works.
 
@@ -632,7 +644,9 @@ placeholders, as in Meta's sample. The iOS Info.plist App ID and token are
   message sent meanwhile on the phone source goes without a frame. Without
   the service (refused by Android, or no session), leaving the app also stops
   the glasses and closes the mic. Swiping the app away from Recents ends the
-  session.
+  session, except in wake mode (§6.6): the session and the spotter go on, and
+  Stop in the notification ends them (2026-12-06, asked for as "Hey Meta"
+  works with Meta AI closed).
 - A permission granted later (the camera after a prompt) restarts the service
   with the new type.
 - FGS types are declared as `camera|microphone|connectedDevice|mediaPlayback`.

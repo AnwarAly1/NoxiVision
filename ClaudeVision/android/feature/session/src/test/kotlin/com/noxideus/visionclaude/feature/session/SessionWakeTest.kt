@@ -152,6 +152,22 @@ class SessionWakeTest {
     }
 
     @Test
+    fun `closing the app keeps the session listening for the phrase, as Hey Meta does`() = runWakeTest {
+        background.startsService = true
+        val controller = controller()
+        controller.onUiStopped()
+        controller.onAppClosed() // swiped away from Recents
+
+        assertThat(transport.disconnects).isEqualTo(0)
+        assertThat(controller.state.value.connection).isEqualTo(ConnectionState.Connected)
+        assertThat(wake.state.value).isEqualTo(WakeWordState.LISTENING)
+
+        wake.hear(atMs = 50_000)
+        assertThat(controller.state.value.listening).isTrue()
+        assertThat(earcons.played).containsExactly(Earcon.LISTENING)
+    }
+
+    @Test
     fun `a wake word that cannot listen says so`() = runWakeTest {
         wake.fails = true
         val controller = controller()

@@ -86,10 +86,13 @@ class SessionService : Service() {
         }
     }
 
-    /** The app was swiped away from Recents: the user closed it, so the camera and mic stop too. */
+    /**
+     * The app was swiped away from Recents: the session ends, unless "Hey Claude" is on, which keeps
+     * listening with the app closed ([SessionController.onAppClosed]).
+     */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        Log.d(TAG, "session service: task removed; ending the session")
-        session.get().disconnect()
+        Log.d(TAG, "session service: task removed")
+        session.get().onAppClosed()
         super.onTaskRemoved(rootIntent)
     }
 

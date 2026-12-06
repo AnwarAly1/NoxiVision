@@ -17,9 +17,13 @@ import android.system.OsConstants
 import android.util.Log
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.util.Locale
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.sqrt
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -141,6 +145,42 @@ internal class MicFeed @Inject constructor(
     /** [bytes] of PCM, recorded by [atMs] (`SystemClock.elapsedRealtime`). */
     private class Chunk(val bytes: ByteArray, val atMs: Long)
 
+    /**
+     * How much audio a recognizer session got and how loud it was, for the log: a session that
+     * heard nothing can then be told apart from one that got silence. Levels only, never words.
+     */
+    private class Levels {
+        private var samples = 0L
+        private var squares = 0.0
+        private var peak = 0
+
+        fun add(bytes: ByteArray) {
+            var i = 0
+            while (i + 1 < bytes.size) {
+                val v = ((bytes[i].toInt() and 0xFF) or (bytes[i + 1].toInt() shl 8)).toShort().toInt()
+                squares += v.toDouble() * v
+                if (abs(v) > peak) peak = abs(v)
+                samples++
+                i += 2
+            }
+        }
+
+        fun report() {
+            if (samples == 0L) return
+            val rms = sqrt(squares / samples)
+            val text = String.format(
+                Locale.ROOT, "recognizer got %.1f s of audio: level %.0f dBFS, peak %.0f dBFS",
+                samples.toDouble() / SAMPLE_RATE, dbfs(rms), dbfs(peak.toDouble()),
+            )
+            Log.d(TAG, text)
+            samples = 0L
+            squares = 0.0
+            peak = 0
+        }
+
+        private fun dbfs(value: Double) = if (value <= 0.0) -96.0 else 20 * log10(value / Short.MAX_VALUE)
+    }
+
     private class Recording(private val record: AudioRecord) {
         private val chunks = LinkedBlockingDeque<Chunk>()
         private val lock = Object()
@@ -207,9 +247,12 @@ internal class MicFeed @Inject constructor(
 
         private fun writeLoop() {
             var current: ParcelFileDescriptor? = null
+            val sent = Levels()
             try {
                 while (running) {
-                    current = takeTarget(current)
+                    val next = takeTarget(current)
+                    if (next !== current) sent.report()
+                    current = next
                     if (current == null) {
                         // No session: keep the audio for the next one.
                         synchronized(lock) { if (running && target == null) lock.wait(CHUNK_MS) }
@@ -219,6 +262,7 @@ internal class MicFeed @Inject constructor(
                     try {
                         // A chunk is smaller than PIPE_BUF, so it is written whole or not at all.
                         Os.write(current.fileDescriptor, chunk.bytes, 0, chunk.bytes.size)
+                        sent.add(chunk.bytes)
                         stalledSince = 0L
                     } catch (e: ErrnoException) {
                         chunks.offerFirst(chunk)
@@ -237,6 +281,7 @@ internal class MicFeed @Inject constructor(
                 }
             } catch (_: InterruptedException) {
             } finally {
+                sent.report()
                 current?.closeQuietly()
                 synchronized(lock) {
                     target?.closeQuietly()

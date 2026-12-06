@@ -163,6 +163,19 @@ class SessionBackgroundTest {
     }
 
     @Test
+    fun `closing the app ends the session`() = runBackgroundTest {
+        val controller = controller()
+        controller.onUiStarted()
+        transport.connection.value = ConnectionState.Connected
+        controller.onUiStopped()
+
+        controller.onAppClosed() // swiped away from Recents, without "Hey Claude"
+
+        assertThat(transport.disconnects).isEqualTo(1)
+        assertThat(background.active.value).isFalse()
+    }
+
+    @Test
     fun `notifications are asked once, at a Connect tap, and the answer does not matter`() = runBackgroundTest {
         permissions.notificationsGranted = false
         val controller = controller()

@@ -557,6 +557,19 @@ class SessionController @Inject constructor(
         if (!uiVisible.value && !background.active.value) stopListening()
     }
 
+    /**
+     * The app was swiped away from Recents. Without wake mode that ends the session, as closing an
+     * app should (PARITY L7). In wake mode the session goes on under the session service, listening
+     * for "Hey Claude" as "Hey Meta" works with Meta AI closed; Stop in its notification ends it.
+     */
+    fun onAppClosed() {
+        if (wakeMode.value) {
+            Log.d(TAG, "app closed; wake mode listens on")
+            return
+        }
+        disconnect()
+    }
+
     /** The session may use the glasses and mic: the app is visible, or the session service runs. */
     private fun sessionRunning(): Boolean = uiVisible.value || background.active.value
 
