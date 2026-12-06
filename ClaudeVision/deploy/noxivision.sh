@@ -3,10 +3,13 @@
 #
 #   noxivision.sh setup [commit]        first time on a box: the folder's contents, .env, first push
 #   noxivision.sh push [commit]         send the committed channel and deploy/box, rebuild, restart
-#   noxivision.sh status                container, health seen from here, release, state size, log
-#   noxivision.sh logs [lines]          the supervisor's log
+#   noxivision.sh status                services, release, state size, health (through the tunnel once set), log
+#   noxivision.sh logs [lines] [service]
+#                                       a service's log: noxivision (the supervisor; default), gate, cloudflared
 #   noxivision.sh attach                the Claude session (sign in there once); leave it with Ctrl-b d
 #   noxivision.sh copy-token            the laptop's channel token to the box, file to file
+#   noxivision.sh set-tunnel-token [https://name]
+#                                       the owner pastes Cloudflare's tunnel token; the tunnel starts
 #   noxivision.sh ask ["text"]          a text message to Claude on the box, and its reply
 #   noxivision.sh restart | stop | start
 #   noxivision.sh rollback              back to the release before the last push
@@ -14,7 +17,8 @@
 #                                       everything to another box; the old one is stopped, not deleted
 #
 # NOXIVISION_SSH names the box (default: noxideus@10.0.0.141, NoxForge's main box, through
-# WireGuard). It is a bash script, so it runs from fish as it is.
+# WireGuard). The channel is reached at the box's NOXIVISION_URL (the tunnel) once that is set,
+# and before that on the box itself, over SSH. It is a bash script, so it runs from fish as it is.
 set -euo pipefail
 
 BOX=${NOXIVISION_SSH:-noxideus@10.0.0.141}
@@ -43,16 +47,25 @@ need_folder() {
   fi
 }
 
-# .env from the release's env.example, with the host's address and user ids.
+# A setting from the host's .env; empty when it is not there.
+env_of() { on "$1" "sed -n 's/^$2=//p' $DIR/.env | tail -n 1"; }
+
+# KEY=value in the host's .env, adding the line when an older .env lacks it. Values are checked
+# by the callers (an address, a URL, a word), so they need no quoting here.
+set_env() {
+  local host=$1 key=$2 value=$3
+  on "$host" "cd $DIR && if grep -q '^$key=' .env; then sed -i 's|^$key=.*|$key=$value|' .env; else printf '%s=%s\n' '$key' '$value' >>.env; fi"
+}
+
+# .env from the release's env.example, with the host's user ids, and the address the channel's
+# port is published on: 127.0.0.1 (checks on the box only; the phone uses the tunnel), unless an
+# address is given for a phone on the box's LAN (D9).
 make_env() {
-  local host=$1 bind=${2:-}
-  if [ -z "$bind" ]; then
-    bind=$(on "$host" "ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p'")
-  fi
-  [[ $bind =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "$host: no usable address ('$bind'); pass one"
+  local host=$1 bind=${2:-127.0.0.1}
+  [[ $bind =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "not an IPv4 address: '$bind'"
   on "$host" "set -e; cd $DIR; umask 077; [ -f .env ] || cp release/env.example .env; u=\$(id -u); g=\$(id -g);
     sed -i -e 's/^NOXIVISION_BIND=.*/NOXIVISION_BIND=$bind/' -e \"s/^NOXIVISION_UID=.*/NOXIVISION_UID=\$u/\" -e \"s/^NOXIVISION_GID=.*/NOXIVISION_GID=\$g/\" .env"
-  echo ".env on $host: the phone connects to $bind; the session runs as $(on "$host" 'echo "$(id -un) ($(id -u))"')"
+  echo ".env on $host: the channel's port on $bind; the services run as $(on "$host" 'echo "$(id -un) ($(id -u))"')"
 }
 
 # The committed channel and deploy/box, as /srv/noxivision/release; the one before is kept.
@@ -75,21 +88,53 @@ send_release() {
   echo "sent $sha to $BOX:$DIR/release"
 }
 
-# Waits up to 2 minutes for /health, asked from this laptop: the way the phone will ask.
+# Where to reach a host's channel. With NOXIVISION_URL in its .env (the tunnel): that address,
+# from this laptop, the way the phone does. Without: the published port, on the box itself, since
+# only SSH gets through to the box. Sets CH_URL or CH_BOX.
+locate() {
+  local host=$1 bind port
+  CH_URL=$(env_of "$host" NOXIVISION_URL)
+  CH_URL=${CH_URL%/}
+  CH_BOX=
+  if [ -z "$CH_URL" ]; then
+    bind=$(env_of "$host" NOXIVISION_BIND)
+    port=$(env_of "$host" NOXIVISION_PORT)
+    CH_BOX=http://${bind:-127.0.0.1}:${port:-18790}
+  fi
+}
+where() { if [ -n "$CH_URL" ]; then echo "$CH_URL (from this laptop, through the tunnel)"; else echo "$CH_BOX (on the box)"; fi; }
+
+# curl to a path of the channel that locate found. More arguments go to curl, and so does stdin
+# (the token header, with -K -), on the box too.
+ch_curl() {
+  local host=$1 path=$2 args=
+  shift 2
+  if [ -n "$CH_URL" ]; then
+    curl -fsS -m 10 "$@" "$CH_URL$path"
+  else
+    # Quoted for the box's shell. With no arguments, printf would still give one empty ''.
+    [ $# -eq 0 ] || args=$(printf '%q ' "$@")
+    on "$host" "curl -fsS -m 10 $args$CH_BOX$path"
+  fi
+}
+
+# Waits up to 2 minutes for /health.
 ready_on() {
-  local host=$1 bind port i
-  bind=$(on "$host" "sed -n 's/^NOXIVISION_BIND=//p' $DIR/.env")
-  port=$(on "$host" "sed -n 's/^NOXIVISION_PORT=//p' $DIR/.env")
-  port=${port:-18790}
+  local host=$1 i
+  locate "$host"
   for i in $(seq 24); do
-    if curl -fsS -m 5 "http://$bind:$port/health" >/dev/null 2>&1; then
-      echo "the channel answers at http://$bind:$port/health (asked from this laptop, through WireGuard)"
+    if ch_curl "$host" /health -o /dev/null 2>/dev/null; then
+      echo "the channel answers at $(where)"
       return 0
     fi
     sleep 5
   done
-  echo "the channel is not answering at http://$bind:$port yet. Claude may need signing in, or a dialog is waiting: noxivision.sh attach"
-  compose_on "$host" "logs --tail 12 --no-log-prefix"
+  echo "the channel is not answering at $(where) yet. Claude may need signing in, or a dialog is waiting: noxivision.sh attach"
+  compose_on "$host" "logs --tail 12 --no-log-prefix noxivision"
+  if [ -n "$CH_URL" ]; then
+    echo "--- the tunnel, last lines"
+    compose_on "$host" "logs --tail 6 --no-log-prefix cloudflared"
+  fi
   return 1
 }
 
@@ -110,15 +155,13 @@ cmd_push() {
 }
 
 cmd_status() {
-  compose "ps --format 'table {{.Name}}\t{{.Status}}'"
+  compose "ps -a --format 'table {{.Name}}\t{{.Status}}'"
   box "printf 'release: '; cat $DIR/release/RELEASE; printf 'state:   '; du -sh $DIR/state | cut -f1"
-  local bind port
-  bind=$(box "sed -n 's/^NOXIVISION_BIND=//p' $DIR/.env")
-  port=$(box "sed -n 's/^NOXIVISION_PORT=//p' $DIR/.env")
+  locate "$BOX"
   printf 'health:  '
-  curl -fsS -m 5 "http://$bind:${port:-18790}/health" || printf 'no answer from http://%s:%s' "$bind" "${port:-18790}"
-  printf '\n--- the supervisor, last lines\n'
-  compose "logs --tail 10 --no-log-prefix"
+  ch_curl "$BOX" /health 2>/dev/null || printf 'no answer'
+  printf '  at %s\n--- the supervisor, last lines\n' "$(where)"
+  compose "logs --tail 10 --no-log-prefix noxivision"
 }
 
 # The laptop's channel token file (the channel server's state folder, old name or new).
@@ -145,23 +188,60 @@ cmd_copy_token() {
   ready_on "$BOX" || true
 }
 
+# The tunnel's token, from the owner's keyboard to the box's state/cloudflared/token, over SSH's
+# stdin: never on a command line, a screen or this laptop's disk. Then .env turns the tunnel on.
+cmd_set_tunnel_token() {
+  local url=${1:-https://noxivision.osixlab.com} line tok id a b
+  [[ $url =~ ^https://[a-z0-9.-]+$ ]] || die "usage: noxivision.sh set-tunnel-token [https://public-name]"
+  box "test -f $DIR/.env && test -f $DIR/release/gate/Caddyfile" || die "$BOX does not have the tunnel's release yet: noxivision.sh push"
+  [ -t 0 ] || die "run this in a terminal: it reads the token from the keyboard"
+  printf '%s\n' "Cloudflare shows the tunnel's token in an install command (it starts with eyJ)." \
+    "Paste that command, or the token alone. Nothing shows as you paste; then press Enter."
+  printf 'token: '
+  IFS= read -rs line
+  echo
+  [[ $line =~ (eyJ[A-Za-z0-9+/_=-]{40,}) ]] || die "no tunnel token in what was pasted (it starts with eyJ)"
+  tok=${BASH_REMATCH[1]}
+  line=
+  id=$(printf '%s' "$tok" | python -I -B -c 'import base64, binascii, json, sys
+s = sys.stdin.read().strip()
+s += "=" * (-len(s) % 4)
+try:
+    d = json.loads(base64.b64decode(s, validate=True))
+except (binascii.Error, ValueError):
+    d = json.loads(base64.urlsafe_b64decode(s))
+assert all(isinstance(d.get(k), str) and d[k] for k in ("a", "t", "s"))
+print(d["t"])' 2>/dev/null) || die "that is not a tunnel token"
+  printf '%s' "$tok" | box "set -e; cd $DIR; umask 077; mkdir -p state/cloudflared; chmod 700 state/cloudflared
+    cat >state/cloudflared/token.new; mv state/cloudflared/token.new state/cloudflared/token"
+  a=$(printf '%s' "$tok" | sha256sum | cut -c1-64)
+  tok=
+  b=$(box "sha256sum <$DIR/state/cloudflared/token | cut -c1-64")
+  [ "$a" = "$b" ] || die "the token on the box differs from what was pasted"
+  echo "the box has the token of tunnel $id (compared by hash; not shown)"
+  set_env "$BOX" COMPOSE_PROFILES tunnel
+  set_env "$BOX" NOXIVISION_URL "$url"
+  set_env "$BOX" NOXIVISION_BIND 127.0.0.1
+  echo ".env: the tunnel is on; the phone uses $url; the channel's port is only on the box's 127.0.0.1"
+  compose "up -d --build"
+  ready_on "$BOX"
+}
+
 # Sends a text message as the phone does (POST /message), then waits up to 90 s for Claude's reply
 # in the channel's activity list. The token goes to curl on stdin: never on a command line or screen.
 cmd_ask() {
-  local text=${1:-"A test from the laptop: please reply with one short sentence."} tok bind port url since body i reply
+  local text=${1:-"A test from the laptop: please reply with one short sentence."} tok since body i reply
   tok=$(token_file)
-  bind=$(box "sed -n 's/^NOXIVISION_BIND=//p' $DIR/.env")
-  port=$(box "sed -n 's/^NOXIVISION_PORT=//p' $DIR/.env")
-  url=http://$bind:${port:-18790}
+  locate "$BOX"
   since=$(date -u +%Y-%m-%dT%H:%M:%S)
   body=$(python -I -B -c 'import json, sys; print(json.dumps({"text": sys.argv[1]}))' "$text")
   printf 'header = "Authorization: Bearer %s"\n' "$(cat "$tok")" \
-    | curl -fsS -m 10 -K - -H 'Content-Type: application/json' --data-binary "$body" "$url/message" >/dev/null \
-    || die "the channel at $url did not take the message"
-  echo "sent; waiting for Claude's reply"
+    | ch_curl "$BOX" /message -K - -H 'Content-Type: application/json' --data-binary "$body" >/dev/null \
+    || die "the channel at $(where) did not take the message"
+  echo "sent to $(where); waiting for Claude's reply"
   for i in $(seq 30); do
     sleep 3
-    reply=$(printf 'header = "Authorization: Bearer %s"\n' "$(cat "$tok")" | curl -fsS -m 10 -K - "$url/activity" \
+    reply=$(printf 'header = "Authorization: Bearer %s"\n' "$(cat "$tok")" | ch_curl "$BOX" /activity -K - \
       | python -I -B -c 'import json, sys
 since = sys.argv[1]
 for e in json.load(sys.stdin)["activity"]:
@@ -188,7 +268,7 @@ cmd_move() {
   on "$new" "test -z \"\$(ls -A $DIR)\"" || die "$new:$DIR is not empty; nothing was changed"
   box "test -d $DIR/state/claude" || die "nothing to move on $BOX"
 
-  echo "1/5 stopping the service on $BOX (stopped, not deleted)"
+  echo "1/5 stopping the service on $BOX (stopped, not deleted; its tunnel too, so only one box answers)"
   compose "stop"
   echo "2/5 copying $DIR from $BOX to $new"
   box "tar -C $DIR -czf - --exclude=./release.previous ." | on "$new" "tar -C $DIR -xzf -"
@@ -206,13 +286,22 @@ cmd_move() {
   make_env "$new" "$bind"
   echo "5/5 building and starting on $new"
   compose_on "$new" "up -d --build"
-  ready_on "$new" || true
+  if ! ready_on "$new"; then
+    echo "The old box is still stopped, with its tunnel still on in its .env. To go back:"
+    echo "  NOXIVISION_SSH=$new noxivision.sh stop, then noxivision.sh start"
+    exit 1
+  fi
+  if [ -n "$CH_URL" ]; then
+    # Two connectors on one tunnel share the requests: a later `start` on the old box must not
+    # bring its tunnel back. Its token stays in its folder, unused.
+    set_env "$BOX" COMPOSE_PROFILES ''
+    echo "the old box's tunnel is off in its .env, so starting it can never split the phone's requests"
+  fi
   cat <<EOF
 
 Moved. Next:
-  - from now on: NOXIVISION_SSH=$new noxivision.sh status
-  - in the app: Settings, Server, host: the new address (shown above)
-  - the phone's WireGuard: AllowedIPs must include that address
+  - from now on: NOXIVISION_SSH=$new noxivision.sh status (and change the default in this script)
+  - the app: nothing to change when it uses the tunnel's address. Otherwise, the new address.
   - $BOX keeps everything, stopped. Remove it only after 14 days, and only with the owner's yes.
 EOF
 }
@@ -221,14 +310,15 @@ case ${1:-} in
   setup) shift; cmd_setup "$@" ;;
   push) shift; cmd_push "$@" ;;
   status) cmd_status ;;
-  logs) compose "logs --tail ${2:-50} --no-log-prefix" ;;
+  logs) compose "logs --tail ${2:-50} --no-log-prefix ${3:-noxivision}" ;;
   attach) ssh -t "${SSH_OPTS[@]}" "$BOX" "docker exec -it -e TERM=xterm-256color noxivision tmux attach -t noxivision" ;;
   copy-token) cmd_copy_token ;;
+  set-tunnel-token) shift; cmd_set_tunnel_token "$@" ;;
   ask) shift; cmd_ask "$@" ;;
   restart) compose "restart" ;;
   stop) compose "stop" ;;
   start) compose "up -d" && ready_on "$BOX" ;;
   rollback) cmd_rollback ;;
   move) shift; cmd_move "$@" ;;
-  *) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

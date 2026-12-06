@@ -1,0 +1,39 @@
+# The gate: the only way from the tunnel to the channel (HOSTING.md, D13).
+# Cloudflare's tunnel brings every request for the public name here. The gate passes on the
+# paths the app uses and answers 404 to everything else, so the channel's pages that need no
+# token (/, /files/, /local-ip) and /token are never on the internet. The channel still checks
+# the token on every path it is given.
+{
+	admin off
+	persist_config off
+	auto_https off
+	# Errors only, and never the requests: a URL can carry the token (?token=).
+	log {
+		output stdout
+		format console
+		level ERROR
+	}
+}
+
+:8080 {
+	# Nothing from the channel may be kept by Cloudflare or anything else on the way.
+	header {
+		Cache-Control "no-store"
+		defer
+	}
+
+	# The app's paths (android/docs/PROTOCOL.md), and /activity for noxivision.sh ask. Exactly
+	# these: a regular expression, because Caddy's `path` would also let /HEALTH through.
+	@app path_regexp ^/(health|ws|upload|message|activity)$
+	handle @app {
+		request_body {
+			max_size 25MB
+		}
+		reverse_proxy noxivision:18790
+	}
+
+	# /token, /files/, /, /local-ip, /config/tts, /send-sms, and anything a later channel adds.
+	handle {
+		respond 404
+	}
+}

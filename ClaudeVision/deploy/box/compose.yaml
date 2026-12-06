@@ -3,6 +3,11 @@
 # This file runs from /srv/noxivision (noxivision.sh push copies it there), so its paths are that
 # folder's: ./release is what the last push sent, ./state is everything the service keeps, and
 # ./.env holds this box's own settings. On the box: `cd /srv/noxivision && docker compose ps`.
+#
+# The phone's way in: https://<public name> -> Cloudflare -> cloudflared (outbound only, no port
+# open on the box) -> gate (only the app's paths) -> noxivision:18790. cloudflared starts once
+# its token is in ./state/cloudflared/token and .env says COMPOSE_PROFILES=tunnel
+# (noxivision.sh set-tunnel-token does both).
 name: noxivision
 
 services:
@@ -21,9 +26,10 @@ services:
       INBOX_KEEP_DAYS: ${INBOX_KEEP_DAYS:-7}
       RESTART_DAILY_AT: ${RESTART_DAILY_AT:-}
     ports:
-      # Only on the address the phone reaches through WireGuard. Docker's own rules go around the
-      # host's firewall, so this is never published on every interface (no bare "18790:18790").
-      - "${NOXIVISION_BIND:?set NOXIVISION_BIND in .env}:${NOXIVISION_PORT:-18790}:18790"
+      # For checks on the box itself. The phone comes through the tunnel, so this stays on
+      # 127.0.0.1 unless .env names a LAN address (D9). Docker's own rules go around the host's
+      # firewall, so this is never published on every interface (no bare "18790:18790").
+      - "${NOXIVISION_BIND:-127.0.0.1}:${NOXIVISION_PORT:-18790}:18790"
     volumes:
       # Claude Code's sign-in, settings and conversations, and the channel's token and inbox.
       - ./state/claude:/home/noxivision/.claude
@@ -45,3 +51,83 @@ services:
       timeout: 10s
       start_period: 120s
       retries: 3
+
+  # The path filter between the tunnel and the channel (gate/Caddyfile). It publishes no port.
+  gate:
+    image: caddy:2.11.9
+    container_name: noxivision-gate
+    restart: unless-stopped
+    user: "${NOXIVISION_UID}:${NOXIVISION_GID}"
+    volumes:
+      - ./release/gate/Caddyfile:/etc/caddy/Caddyfile:ro
+    # Caddy's own scratch folders, in memory (its root file system is read-only).
+    tmpfs:
+      - /data:mode=1777,size=8m
+      - /config:mode=1777,size=1m
+    read_only: true
+    networks: [default, tunnel]
+    depends_on: [noxivision]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  # Cloudflare's tunnel: an outbound connection to Cloudflare that brings requests for the public
+  # name to the gate. Its public name and target (http://gate:8080) are set in Cloudflare's
+  # dashboard; its token is the only secret it needs. It shares a network with the gate only, so
+  # nothing it is told can reach the channel around the gate.
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0
+    container_name: noxivision-tunnel
+    profiles: [tunnel]
+    restart: unless-stopped
+    user: "${NOXIVISION_UID}:${NOXIVISION_GID}"
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --metrics
+      - 127.0.0.1:20241
+      - run
+      - --token-file
+      - /etc/noxivision/tunnel-token
+    volumes:
+      - type: bind
+        source: ./state/cloudflared/token
+        target: /etc/noxivision/tunnel-token
+        read_only: true
+        bind:
+          # No token file: stop with an error, rather than Docker making a folder in its place.
+          create_host_path: false
+    read_only: true
+    networks: [tunnel]
+    depends_on: [gate]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
+      interval: 60s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+
+networks:
+  # The channel and the gate.
+  default:
+  # The gate and the tunnel.
+  tunnel:
