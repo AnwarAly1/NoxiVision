@@ -13,8 +13,11 @@ Everything the service needs and keeps is in that folder. Moving it to the VM th
 preparing is one command (`noxivision.sh move`, §7), which compares every file before the new box
 starts.
 
-Status: **ready to install; nothing is on the box yet.** The bundle was built and tested on the
-laptop on 2026-12-06 (§9). Waiting for the one root command (§6, A1) and the answers in §10.
+Status: **installed on the box and answering there; not yet reachable from outside the box.**
+Claude on the box is signed in, has the laptop's token, answers, and cannot run commands or write
+files. Port 18790 on `10.0.0.141` times out from the laptop through WireGuard while port 22 works,
+so something between the two lets port 22 through but not 18790 (§10, question 3). The phone
+waits for that.
 
 ---
 
@@ -299,8 +302,11 @@ These are checked in §6 B, with stop conditions.
    on each start?
 2. **The phone's WireGuard peer:** who issues it, you or your friend? Should it allow only
    `10.0.0.141/32`, or the server's LAN?
-3. **The gateway:** does it forward anything from the internet to `10.0.0.141` other than
-   80/443? It shouldn't for 18790.
+3. **Port 18790 through WireGuard:** from the laptop, `10.0.0.141:22` answers and `10.0.0.141:18790`
+   times out, while the box reaches its own `10.0.0.141:18790` (200). Either the friend's gateway
+   passes only some ports from WireGuard peers to the box, or the box filters them. Whoever owns
+   that rule allows TCP 18790 from the laptop's and the phone's WireGuard addresses. And from the
+   internet: nothing should reach 18790.
 4. **A fresh session every day** (`RESTART_DAILY_AT`), or one session until a restart?
 5. **The host:** does the server's owner need to know about a new service on the box?
 6. **The new VM**, when it is ready: its SSH login, and whether it is on the same LAN.
@@ -311,3 +317,15 @@ These are checked in §6 B, with stop conditions.
 - 2026-12-06: plan changed at the owner's request: NoxForge's main box, everything in one folder
   in one container, ready to move. Bundle written and tested on the laptop (§9). Nothing installed
   on the box; inventory of the box taken read-only (§4).
+- 2026-12-06 23:03: the owner made `/srv/noxivision`. 23:04 `noxivision.sh setup`: release
+  664b665 built on the box and started (89 MB of 1.5 GB). NoxForge's 14 containers stayed up; its
+  site answered 200.
+- 2026-12-06 23:11: the owner signed in (Claude Pro, Opus 5.5) and trusted the folder. The
+  supervisor answered the real development-channels warning; the channel answered at 23:12.
+- 2026-12-06 23:12: `copy-token` (the same file, by hash) restarted the service. With nobody
+  attached, the warning was answered at 23:12:40 and the channel answered at 23:13:08.
+- 2026-12-06: a test message sent inside the container got Claude's reply. Asked to run `id` and
+  write a file, it answered that it has no tool for either, and no file appeared.
+- 2026-12-06: from the laptop, `10.0.0.141:18790` times out while port 22 answers (§10, 3).
+  Finding out which side blocks it was not tried further: it needs the owner (the gateway, or
+  `sudo` on the box).
