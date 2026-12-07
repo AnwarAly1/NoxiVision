@@ -107,13 +107,14 @@ object Assistant {
     const val RECORD_VIDEO = "record_video"
     const val READ_SCREEN = "read_screen"
     const val SCREEN_ACTION = "screen_action"
+    const val SCREEN_CONTROL = "screen_control"
     const val REMEMBER = "remember"
     const val FORGET = "forget"
 
     /** What Android offers (the `hello` frame); iOS has no messages and no screen. */
     val ANDROID_ACTIONS = listOf(
         FIND_CONTACT, CALL, SEND_TEXT, SET_REMINDER, MEDIA, LIST_MESSAGES, REPLY_MESSAGE,
-        OPEN_APP, PLAY_MUSIC, TAKE_PHOTO, RECORD_VIDEO, READ_SCREEN, SCREEN_ACTION, REMEMBER, FORGET,
+        OPEN_APP, PLAY_MUSIC, TAKE_PHOTO, RECORD_VIDEO, READ_SCREEN, SCREEN_ACTION, SCREEN_CONTROL, REMEMBER, FORGET,
     )
 
     /** The label of the other way to call or text someone. */
@@ -365,6 +366,9 @@ sealed interface PhoneAction {
     /** [element]: a number from the last [ReadScreen]; [text] for [ScreenGesture.TYPE]. */
     data class ScreenAct(val gesture: ScreenGesture, val element: Int?, val text: String?) : PhoneAction
 
+    /** Screen control off (some banking apps refuse to open while it is on), or on again. */
+    data class SwitchScreenControl(val on: Boolean) : PhoneAction
+
     /** [atMs]: when, on the phone's clock; [at] the same, for the words. */
     data class SetReminder(val text: String, val atMs: Long, val at: LocalDateTime) : PhoneAction
 
@@ -425,6 +429,11 @@ sealed interface PhoneAction {
                     else -> Parsed.Invalid("'command' is \"start\" or \"stop\"")
                 }
                 Assistant.READ_SCREEN -> Parsed.Ok(ReadScreen)
+                Assistant.SCREEN_CONTROL -> when (arg("state")?.lowercase(Locale.ROOT)) {
+                    "on" -> Parsed.Ok(SwitchScreenControl(on = true))
+                    "off" -> Parsed.Ok(SwitchScreenControl(on = false))
+                    else -> Parsed.Invalid("'state' is \"on\" or \"off\"")
+                }
                 Assistant.REMEMBER -> arg("note")?.let { Parsed.Ok(Remember(it)) } ?: missing("note")
                 Assistant.FORGET -> arg("note")?.let { Parsed.Ok(Forget(it)) } ?: missing("note")
                 Assistant.SCREEN_ACTION -> {

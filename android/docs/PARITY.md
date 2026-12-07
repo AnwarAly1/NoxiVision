@@ -284,3 +284,4 @@ ARCHITECTURE §6.8 has the design, PROTOCOL §1.8–1.9 the wire.
 | O23 | `play_music` says what plays: the app's media session checked; when play-from-search doesn't start it, the app's search opens and the top result is pressed | Notification access for sessions, accessibility for the press | The Music app's library (`MPMusicPlayerController`) only **Δ** | M |
 | O24 | A long reply starts sooner: Kokoro speaks its first clause first | Yes | — No Kokoro on iOS | L |
 | O25 | "Hey Meta, start Noxi Vision" (DAT voice invocations, development and beta channels only) | `DatHeyMeta`: the line open while the glasses are registered and connected, each call answered, then a chime and the glasses' mic | Not yet | M |
+| O26 | `screen_control`: screen control off for an app that refuses it (a bank), on again after; also a Quick Settings tile | `disableSelf`; on with `WRITE_SECURE_SETTINGS` granted over USB, confirmed by voice | — iOS has no screen control (O17) | L |

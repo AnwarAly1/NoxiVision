@@ -46,6 +46,7 @@ On the computer, `curl http://localhost:18790/health` should answer
 | "Hey Claude" can't listen (iOS) | The phone has no on-device English speech model. Add English (US) in iOS Settings → General → Keyboard → Dictation, or use the button |
 | "Hey Meta, start Noxi Vision" opens nothing, or Meta AI says it can't | Voice invocations aren't set up for the app: see [Meta glasses](glasses.md#hey-meta-start-noxi-vision). The glasses must be registered (Settings → Glasses) and the session running; open the app once after the phone restarts |
 | "Hey Meta" opens the app but nothing listens | Allow the microphone (tap the mic once). Check Settings → Voice → "Hey Meta, start Noxi Vision" is on |
+| A banking app says it is locked, or that suspicious activity was found, while screen control is on | Turn screen control off first: the **Screen control** tile in Quick Settings, or say "turn off screen control"; turn it on again after. See [Using the app](using-the-app.md) |
 | "Hey Claude" doesn't react (Android) | Say "Claude" the English way ("klawd"). Check that the microphone is allowed, and that battery optimization isn't stopping the app (Settings → Background) |
 
 ## Camera

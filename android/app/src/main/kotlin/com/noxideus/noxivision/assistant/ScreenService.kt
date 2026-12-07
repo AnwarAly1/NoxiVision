@@ -1,7 +1,9 @@
 package com.noxideus.noxivision.assistant
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ComponentName
 import android.content.Intent
+import android.service.quicksettings.TileService
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +22,7 @@ class ScreenService : AccessibilityService() {
         instance = this
         _connected.value = true
         Log.d(TAG, "screen control on")
+        refreshTile()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
@@ -40,6 +43,12 @@ class ScreenService : AccessibilityService() {
         if (instance === this) instance = null
         if (_connected.value) Log.d(TAG, "screen control off")
         _connected.value = false
+        refreshTile()
+    }
+
+    /** The Quick Settings tile shows the new state. */
+    private fun refreshTile() {
+        TileService.requestListeningState(this, ComponentName(this, ScreenControlTile::class.java))
     }
 
     companion object {

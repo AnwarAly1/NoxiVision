@@ -131,7 +131,7 @@ export function isPermissionRequest(params: unknown): params is PermissionReques
 // ── The phone's tools ───────────────────────────────────────────────────────
 
 /** Actions that ask the user on the phone before they run. */
-export const CONFIRMED_ACTIONS = new Set(['call', 'send_text', 'reply_message', 'screen_action'])
+export const CONFIRMED_ACTIONS = new Set(['call', 'send_text', 'reply_message', 'screen_action', 'screen_control'])
 
 /** Actions that start the glasses' camera first, or wait for a music app to play. */
 export const CAMERA_ACTIONS = new Set(['take_photo', 'record_video', 'play_music'])
@@ -258,6 +258,19 @@ export const PHONE_TOOLS = [
         text: { type: 'string', description: 'For type: the text' },
       },
       required: ['action'],
+    },
+  },
+  {
+    name: 'screen_control',
+    description:
+      'Android only: turn the phone\'s screen control (what read_screen and screen_action use) off or on. Some apps, ' +
+      'banks above all, refuse to open while it is on. When the user asks, or says such an app is blocked, turn it ' +
+      '"off"; turn it "on" again when they ask or are done. Turning it on is confirmed by the user on the phone, and ' +
+      'works only if the phone was allowed to do it; otherwise the result says how the user turns it on.',
+    inputSchema: {
+      type: 'object',
+      properties: { state: { type: 'string', enum: ['on', 'off'] } },
+      required: ['state'],
     },
   },
   {
@@ -454,8 +467,8 @@ export const ASSISTANT_INSTRUCTIONS = [
   'ASSISTANT:',
   '- You are the user\'s assistant, reached by voice from their phone or glasses. Besides answering, you can act:',
   '  the phone tools (call, send_text, find_contact, set_reminder, media, play_music, open_app, take_photo,',
-  '  record_video, read_screen, screen_action, list_messages, reply_message, remember, forget) run on the phone, and',
-  '  any email, calendar or other connector tools you have.',
+  '  record_video, read_screen, screen_action, screen_control, list_messages, reply_message, remember, forget) run on',
+  '  the phone, and any email, calendar or other connector tools you have.',
   '- Messages from the phone may begin with [Phone] (which phone it is, and its apps by name) and [Memory] (what the',
   '  user asked you to remember). Each holds until a newer one comes. Use the apps\' names as [Phone] writes them, and',
   '  never assume another phone than the one it names.',
@@ -474,6 +487,7 @@ export const ASSISTANT_INSTRUCTIONS = [
   '  a phone number aloud; say the name. Leave `via` out unless the user said phone or WhatsApp: the phone asks them.',
   '- "Take a picture", "take a photo": take_photo (the glasses, into the gallery). "Record a video": record_video.',
   '  "Play <song or artist>": play_music. "Open <app>": open_app.',
+  '- "Turn off screen control" (or a bank app that refuses to open): screen_control "off"; "on" again when asked.',
   '- To do something inside an app (search for something, pick a result, fill a field), use read_screen, then',
   '  screen_action, one step at a time, reading the screen again after each. For a WhatsApp message use send_text',
   '  with via "whatsapp" instead. Say in a few words what you did; do not read the screen out.',

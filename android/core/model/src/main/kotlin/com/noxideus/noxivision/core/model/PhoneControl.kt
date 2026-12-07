@@ -267,6 +267,18 @@ interface ScreenControl {
 
     /** Presses Send in the WhatsApp chat on the screen; it waits a moment for the chat to open. */
     suspend fun pressWhatsAppSend(): ActionOutcome
+
+    /**
+     * The app may turn screen control back on by itself: Android's secure-settings permission was
+     * granted to it once over USB. Without it only the user can, in Android's settings.
+     */
+    fun canTurnOn(): Boolean = false
+
+    /**
+     * Turns screen control on or off for real, so an app that refuses to run beside it (a bank)
+     * sees it off. Off always works; on needs [canTurnOn]. True when it is done.
+     */
+    fun turn(on: Boolean): Boolean = false
 }
 
 /** Words on buttons whose press reaches other people, spends money or cannot be undone. */

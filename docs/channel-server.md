@@ -127,6 +127,7 @@ a message reply or a press on the screen that sends, pays or deletes. In `.claud
       "mcp__noxivision__record_video",
       "mcp__noxivision__read_screen",
       "mcp__noxivision__screen_action",
+      "mcp__noxivision__screen_control",
       "mcp__noxivision__remember",
       "mcp__noxivision__forget",
       "Read(~/.claude/channels/noxivision/**)"
@@ -183,6 +184,7 @@ The server lets Claude act for you, each action that reaches someone confirmed o
 | `record_video` | Android: a video with the glasses into the gallery (Movies/Noxi Vision), `start` (stops by itself after `seconds`, 60 by default) or `stop`. Video only, no sound yet |
 | `read_screen` | Android only, with screen control on: the app on screen, its text and numbered elements |
 | `screen_action` | Android only: tap, type, scroll, back or home on what `read_screen` showed; a press that sends, pays or deletes asks you first |
+| `screen_control` | Android only: turns screen control off (for a banking app that refuses it) or on again, after your yes |
 | `set_reminder` | A notification with a sound at a time (`in_minutes`, or `at` as `HH:MM` or `YYYY-MM-DDTHH:MM`) |
 | `media` | Play, pause, next, previous: whatever plays on Android, the Music app on iPhone |
 | `list_messages` | Android only: recent messages from the message apps you chose (WhatsApp, Instagram…) |

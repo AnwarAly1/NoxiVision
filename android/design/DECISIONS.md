@@ -273,3 +273,21 @@ chose "Hey Meta" through the glasses over a lighter "Hey Claude".
   before and nothing changes for a phone-only user.
 - **The glasses' mic only during a call's conversation:** their hands-free link opens with it and
   closes when it is over, so the glasses aren't held in a call-like mode either.
+
+## 2026-12-07 · Screen control off for the bank, in one tap
+
+**Owner:** "I want to have this feature activated but keep using my bank app as well." Their bank
+locked itself while screen control was on. Of the honest fixes offered, the owner chose a quick
+on/off over limiting screen control to chosen apps.
+
+- **Not offered: hiding from the bank's check.** Making screen control look like something else,
+  or invisible to the bank, would defeat the bank's protection against screen-reading malware, and
+  could get the account blocked. The bank sees it truly off.
+- **A Quick Settings tile, "Screen control"**, on or off, its subtitle saying which. It uses the
+  app's phone glyph and Android's own tile look; nothing new in the app's screens. Turning it on
+  needs the phone unlocked.
+- **By voice:** "turn off screen control" works at once; turning it on is read out and confirmed,
+  as a press that sends is, because it lets Claude read other apps.
+- **Turning on by itself needs a permission granted over USB** (`WRITE_SECURE_SETTINGS`). Without
+  it the tile opens Android's accessibility settings: one more tap there. Settings → Assistant →
+  Screen control's footer says how it works.

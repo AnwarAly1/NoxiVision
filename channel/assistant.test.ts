@@ -96,6 +96,7 @@ describe('phone actions', () => {
   test('actions the user confirms wait longer', () => {
     expect(actionTimeout('call')).toBeGreaterThan(CONFIRM_TIMEOUT_MS)
     expect(actionTimeout('screen_action')).toBeGreaterThan(CONFIRM_TIMEOUT_MS)
+    expect(actionTimeout('screen_control')).toBeGreaterThan(CONFIRM_TIMEOUT_MS)
     expect(actionTimeout('find_contact')).toBeLessThan(CONFIRM_TIMEOUT_MS)
   })
 
@@ -110,7 +111,7 @@ describe('phone actions', () => {
       const required = (tool.inputSchema as { required?: readonly string[] }).required ?? []
       for (const key of required) expect(Object.keys(tool.inputSchema.properties)).toContain(key)
     }
-    expect(PHONE_TOOLS.map(t => t.name)).toEqual(expect.arrayContaining(['open_app', 'play_music', 'take_photo', 'record_video', 'read_screen', 'screen_action']))
+    expect(PHONE_TOOLS.map(t => t.name)).toEqual(expect.arrayContaining(['open_app', 'play_music', 'take_photo', 'record_video', 'read_screen', 'screen_action', 'screen_control']))
   })
 })
 

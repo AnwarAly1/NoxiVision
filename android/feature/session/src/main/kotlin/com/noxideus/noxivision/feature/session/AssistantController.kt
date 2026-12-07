@@ -300,6 +300,7 @@ class AssistantController @Inject constructor(
                 ?: ActionOutcome(false, "The screen could not be read (it may be locked).")
         }
         is PhoneAction.ScreenAct -> actOnScreen(id, action)
+        is PhoneAction.SwitchScreenControl -> switchScreenControl(id, action.on)
         is PhoneAction.SetReminder -> {
             // A reminder is a notification: without them it would ring unseen and unheard.
             val shown = ensure(AppPermission.NOTIFICATIONS)
@@ -452,6 +453,26 @@ class AssistantController @Inject constructor(
         return screen.act(action.gesture, action.element, action.text)
     }
 
+    /**
+     * Screen control off for an app that refuses to run beside it (a bank), or on again. Off at once;
+     * on after the user's yes, as it lets Claude read other apps, and only if the phone may do it.
+     */
+    private suspend fun switchScreenControl(id: String, on: Boolean): ActionOutcome {
+        if (!on) {
+            return if (screen.turn(on = false)) {
+                ActionOutcome(true, "Screen control is off: apps that refuse it, such as banks, open now. Turn it on again when the user is done.")
+            } else {
+                ActionOutcome(false, SCREEN_CONTROL_STAYS_ON)
+            }
+        }
+        if (screen.enabled.value) return ActionOutcome(true, "Screen control is already on.")
+        if (!screen.canTurnOn()) return ActionOutcome(false, SCREEN_CONTROL_NEEDS_USER)
+        val fields = listOf(ConfirmField("Screen control", "On"))
+        val answer = confirm(phoneConfirmation(id, ConfirmKind.SCREEN, "Noxi Vision", "Turn on", Assistant.SCREEN_CONTROL, fields))
+        if (answer == ConfirmAnswer.DENY) return declined()
+        return if (screen.turn(on = true)) ActionOutcome(true, "Screen control is on.") else ActionOutcome(false, SCREEN_CONTROL_NEEDS_USER)
+    }
+
     private sealed interface Target {
         /** [contact]: who the number belongs to, when the phone knows. */
         data class Number(val name: String?, val number: String, val contact: Contact? = null) : Target
@@ -527,6 +548,14 @@ class AssistantController @Inject constructor(
 
         /** How long a WhatsApp message stays on screen, written, before it is sent. */
         const val WHATSAPP_SHOWN_MS = 1_500L
+
+        private const val SCREEN_CONTROL_STAYS_ON =
+            "Screen control could not be turned off from the app: the user can tap the \"Screen control\" tile in Quick Settings, " +
+                "or turn it off in Android's accessibility settings."
+
+        private const val SCREEN_CONTROL_NEEDS_USER =
+            "The phone can't turn screen control on by itself: the user taps the \"Screen control\" tile in Quick Settings, " +
+                "or turns it on in the app, Settings, Assistant, Screen control."
 
         private const val SCREEN_CONTROL_OFF =
             "Noxi Vision's screen control is off: the user can turn it on in the app, Settings, Assistant, Screen control."

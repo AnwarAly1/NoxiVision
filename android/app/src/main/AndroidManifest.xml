@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -45,6 +46,13 @@
          Settings, Assistant); a few minutes late without it. Set again after a restart. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Optional, never asked: granted once over USB (adb shell pm grant … WRITE_SECURE_SETTINGS),
+         it lets the "Screen control" tile and Claude turn screen control back on after it was
+         turned off for an app that refuses to run beside it, such as a bank. Used for nothing else. -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- Location is optional: directions in Google Maps work without it. -->
     <uses-feature android:name="android.hardware.location" android:required="false" />
@@ -163,6 +171,21 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/screen_control" />
+        </service>
+
+        <!-- Quick Settings: screen control off before a bank or similar app, on again after. -->
+        <service
+            android:name=".assistant.ScreenControlTile"
+            android:exported="true"
+            android:icon="@drawable/noxi_ic_smartphone"
+            android:label="@string/screen_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
         </service>
 
         <!-- A confirmation's Allow and Cancel in its notification. -->

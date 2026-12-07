@@ -92,6 +92,21 @@ app. Its notification shows the state and has a **Stop** button.
 - Phone makers' battery managers can stop long sessions. Settings → Background shows whether the
   app is battery-optimized and opens the system page to set it to **Unrestricted**.
 
+## Screen control on and off
+
+Some banking apps refuse to open while an accessibility service such as Noxi Vision's screen
+control is on. The **Screen control** Quick Settings tile, or "turn off screen control" said to
+Claude, turns it off for real; Android needs no permission for that. To let the tile and Claude
+turn it back on, grant the app Android's secure-settings permission once, over USB:
+
+```sh
+adb shell pm grant com.noxideus.noxivision android.permission.WRITE_SECURE_SETTINGS
+```
+
+Noxi Vision uses it only to add or remove its own service in Android's list of enabled
+accessibility services. Revoke it with `pm revoke` and the same arguments. Without it, the tile
+opens Android's accessibility settings to turn it on there.
+
 ## The phone's voice
 
 Kokoro reads English replies on the phone, offline, in one of four British male voices (George,

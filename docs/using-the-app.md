@@ -196,6 +196,14 @@ stops it asking. Settings → Assistant lists those and asks again for any you r
   types and scrolls for you; WhatsApp messages are written in the chat where you see them, and sent
   on your yes. Anything that sends, pays or deletes asks you first; password fields are never read.
   The phone must be unlocked.
+- **Banking apps and screen control:** some apps, banks above all, refuse to open while any app's
+  screen control is on: malware uses the same Android feature, and they can't tell Noxi Vision
+  apart. Turn it off first and on again after:
+  - Quick Settings: add the **Screen control** tile (edit the Quick Settings panel), and tap it.
+  - Or say "turn off screen control", and later "turn on screen control" (you confirm turning it on).
+  - Turning it back on from the tile or by voice needs a permission Android gives only over USB,
+    once (see [Android](android.md#screen-control-on-and-off)). Without it the tile opens Android's
+    accessibility settings, where you turn it on.
 - **Other apps' messages** (WhatsApp, Instagram, Messenger, Telegram, Signal, SMS…) are Android
   only: Settings → Assistant → Notification access, then choose the apps. Only those apps'
   messages are read, kept in memory only, and replies go through the notification's own reply.

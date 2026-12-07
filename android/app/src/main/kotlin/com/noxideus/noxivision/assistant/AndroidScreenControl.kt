@@ -40,6 +40,12 @@ class AndroidScreenControl @Inject constructor(
 
     override val enabled: StateFlow<Boolean> = ScreenService.connected
 
+    private val switch = ScreenSwitch(context)
+
+    override fun canTurnOn(): Boolean = switch.canTurnOn()
+
+    override fun turn(on: Boolean): Boolean = switch.turn(on)
+
     /** The last reading's elements by number, with their nodes. */
     private var elements: Map<Int, Pair<ScreenElement, AccessibilityNodeInfo>> = emptyMap()
 

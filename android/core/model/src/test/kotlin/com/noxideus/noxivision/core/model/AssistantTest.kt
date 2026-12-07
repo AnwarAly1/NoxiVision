@@ -138,6 +138,9 @@ class AssistantTest {
         assertThat(parse("screen_action", "action" to "type", "element" to "2")).isEqualTo(PhoneAction.Parsed.Invalid("missing 'text'"))
         assertThat(parse("screen_action", "action" to "home")).isEqualTo(PhoneAction.Parsed.Ok(PhoneAction.ScreenAct(ScreenGesture.HOME, null, null)))
         assertThat(parse("screen_action", "action" to "tap")).isEqualTo(PhoneAction.Parsed.Invalid("missing 'element'"))
+        assertThat(parse("screen_control", "state" to "OFF")).isEqualTo(PhoneAction.Parsed.Ok(PhoneAction.SwitchScreenControl(on = false)))
+        assertThat(parse("screen_control", "state" to "on")).isEqualTo(PhoneAction.Parsed.Ok(PhoneAction.SwitchScreenControl(on = true)))
+        assertThat(parse("screen_control")).isEqualTo(PhoneAction.Parsed.Invalid("'state' is \"on\" or \"off\""))
     }
 
     @Test

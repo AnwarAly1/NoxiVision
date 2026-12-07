@@ -383,6 +383,42 @@ class AssistantControllerTest {
     }
 
     @Test
+    fun `screen control turns off at once, for a bank`() = runAssistantTest {
+        val assistant = controller()
+        screen.enabled.value = true
+        transport.events.emit(ServerEvent.ActionRequest("a1", "screen_control", mapOf("state" to "off")))
+        assertThat(assistant.pending.value).isNull()
+        assertThat(screen.turns).containsExactly(false)
+        assertThat(screen.enabled.value).isFalse()
+        assertThat(transport.assistantFrames.last()).startsWith("result a1 ok: Screen control is off")
+    }
+
+    @Test
+    fun `screen control turns on again after the user's yes`() = runAssistantTest {
+        val assistant = controller()
+        screen.switchable = true
+        transport.events.emit(ServerEvent.ActionRequest("a1", "screen_control", mapOf("state" to "on")))
+        val pending = assistant.pending.value!!
+        assertThat(pending.kind).isEqualTo(ConfirmKind.SCREEN)
+        assertThat(pending.fields).containsExactly(ConfirmField("Screen control", "On"))
+        assertThat(screen.turns).isEmpty()
+
+        assistant.answer("a1", ConfirmAnswer.ALLOW)
+        runCurrent()
+        assertThat(screen.turns).containsExactly(true)
+        assertThat(transport.assistantFrames.last()).isEqualTo("result a1 ok: Screen control is on.")
+    }
+
+    @Test
+    fun `without the switch permission the user turns screen control on`() = runAssistantTest {
+        val assistant = controller()
+        transport.events.emit(ServerEvent.ActionRequest("a1", "screen_control", mapOf("state" to "on")))
+        assertThat(assistant.pending.value).isNull()
+        assertThat(screen.turns).isEmpty()
+        assertThat(transport.assistantFrames.last()).contains("Quick Settings")
+    }
+
+    @Test
     fun `apps, music, photos and videos go to the phone`() = runAssistantTest {
         controller()
         transport.events.emit(ServerEvent.ActionRequest("a1", "open_app", mapOf("name" to "Gmail")))
@@ -581,6 +617,19 @@ class AssistantControllerTest {
         override suspend fun pressWhatsAppSend(): ActionOutcome {
             sends++
             return ActionOutcome(true, "Sent on WhatsApp.")
+        }
+
+        /** The switch permission was granted over USB. */
+        var switchable = false
+        val turns = mutableListOf<Boolean>()
+
+        override fun canTurnOn() = switchable
+
+        override fun turn(on: Boolean): Boolean {
+            if (on && !switchable) return false
+            turns += on
+            enabled.value = on
+            return true
         }
     }
 

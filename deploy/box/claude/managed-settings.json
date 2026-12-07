@@ -18,6 +18,7 @@
       "mcp__noxivision__record_video",
       "mcp__noxivision__read_screen",
       "mcp__noxivision__screen_action",
+      "mcp__noxivision__screen_control",
       "mcp__noxivision__remember",
       "mcp__noxivision__forget",
       "Read(//home/noxivision/.claude/channels/noxivision/inbox/**)"

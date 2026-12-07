@@ -242,6 +242,7 @@ tapped answer. The channel also gives Claude tools that run **on the phone**.
 | `record_video` | `command` (`start`, `stop`), `seconds?` (1–600, 60) | no | the glasses' HEVC stream into an MP4 in Movies/Noxi Vision, no sound | no |
 | `read_screen` | — | no | the accessibility service: app, text, numbered elements | no |
 | `screen_action` | `action` (`tap`, `type`, `scroll_down`, `scroll_up`, `back`, `home`), `element?`, `text?` | only a tap on a button that sends, pays or deletes (`ScreenWords`) | the accessibility service | no |
+| `screen_control` | `state` (`on`, `off`) | turning it on | `disableSelf()` to turn it off; on only with `WRITE_SECURE_SETTINGS` (granted over USB), else the result says how the user does it (`ScreenSwitch`) | no |
 | `set_reminder` | `text`, `in_minutes?` or `at?` (`HH:MM`, `YYYY-MM-DDTHH:MM`, phone's local time) | no | alarm + notification | local notification |
 | `media` | `command`: `play`, `pause`, `next`, `previous` | no | the active player | the Music app only |
 | `list_messages` | `app?` | no | yes | no |

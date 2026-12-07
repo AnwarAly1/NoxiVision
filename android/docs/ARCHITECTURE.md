@@ -768,6 +768,19 @@ someone confirmed first, "both voice and tap on the phone". It runs over the Cha
   middle), types (`ACTION_SET_TEXT`, never into a password field), scrolls, or goes back or home.
   A tap whose label sends, posts, pays, buys or deletes (`ScreenWords`) is confirmed first
   (`ConfirmKind.SCREEN`). The phone must be unlocked for it to act.
+- **Screen control off for a bank** (2026-12-07). Banking apps' fraud checks refuse to open while
+  an accessibility service they don't know is on (banking malware works through them), and one did
+  on the owner's phone. Noxi Vision doesn't hide from those checks; it turns the service off for
+  real, and on again after (`ScreenSwitch`):
+  - off: `disableSelf()`, no permission needed;
+  - on: only with `WRITE_SECURE_SETTINGS`, granted once over USB (`adb shell pm grant`). The app
+    adds its own component to `Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES`, keeping the
+    others, and sets `ACCESSIBILITY_ENABLED`. Without it the user turns it on in Android's
+    settings.
+  - Two ways in: the Quick Settings tile **Screen control** (`ScreenControlTile`; turning on needs
+    the phone unlocked, and without the permission it opens the accessibility settings), and the
+    `screen_control` tool. Turning on by voice is confirmed first (`ConfirmKind.SCREEN`), since it
+    lets Claude read other apps; turning off is not.
 - **Other apps' messages.** With notification access (Settings → Assistant → Notification access,
   after a rationale sheet), `MessageListener` hands notifications to `AndroidMessageFeed`, which
   keeps only the message apps in `MessagingApps` (WhatsApp, Instagram, Messenger, Telegram, Signal,
