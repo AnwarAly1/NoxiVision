@@ -72,7 +72,8 @@ away), contacts (when Claude first calls, texts or looks someone up by name), an
 
 | | Android | iOS |
 | --- | --- | --- |
-| "Hey Claude" | A keyword spotter, on the phone; keeps listening after you swipe the app away | Apple's on-device speech recognizer; listens while the app is open, or in the background during a session. Not after you close the app |
+| "Hey Meta, start Noxi Vision" | On by default with registered glasses; the session goes on after you swipe the app away, so the phrase still finds it | On by default with registered glasses; Meta AI opens the app for the call. The line to Meta AI follows the glasses' Bluetooth link, since iOS reports no state for it |
+| "Hey Claude" | Off by default. A keyword spotter, on the phone; keeps listening after you swipe the app away | Off by default. Apple's on-device speech recognizer; listens while the app is open, or in the background during a session. Not after you close the app |
 | The phone's own voice | Kokoro, a neural voice on the phone (George, Daniel, Fable, Lewis) | Apple's British male voices. Download an Enhanced or Premium one in iOS Settings → Accessibility → Spoken Content → Voices |
 | Directions | Google Maps | Google Maps if installed, Apple Maps otherwise |
 | Background directions | Start at once with "Appear on top", else from a notification | From a notification |
@@ -96,7 +97,7 @@ ios/
     ├── Session/           # the session controller and its state
     ├── Features/          # the session screen and the settings pages
     ├── Network/           # channel and Gateway transports, health checks
-    ├── Media/             # camera, glasses, speech, voices, audio routing, location, maps
+    ├── Media/             # camera, glasses and "Hey Meta", speech, voices, audio routing, location, maps
     ├── Data/              # settings storage, Keychain, permissions, the phone's key
     ├── UI/                # the Graphite theme, components, icons, splash
     ├── Resources/Fonts/   # IBM Plex Sans, DM Mono (SIL Open Font License)

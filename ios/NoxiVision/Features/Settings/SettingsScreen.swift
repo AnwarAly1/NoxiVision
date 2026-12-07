@@ -184,7 +184,8 @@ func settingsSummary(_ page: SettingsPage, model: SettingsModel, modes: ModesMod
         }
         return SettingsSummary(
             text: SettingsStrings.summaryPair(
-                model.speech.wakeWord ? SettingsStrings.summaryWakeOn : SettingsStrings.summaryWakeOff,
+                model.speech.wakeWord ? SettingsStrings.summaryWakeOn
+                    : model.speech.heyMeta ? SettingsStrings.summaryHeyMetaOn : SettingsStrings.summaryWakeOff,
                 languageDisplayName(model.speech.languageTag)
             ),
             color: model.wakeMicDenied != nil ? Graphite.warning : Graphite.label3

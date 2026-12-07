@@ -28,6 +28,10 @@ final class SettingsStore: ObservableObject {
         static let language = "noxivision.speech.language"
         static let pause = "noxivision.speech.pauseMs"
         static let wakeWord = "noxivision.speech.wakeWord"
+        /** "Hey Meta, start Noxi Vision". Missing: on. */
+        static let heyMeta = "noxivision.speech.heyMeta"
+        /** `SettingsVersion` of what is stored. Missing: 0, from before versions. */
+        static let version = "noxivision.settings.version"
         static let systemVoice = "noxivision.speech.systemVoice"
         static let elevenLabsVoice = "noxivision.elevenLabs.voice"
         static let shareLocation = "noxivision.location.share"
@@ -46,6 +50,7 @@ final class SettingsStore: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        Self.migrate(defaults)
         settings = Self.load(defaults)
         modes = Self.loadModes(defaults)
         systemVoiceId = defaults.string(forKey: Key.systemVoice)
@@ -83,6 +88,7 @@ final class SettingsStore: ObservableObject {
         defaults.set(SpeechLanguages.normalize(speech.languageTag) ?? SpeechLanguages.defaultTag, forKey: Key.language)
         defaults.set(min(max(speech.pauseThresholdMs, SpeechSettings.pauseThresholdRangeMs.lowerBound), SpeechSettings.pauseThresholdRangeMs.upperBound), forKey: Key.pause)
         defaults.set(speech.wakeWord, forKey: Key.wakeWord)
+        defaults.set(speech.heyMeta, forKey: Key.heyMeta)
         settings = Self.load(defaults)
     }
 
@@ -170,6 +176,15 @@ final class SettingsStore: ObservableObject {
 
     // MARK: - Loading
 
+    /** Once per version (Android `StoredSettings.migrated`): 3 turns "Hey Claude" off. */
+    private static func migrate(_ defaults: UserDefaults) {
+        let version = defaults.integer(forKey: Key.version)
+        guard version < SettingsVersion.current else { return }
+        let stored = SpeechSettings(wakeWord: defaults.bool(forKey: Key.wakeWord))
+        defaults.set(SettingsVersion.migrate(stored, from: version).wakeWord, forKey: Key.wakeWord)
+        defaults.set(SettingsVersion.current, forKey: Key.version)
+    }
+
     private static func load(_ defaults: UserDefaults) -> AppSettings {
         let server = ServerSettings(
             host: defaults.string(forKey: Key.host) ?? "",
@@ -187,6 +202,7 @@ final class SettingsStore: ObservableObject {
         speech.languageTag = SpeechLanguages.normalize(defaults.string(forKey: Key.language) ?? "") ?? SpeechLanguages.defaultTag
         if let pause = defaults.object(forKey: Key.pause) as? Int64 { speech.pauseThresholdMs = pause }
         speech.wakeWord = defaults.bool(forKey: Key.wakeWord)
+        speech.heyMeta = defaults.object(forKey: Key.heyMeta) as? Bool ?? true
         let elevenLabs = ElevenLabsSettings(
             apiKey: Keychain.read(Key.elevenLabsKey),
             voiceId: ElevenLabsVoices.byId(defaults.string(forKey: Key.elevenLabsVoice) ?? ElevenLabsVoices.defaultId).id

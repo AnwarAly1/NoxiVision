@@ -124,16 +124,26 @@ struct SessionCaption: View {
                     .foregroundStyle(Graphite.label3)
             }
         case .wake(let hint):
-            let listening = hint == .listening
+            let text = Self.wakeText(hint)
             CaptionHeader(
-                listening ? SessionStrings.wakeTitle : SessionStrings.wakeMicTitle,
-                icon: listening ? .graphicEq : .micOff,
-                iconTint: listening ? Graphite.accent : Graphite.label2,
+                text.title,
+                icon: text.icon,
+                iconTint: hint == .micNeeded ? Graphite.label2 : Graphite.accent,
                 strong: true
             )
-            Text(listening ? SessionStrings.wakeBody : SessionStrings.wakeMicBody)
+            Text(text.body)
                 .noxiText(.supporting)
                 .foregroundStyle(Graphite.label2)
+        }
+    }
+
+    /// Resting between conversations: "Hey Claude", the mic needed, "Hey Meta", or a tap.
+    private static func wakeText(_ hint: WakeHint) -> (title: String, body: String, icon: NoxiIcon) {
+        switch hint {
+        case .listening: return (SessionStrings.wakeTitle, SessionStrings.wakeBody, .graphicEq)
+        case .micNeeded: return (SessionStrings.wakeMicTitle, SessionStrings.wakeMicBody, .micOff)
+        case .heyMeta: return (SessionStrings.heyMetaTitle, SessionStrings.heyMetaBody, .eyeglasses)
+        case .tap: return (SessionStrings.restTitle, SessionStrings.restBody, .mic)
         }
     }
 }

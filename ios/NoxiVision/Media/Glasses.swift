@@ -19,6 +19,8 @@ import UIKit
 @MainActor
 final class GlassesManager: ObservableObject {
     @Published private(set) var info = GlassesInfo()
+    /** The glasses the SDK can use (`devicesStream()`), for "Hey Meta" (`DatHeyMeta`). */
+    @Published private(set) var devices: [DeviceIdentifier] = []
 
     private var started = false
     private var tasks: [Task<Void, Never>] = []
@@ -43,6 +45,7 @@ final class GlassesManager: ObservableObject {
         tasks.append(Task { @MainActor [weak self] in
             for await devices in wearables.devicesStream() {
                 guard let self else { return }
+                self.devices = devices
                 self.info = GlassesInfo(
                     registration: self.info.registration,
                     deviceName: self.info.deviceName,

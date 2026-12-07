@@ -296,6 +296,15 @@ final class SettingsModel: ObservableObject {
         }
     }
 
+    /// "Hey Meta, start Noxi Vision" (ARCHITECTURE.md §6.6). Saved at once; the line to Meta AI opens
+    /// or closes.
+    func onHeyMetaChange(_ on: Bool) {
+        var next = speech
+        next.heyMeta = on
+        speech = next
+        store.updateSpeech(next)
+    }
+
     /// iOS: the Apple voice for English replies; nil for the best one on the phone. Saved at once.
     func onSystemVoiceSelected(_ id: String?) {
         store.setSystemVoice(id)

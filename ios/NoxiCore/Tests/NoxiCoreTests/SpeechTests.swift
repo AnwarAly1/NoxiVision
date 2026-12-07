@@ -84,6 +84,31 @@ final class SpeechTests: XCTestCase {
         XCTAssertEqual(SpeechSettings(languageTag: "", pauseThresholdMs: 9_000).coerced(), SpeechSettings(languageTag: "en-US", pauseThresholdMs: 3_000))
     }
 
+    /// Android `DataStoreSettingsRepositoryTest`: "Hey Meta" on and "Hey Claude" off by default.
+    func testHeyMetaIsOnAndHeyClaudeOffByDefault() {
+        XCTAssertTrue(SpeechSettings().heyMeta)
+        XCTAssertFalse(SpeechSettings().wakeWord)
+        XCTAssertFalse(SpeechSettings(heyMeta: false).coerced().heyMeta)
+        XCTAssertTrue(SpeechSettings(wakeWord: true).coerced().wakeWord)
+    }
+
+    /// Android `StoredSettingsSerializerTest`: settings from before version 3 turn "Hey Claude" off once.
+    func testSettingsFromBeforeVersion3TurnHeyClaudeOffAndKeepTheRest() {
+        let stored = SpeechSettings(languageTag: "fr-FR", pauseThresholdMs: 2_000, wakeWord: true)
+        let migrated = SettingsVersion.migrate(stored, from: 0)
+        XCTAssertEqual(SettingsVersion.current, 3)
+        XCTAssertFalse(migrated.wakeWord)
+        XCTAssertTrue(migrated.heyMeta)
+        XCTAssertEqual(migrated.languageTag, "fr-FR")
+        XCTAssertEqual(migrated.pauseThresholdMs, 2_000)
+        XCTAssertFalse(SettingsVersion.migrate(stored, from: 2).wakeWord)
+    }
+
+    func testHeyClaudeChosenAgainInVersion3StaysOn() {
+        let chosen = SpeechSettings(wakeWord: true, heyMeta: false)
+        XCTAssertEqual(SettingsVersion.migrate(chosen, from: 3), chosen)
+    }
+
     func testTheElevenLabsKeyNeverAppearsInLogs() {
         let settings = ElevenLabsSettings(apiKey: "sk_secret")
         XCTAssertFalse(String(describing: settings).contains("sk_secret"))

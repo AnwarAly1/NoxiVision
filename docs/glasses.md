@@ -74,25 +74,26 @@ must match the app's (`com.noxideus.noxivision` unless you changed it).
 
 Say **"Hey Meta, start Noxi Vision"** to the glasses and Meta AI calls the app: a chime, and it
 listens for your question through the glasses. Nothing on the phone listens until then. This is
-Meta's voice invocations feature (Android for now). Meta offers it only to apps in development and
-beta release channels, so it needs a project in the
+Meta's voice invocations feature, on Android and iPhone. Meta offers it only to apps in
+development and beta release channels, so it needs a project in the
 [Wearables Developer Center](https://wearables.developer.meta.com/devcenter/). Set it up once:
 
 1. Create a project for the app, or open yours.
-2. Add the Android app configuration with the package name `com.noxideus.noxivision`.
+2. Add the Android app configuration with the package name `com.noxideus.noxivision`, and for an
+   iPhone the iOS one with the app's bundle id (the same unless you changed it).
 3. Set the app name to **Noxi Vision**. It is the word Meta AI listens for after "start". Meta
    advises a clear name without "AI" in it.
 4. Under **Experimental capabilities**, select **Voice Invocation** (and the camera), and save.
 5. Create a new version: a saved capability doesn't change a version that already exists. Assign
    it to a testing release channel (**Distribute → Release channels → Beta → Version**), and
    invite your Meta account on its **Users** tab.
-6. Put the project's ids in `android/local.properties` (above), rebuild, and connect the glasses
-   again in Settings → Glasses.
+6. Put the project's ids in `android/local.properties` or `ios/Config/Local.xcconfig` (above),
+   rebuild, and connect the glasses again in Settings → Glasses.
 
 Then, with the glasses connected, Settings → Voice → **"Hey Meta, start Noxi Vision"** is on by
 default. The app's log (`adb logcat -s NoxiVision`) shows `Hey Meta line: STARTED` once Meta AI
-can call it. Meta's guide covers projects only; it doesn't say whether Developer Mode alone is
-enough.
+can call it; on an iPhone, Xcode's console shows `Hey Meta line: started`. Meta's guide covers
+projects only; it doesn't say whether Developer Mode alone is enough.
 
 ## Troubleshooting
 

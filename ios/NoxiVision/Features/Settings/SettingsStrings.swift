@@ -63,9 +63,11 @@ enum SettingsStrings {
     static let languageChecking = "Checking the phone's languages…"
     static let pause = "Pause before sending"
     static let wakeWord = "“Hey Claude”"
-    /// iOS: it listens while the app is open, or in the background during a session; not after the
-    /// app is closed. It needs Apple's on-device recognizer.
-    static let wakeWordHelp = "Say it to start talking: a chime tells you it's listening. Say “Claude” the English way, like “klawd”. Until then only the phone listens, for its name, and the camera stays off. Uses the phone's mic, also with the glasses. It listens while the app is open, and in the background while a session runs; not after you close the app. It needs Apple's on-device speech recognition for your language."
+    /// iOS: "Hey Claude" listens while the app is open, or in the background during a session; not
+    /// after the app is closed. It needs Apple's on-device recognizer.
+    static let wakeWordHelp = "“Hey Meta, start Noxi Vision”: Meta AI on your glasses hears it, then a chime tells you Noxi Vision is listening, through the glasses' mic. Until then the phone's mic and the camera stay off. Needs your glasses registered.\n\n“Hey Claude”: the phone's mic listens for its name between conversations, which uses much more battery. Say “Claude” the English way, like “klawd”. It listens while the app is open, and in the background while a session runs; not after you close the app. It needs Apple's on-device speech recognition for your language."
+    static let heyMeta = "“Hey Meta, start Noxi Vision”"
+    static let heyMetaShort = "Your glasses call it. The phone's mic stays off until then"
     static let wakeWordMicDenied = "“Hey Claude” needs the microphone to listen for its name"
     static let wakeWordMicDeniedSettings = "The microphone is off for Noxi Vision. Turn it on in app settings to use “Hey Claude”."
     static func pauseValue(_ seconds: Double) -> String { String(format: "%.1f s", seconds) }
@@ -260,7 +262,7 @@ enum SettingsStrings {
     static let cameraSource = "Source"
     static let cameraFrames = "Frames"
     /// iOS: it does not listen after the app is closed.
-    static let wakeWordShort = "Listens for its name while a session runs"
+    static let wakeWordShort = "The phone listens for its name while a session runs. Uses more battery"
     static let modesBuiltIn = "Built-in"
     static let modesBuiltInHelp = "A mode switched off stays out of the mode wheel. Modes add expert context to every question."
     static let modesCustomTitle = "Your modes"
@@ -279,7 +281,8 @@ enum SettingsStrings {
     }
 
     static let summaryWakeOn = "“Hey Claude” on"
-    static let summaryWakeOff = "“Hey Claude” off"
+    static let summaryWakeOff = "“Hey Meta” off"
+    static let summaryHeyMetaOn = "“Hey Meta” on"
     /// iOS: per language.
     static let summaryVoiceNone = "No speech recognition for this language"
 }

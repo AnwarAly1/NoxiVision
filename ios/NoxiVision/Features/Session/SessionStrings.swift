@@ -75,8 +75,12 @@ enum SessionStrings {
 
     static let wakeTitle = "Say “Hey Claude”"
     static let wakeBody = "Only the phone listens, for its name. A chime tells you it's listening. The camera starts when you call, and stops when the conversation is over."
-    static let wakeMicTitle = "“Hey Claude” needs the microphone"
+    static let wakeMicTitle = "Talking needs the microphone"
     static let wakeMicBody = "Tap the mic button to allow it."
+    static let heyMetaTitle = "Say “Hey Meta, start Noxi Vision”"
+    static let heyMetaBody = "Your glasses call Noxi Vision; the phone's mic stays off until then. A chime tells you it's listening. The camera starts when you call, and stops when the conversation is over."
+    static let restTitle = "Tap the mic to talk"
+    static let restBody = "The camera starts when you talk, and stops when the conversation is over. With your glasses connected, “Hey Meta, start Noxi Vision” calls it too."
 
     static let sttNoSpeech = "nothing was heard."
     static let sttNoPermission = "microphone access is off."

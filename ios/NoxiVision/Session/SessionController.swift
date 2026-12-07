@@ -8,8 +8,8 @@ import UIKit
  * step. Connection lifecycle and banners; text messages, replies and edits; the camera (phone or
  * glasses) with the latest frame sent with each message; voice (tap or hold to talk, silence ends
  * the utterance, replies read aloud, the hands-free loop, tap-to-interrupt); vision modes; codes
- * read by the camera; the Gateway; "Hey Claude"; where the phone is, and directions; the
- * assistant's photos (Android `CaptureController`).
+ * read by the camera; the Gateway; "Hey Meta" and "Hey Claude"; where the phone is, and directions;
+ * the assistant's photos (Android `CaptureController`).
  *
  * Android's reactive `combine`s are recomputed here by `refresh…()` calls after each change.
  */
@@ -32,6 +32,8 @@ final class SessionController: ObservableObject {
     static let glassesRouteSettleMs: Int64 = 2_000
     static let glassesAutoListenMs: Int64 = 2_000
     static let glassesListenSettleMs: Int64 = 1_000
+    /** "Hey Meta" with the session stopped: how long the mic waits for it to connect. */
+    static let heyMetaConnectWaitMs: Int64 = 15_000
     static let wakePrerollSeconds: TimeInterval = 0.5
     static let conversationQuietMs: Int64 = 2_000
     static let cameraLingerMs: Int64 = 15_000
@@ -56,6 +58,8 @@ final class SessionController: ObservableObject {
     private let speechOutput: SpeechOutput
     private let audioRouter: AudioRouter
     private let wakeWord: WakeWordListener
+    /** "Hey Meta, start Noxi Vision" through the glasses (ARCHITECTURE.md §6.6). */
+    private let heyMeta: DatHeyMeta
     private let earcons = Earcons()
     private let location = LocationSource()
     private let navigator = Navigator()
@@ -70,7 +74,14 @@ final class SessionController: ObservableObject {
     private var speechSettings = SpeechSettings()
     private var locationSettings = LocationSettings()
     private var cameraConfig = FrameConfig()
+    /** Resting: "Hey Claude" or "Hey Meta" starts each conversation (see `SessionState.wakeMode`). */
     private var wakeMode = false
+    /** "Hey Claude" is on in Settings: the phone's mic listens for it. */
+    private var heyClaude = false
+    /** "Hey Meta" is on in Settings. */
+    private var heyMetaOn = false
+    /** The glasses' mic is the route, or becoming it (see `applyMicRoute`). */
+    private var glassesMicRouted = false
     private var conversation = false
     private var cameraWanted = false
     private var afterWake = false
@@ -98,6 +109,8 @@ final class SessionController: ObservableObject {
     private var cameraLingerJob: Task<Void, Never>?
     private var quietJob: Task<Void, Never>?
     private var frameWaitJob: Task<Void, Never>?
+    /** A "Hey Meta" call on its way to the mic (connecting, the glasses' mic coming). */
+    private var heyMetaJob: Task<Void, Never>?
     /** The confirmation read aloud, whose spoken answer the mic waits for. */
     private var voiceConfirm: String?
     /** An unclear answer was asked again once already. */
@@ -120,6 +133,7 @@ final class SessionController: ObservableObject {
         speechOutput = SpeechOutput(settings: settings)
         audioRouter = AudioRouter()
         wakeWord = WakeWordListener(mic: mic)
+        heyMeta = DatHeyMeta(glasses: glasses)
         wire()
     }
 
@@ -169,7 +183,7 @@ final class SessionController: ObservableObject {
             guard let self else { return }
             self.update {
                 $0.wakeWord = wake
-                if wake == .failed, $0.wakeMode { $0.banner = .wakeWordUnavailable }
+                if wake == .failed, $0.heyClaude { $0.banner = .wakeWordUnavailable }
             }
         }
         wakeWord.onWake = { [weak self] heardAt in self?.onWake(heardAt: heardAt) }
@@ -179,6 +193,19 @@ final class SessionController: ObservableObject {
             .store(in: &cancellables)
         settings.$modes
             .sink { [weak self] modes in self?.update { $0.modes = modes } }
+            .store(in: &cancellables)
+        // Resting (ARCHITECTURE.md §6.6): "Hey Claude", or "Hey Meta" once there are glasses to say it to.
+        glasses.$info
+            .map { $0.registration == .registered }
+            .removeDuplicates()
+            .sink { [weak self] registered in self?.refreshResting(glassesRegistered: registered) }
+            .store(in: &cancellables)
+        heyMeta.$ready
+            .removeDuplicates()
+            .sink { [weak self] ready in self?.update { $0.heyMetaReady = ready } }
+            .store(in: &cancellables)
+        heyMeta.calls
+            .sink { [weak self] in self?.onHeyMeta() }
             .store(in: &cancellables)
         // Registered in Settings while the glasses were failing: start them again (PARITY H3).
         glasses.$info
@@ -199,7 +226,10 @@ final class SessionController: ObservableObject {
         let cameraChanged = cameraConfig != appSettings.camera
         cameraConfig = appSettings.camera
         update { $0.configured = appSettings.server.isComplete }
-        if appSettings.speech.wakeWord != wakeMode { setWakeMode(appSettings.speech.wakeWord) }
+        heyMetaOn = appSettings.speech.heyMeta
+        heyMeta.setEnabled(appSettings.speech.heyMeta)
+        if appSettings.speech.wakeWord != heyClaude { setHeyClaude(appSettings.speech.wakeWord) }
+        refreshResting()
         if cameraChanged { refreshCamera(force: true) }
         restoreSource(appSettings.source)
     }
@@ -248,8 +278,9 @@ final class SessionController: ObservableObject {
     }
 
     /**
-     * The app went to the background. The phone camera stops (PARITY C7). With "Hey Claude" on, or
-     * the glasses as the source, the session goes on while iOS keeps the app's audio alive.
+     * The app went to the background. The phone camera stops (PARITY C7). Resting ("Hey Claude", or
+     * "Hey Meta" with registered glasses), or with the glasses as the source, the session goes on
+     * while iOS keeps the app alive.
      */
     func onUiStopped() {
         uiVisible = false
@@ -260,7 +291,8 @@ final class SessionController: ObservableObject {
 
     /**
      * iOS keeps an app running in the background while its audio session is in use: "Hey Claude"
-     * listening, or a conversation through the glasses (Android's session service, PARITY L7).
+     * listening, or a conversation through the glasses (Android's session service, PARITY L7). A
+     * "Hey Meta" call finds the session resting there, as Android's does.
      */
     private var backgroundActive: Bool {
         transport.connection.isActive && (wakeMode || state.source == .glasses)
@@ -753,26 +785,42 @@ final class SessionController: ObservableObject {
                 guard let self else { return }
                 let s = self.state
                 let idle = !s.listening && !s.awaitingReply && !s.speaking
-                if s.connection == .connected, idle, self.sessionRunning, self.permissions.isGranted(.microphone) {
+                // Resting may have begun meanwhile (the glasses' registration is read at start).
+                if !self.wakeMode, s.connection == .connected, idle, self.sessionRunning, self.permissions.isGranted(.microphone) {
                     self.startListening(hold: false, userInitiated: false)
                 }
             }
         }
     }
 
-    /** The glasses' Bluetooth mic with the glasses, the phone's otherwise; the phone's always in wake mode. */
+    /**
+     * The glasses' Bluetooth mic with the glasses, the phone's otherwise. Resting, only during a
+     * conversation, so the hands-free link to the glasses is closed in between; with "Hey Claude", the
+     * phone's mic always, since it listens for the phrase all the time. Without that link the glasses'
+     * video needs no route to settle; with it, video that starts waits for it (Meta's rule), and video
+     * already running goes on.
+     */
     private func applyMicRoute() {
+        let glasses = state.source == .glasses
+        let glassesMic = glasses && (!wakeMode || (!heyClaude && conversation))
+        if glassesMic == glassesMicRouted {
+            // The route stays (or is still settling); without the glasses' mic the gate follows the source.
+            if !glassesMic { routeReady = glasses }
+            refreshCamera()
+            return
+        }
+        glassesMicRouted = glassesMic
         routeJob?.cancel()
-        let glassesMic = state.source == .glasses && !wakeMode
         audioRouter.setPreferBluetoothMic(glassesMic)
-        if glassesMic {
+        let videoRunning = glassesCamera.status == .connected || glassesCamera.status == .connecting
+        if glassesMic && !(videoRunning && routeReady) {
             routeReady = false
             routeJob = after(ms: Self.glassesRouteSettleMs) { [weak self] in
                 self?.routeReady = true
                 self?.refreshCamera()
             }
         } else {
-            routeReady = state.source == .glasses
+            routeReady = glasses
         }
         refreshCamera()
     }
@@ -915,6 +963,8 @@ final class SessionController: ObservableObject {
             guard let self else { return }
             self.listenJob = nil
             self.audioReleaseJob?.cancel()
+            // Resting, the conversation starts here: the camera, and with the glasses their mic.
+            self.beginConversation()
             self.audioRouter.enterListening()
             // A reply follows what is said now: the phone finds where it is while the user speaks.
             self.speechOutput.prepare()
@@ -930,7 +980,6 @@ final class SessionController: ObservableObject {
             }
             self.listenAgain(audioSince: audioSince)
             if !hold { self.startNoSpeechTimer() }
-            self.beginConversation()
             // Wake mode, as "Hey Meta": a chime says the mic is open.
             self.cue(.listening)
         }
@@ -1228,9 +1277,27 @@ final class SessionController: ObservableObject {
         speechOutput.enqueue(.text(text))
     }
 
-    // MARK: - "Hey Claude" (ARCHITECTURE.md §6.6)
+    // MARK: - "Hey Meta" and "Hey Claude" (ARCHITECTURE.md §6.6)
 
-    /** Settings turned wake mode on or off. */
+    /** Resting is "Hey Claude", or "Hey Meta" once there are glasses to say it to. */
+    private func refreshResting(glassesRegistered: Bool? = nil) {
+        let registered = glassesRegistered ?? (glasses.info.registration == .registered)
+        let on = heyClaude || (heyMetaOn && registered)
+        if on != wakeMode { setWakeMode(on) }
+    }
+
+    /** "Hey Claude" keeps the phone's mic; without it a conversation has the glasses' mic. */
+    private func setHeyClaude(_ on: Bool) {
+        heyClaude = on
+        update {
+            $0.heyClaude = on
+            if !on, $0.banner == .wakeWordUnavailable { $0.banner = nil }
+        }
+        applyMicRoute()
+        refreshWakeListening()
+    }
+
+    /** Resting began or ended. */
     private func setWakeMode(_ on: Bool) {
         wakeMode = on
         refreshMicAccess()
@@ -1243,22 +1310,71 @@ final class SessionController: ObservableObject {
         } else {
             endConversation()
         }
-        if state.source == .glasses { applyMicRoute() }
+        applyMicRoute()
         refreshAll()
+    }
+
+    /**
+     * "Hey Meta, start Noxi Vision" (ARCHITECTURE.md §6.6): the glasses called, so they are worn and
+     * become the source. The session connects if it had stopped (no permission prompts), the glasses'
+     * mic comes, then a chime, and the mic listens for the question, as after "Hey Claude". A reply
+     * being read aloud stops; a call while listening or waiting for a reply changes nothing.
+     */
+    private func onHeyMeta() {
+        guard heyMetaOn else { return }
+        heyMetaJob?.cancel()
+        heyMetaJob = Task { @MainActor [weak self] in
+            guard let self else { return }
+            if self.state.source != .glasses, self.permissions.isGranted(.bluetooth) {
+                NSLog("NoxiVision: frame source: the glasses, for Hey Meta")
+                self.switchSource(.glasses)
+            }
+            if self.transport.connection != .connected {
+                // As at launch: no permission prompt for a call.
+                if !self.transport.connection.isActive {
+                    self.connectJob?.cancel()
+                    self.connectJob = Task { @MainActor [weak self] in await self?.connectWithSettings(userInitiated: false) }
+                }
+                guard await self.connected(withinMs: Self.heyMetaConnectWaitMs) else {
+                    NSLog("NoxiVision: Hey Meta: not connected")
+                    return
+                }
+            }
+            let s = self.state
+            if s.listening || s.awaitingReply || !self.sessionRunning { return }
+            // The glasses' mic needs a moment after Meta AI let go of it.
+            self.beginConversation()
+            if self.glassesMicRouted {
+                try? await Task.sleep(nanoseconds: UInt64(Self.glassesListenSettleMs) * 1_000_000)
+            }
+            if Task.isCancelled || self.state.listening || self.state.awaitingReply { return }
+            NSLog("NoxiVision: Hey Meta: conversation starts")
+            self.startListening(hold: false, userInitiated: false)
+        }
+    }
+
+    /** Waits for the connection; false if it isn't there in time, or the wait was cancelled. */
+    private func connected(withinMs ms: Int64) async -> Bool {
+        let deadline = Self.nowMs() + ms
+        while transport.connection != .connected {
+            if Task.isCancelled || Self.nowMs() >= deadline { return false }
+            try? await Task.sleep(nanoseconds: UInt64(Self.framePollMs) * 1_000_000)
+        }
+        return true
     }
 
     /** The phrase was heard: a chime, and the mic listens from just before it ended. */
     private func onWake(heardAt: TimeInterval) {
         let s = state
-        guard wakeMode, s.connection == .connected, sessionRunning else { return }
+        guard heyClaude, wakeMode, s.connection == .connected, sessionRunning else { return }
         guard !conversation, !s.listening, !s.awaitingReply, !s.speaking else { return }
         startListening(hold: false, userInitiated: false, audioSince: heardAt - Self.wakePrerollSeconds)
         if state.listening { wakeWord.stop() }
     }
 
-    /** The mic waits for "Hey Claude" while connected, between conversations. */
+    /** "Hey Claude": the phone's mic waits for it while connected, between conversations. */
     private func refreshWakeListening() {
-        let ready = state.wakeMode && state.connection == .connected && permissions.isGranted(.microphone)
+        let ready = state.heyClaude && state.wakeMode && state.connection == .connected && permissions.isGranted(.microphone)
         if ready && sessionRunning && !conversation {
             wakeWord.start()
         } else {
@@ -1266,13 +1382,17 @@ final class SessionController: ObservableObject {
         }
     }
 
-    /** Wake mode: the camera starts, and the wake word rests until the conversation is over. */
+    /**
+     * Wake mode: the camera starts (or keeps running), the wake word rests until the conversation is
+     * over, and with the glasses their mic takes over.
+     */
     private func beginConversation() {
         guard wakeMode, !conversation else { return }
         cameraLingerJob?.cancel()
         cameraWanted = true
         conversation = true
         update { $0.conversation = true }
+        applyMicRoute()
         refreshAll()
     }
 
@@ -1281,6 +1401,7 @@ final class SessionController: ObservableObject {
         guard conversation else { return }
         conversation = false
         update { $0.conversation = false }
+        applyMicRoute()
         if state.connection != .connected {
             restCamera()
         } else {

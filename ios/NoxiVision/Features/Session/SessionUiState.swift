@@ -17,12 +17,16 @@ enum NoticeAction: Equatable {
     case openSettings
 }
 
-/// Wake mode between conversations (Phase 8): what the caption says.
+/// Resting between conversations (ARCHITECTURE.md §6.6): what the caption says.
 enum WakeHint: Equatable {
-    /// The wake word is listening.
+    /// "Hey Claude": the wake word is listening.
     case listening
-    /// The wake word can't listen without the microphone.
+    /// The mic is needed to answer a call ("Hey Claude" or "Hey Meta").
     case micNeeded
+    /// "Hey Meta, start Noxi Vision" can call the app.
+    case heyMeta
+    /// The glasses can't call now (not connected): the mic button starts a conversation.
+    case tap
 }
 
 /// What the session screen shows, derived from `SessionState` (Android `SessionUiState` and
@@ -106,8 +110,12 @@ extension SessionUiState {
             wakeHint = nil
         } else if state.micAccess != .granted {
             wakeHint = .micNeeded
-        } else if state.wakeWord == .listening {
+        } else if state.heyClaude && state.wakeWord == .listening {
             wakeHint = .listening
+        } else if state.heyMetaReady {
+            wakeHint = .heyMeta
+        } else if !state.heyClaude {
+            wakeHint = .tap
         }
     }
 

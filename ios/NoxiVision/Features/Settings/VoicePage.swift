@@ -2,7 +2,7 @@ import AVFoundation
 import NoxiCore
 import SwiftUI
 
-/// Voice (Android `VoiceContent`, PARITY E9, J5, J6): "Hey Claude", the speech language and the
+/// Voice (Android `VoiceContent`, PARITY E9, J5, J6): "Hey Meta" and "Hey Claude", the speech language and the
 /// pause before sending, the phone's voice for English replies, then the ElevenLabs key and voice.
 ///
 /// iOS: the phone's voice is one of Apple's British male voices rather than Kokoro, and a language's
@@ -19,6 +19,12 @@ struct VoicePage: View {
         }
         GroupedSection(nil, footer: SettingsStrings.wakeWordHelp) {
             NoxiCard {
+                SwitchRow(
+                    SettingsStrings.heyMeta,
+                    subtitle: SettingsStrings.heyMetaShort,
+                    isOn: Binding(get: { model.speech.heyMeta }, set: { model.onHeyMetaChange($0) })
+                )
+                RowDivider()
                 SwitchRow(
                     SettingsStrings.wakeWord,
                     subtitle: SettingsStrings.wakeWordShort,

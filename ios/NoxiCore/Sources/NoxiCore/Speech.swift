@@ -13,21 +13,26 @@ public struct SpeechSettings: Equatable, Hashable, Codable, Sendable {
     public var languageTag: String
     /// Silence after the last partial result that ends an utterance (iOS `speechPauseThreshold`).
     public var pauseThresholdMs: Int64
-    /// "Hey Claude" (ARCHITECTURE.md §6.6): wait for the wake phrase; the camera runs only when asked.
+    /// "Hey Claude" (ARCHITECTURE.md §6.6): the phone's mic waits for the wake phrase all the time,
+    /// which keeps the phone awake. Off unless chosen.
     public var wakeWord: Bool
     /// The phone's own voice for English replies (`PhoneVoices`; Android's Kokoro ids).
     public var phoneVoice: String
+    /// "Hey Meta, start Noxi Vision" through the glasses (ARCHITECTURE.md §6.6): Meta AI calls the app.
+    public var heyMeta: Bool
 
     public init(
         languageTag: String = SpeechLanguages.defaultTag,
         pauseThresholdMs: Int64 = SpeechSettings.defaultPauseThresholdMs,
         wakeWord: Bool = false,
-        phoneVoice: String = PhoneVoices.defaultId
+        phoneVoice: String = PhoneVoices.defaultId,
+        heyMeta: Bool = true
     ) {
         self.languageTag = languageTag
         self.pauseThresholdMs = pauseThresholdMs
         self.wakeWord = wakeWord
         self.phoneVoice = phoneVoice
+        self.heyMeta = heyMeta
     }
 
     public func coerced() -> SpeechSettings {
@@ -35,8 +40,25 @@ public struct SpeechSettings: Equatable, Hashable, Codable, Sendable {
             languageTag: SpeechLanguages.normalize(languageTag) ?? SpeechLanguages.defaultTag,
             pauseThresholdMs: pauseThresholdMs.coerceIn(SpeechSettings.pauseThresholdRangeMs),
             wakeWord: wakeWord,
-            phoneVoice: PhoneVoices.byId(phoneVoice).id
+            phoneVoice: PhoneVoices.byId(phoneVoice).id,
+            heyMeta: heyMeta
         )
+    }
+}
+
+/// The stored settings' version (Android `StoredSettings.CURRENT_VERSION`), numbered as Android's so a
+/// version means the same change on both. iOS stored none before 3: a missing one reads as 0.
+public enum SettingsVersion {
+    /// 3 (2026-12-07): "Hey Claude" off, "Hey Meta" on.
+    public static let current = 3
+
+    /// What speech settings stored at `version` become now. 3: "Hey Meta" through the glasses calls the
+    /// app; "Hey Claude" kept the phone's mic open all the time, which drained the battery, so it is
+    /// off until chosen again. ("Hey Meta" is on when it was never stored.)
+    public static func migrate(_ speech: SpeechSettings, from version: Int) -> SpeechSettings {
+        var speech = speech
+        if version < 3 { speech.wakeWord = false }
+        return speech
     }
 }
 

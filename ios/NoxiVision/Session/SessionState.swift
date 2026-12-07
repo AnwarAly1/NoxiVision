@@ -124,8 +124,15 @@ struct SessionState {
     var codesRead = 0
     /** The Gateway's rate limit: no message before this time. */
     var sendBlockedUntilMs: Int64?
-    /** "Hey Claude" is on in Settings: the camera runs only during a conversation. */
+    /**
+     * Resting (wake mode, ARCHITECTURE.md §6.6): "Hey Claude", or "Hey Meta" with registered glasses,
+     * starts each conversation; the camera runs only during one, and the mic only when asked.
+     */
     var wakeMode = false
+    /** "Hey Claude" is on in Settings: the phone's mic listens for it between conversations. */
+    var heyClaude = false
+    /** "Hey Meta, start Noxi Vision" can call the app now (Meta AI's line is open). */
+    var heyMetaReady = false
     var wakeWord: WakeWordState = .off
     /** Wake mode: from the wake phrase (or a tap, or a typed message) until the session goes quiet. */
     var conversation = false
