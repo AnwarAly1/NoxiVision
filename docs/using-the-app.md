@@ -75,6 +75,22 @@ development and beta builds (see [Meta glasses](glasses.md#hey-meta-start-noxi-v
 Between conversations the screen says "Say 'Hey Meta, start Noxi Vision'", or "Tap the mic to
 talk" when the glasses can't call (they are away or off). A tap on the mic always works.
 
+Meta doesn't allow this in every country: if Meta AI answers that the feature isn't available in
+your region, open the app by name instead (below).
+
+### Opening the app (Android)
+
+Opening Noxi Vision starts a conversation: a chime, and it listens, through the glasses'
+microphone when they are the camera. That works with the icon, and with the phone's assistant:
+say **"Hi Bixby, open Noxi Vision"** or **"Hey Google, open Noxi Vision"**. Coming back to the app
+from Recent apps or from its notification doesn't count. It is on by default: Settings → Voice →
+**Listen when opened**.
+
+After each reply the microphone opens again, so you can go on talking. When you stop (about ten
+seconds of silence), the conversation is over: with your glasses registered, the app closes and the
+session stops, so nothing runs until you open it again the same way. Touch the screen during the
+conversation to keep the app open.
+
 ### "Hey Claude"
 
 Settings → Voice → **"Hey Claude"** lets you start talking without the glasses. Say "Hey Claude"
@@ -164,6 +180,10 @@ anywhere in what you say counts as no; if the phone didn't catch it, it asks onc
 waits for a tap. No answer in 2 minutes is no. With the app away, the question comes as a
 notification; its Allow needs the phone unlocked.
 
+Once something takes you into another app (music starts, an app opens, a call starts, a WhatsApp
+message is written), the phone says nothing more and stops listening: Claude's last sentence is
+only shown. If it failed, you hear why (Android).
+
 For a tool that only reads, such as searching your email, **Always allow** (or saying "always")
 stops it asking. Settings → Assistant lists those and asks again for any you remove.
 
@@ -193,8 +213,8 @@ stops it asking. Settings → Assistant lists those and asks again for any you r
   Memory lists them; remove one there, or say "forget that…".
 - **Screen control** (Android): Settings → Assistant → Screen control turns on Android's
   accessibility service for Noxi Vision. Claude then reads the screen when it needs to, and taps,
-  types and scrolls for you; WhatsApp messages are written in the chat where you see them, and sent
-  on your yes. Anything that sends, pays or deletes asks you first; password fields are never read.
+  types and scrolls for you; a WhatsApp message is read to you first, and on your yes it is written
+  in the chat where you see it, then sent. Anything that sends, pays or deletes asks you first; password fields are never read.
   The phone must be unlocked.
 - **Banking apps and screen control:** some apps, banks above all, refuse to open while any app's
   screen control is on: malware uses the same Android feature, and they can't tell Noxi Vision
@@ -216,7 +236,7 @@ stops it asking. Settings → Assistant lists those and asks again for any you r
 | **Modes** | The active mode, built-in modes to show, your own modes |
 | **Camera** | Source (phone or glasses; kept until you change it), frame interval (0.5–5 s), JPEG quality (10–100 %) |
 | **Glasses** | Paired glasses and their stream, Connect glasses via Meta AI, Remove from Meta AI, setup instructions |
-| **Voice** | "Hey Meta, start Noxi Vision", "Hey Claude", speech language, pause before sending (0.5–3 s), the phone's voice, ElevenLabs key and voice |
+| **Voice** | "Hey Meta, start Noxi Vision", Listen when opened (Android), "Hey Claude", speech language, pause before sending (0.5–3 s), the phone's voice, ElevenLabs key and voice |
 | **Location** | Share my location, location access, directions (and, on Android, starting Maps from the background) |
 | **Assistant** | Contacts, calls, texts and reminders access; on Android, screen control, notification access, "Read new messages to me" and which apps; the tools allowed for good; the email and calendar connectors; this phone's key |
 | **Background** (Android) | Battery optimization and notifications, which decide whether long sessions survive with the screen off |

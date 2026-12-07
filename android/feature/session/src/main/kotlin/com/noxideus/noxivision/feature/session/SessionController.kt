@@ -72,8 +72,11 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -302,6 +305,11 @@ class SessionController @Inject constructor(
     )
     val state: StateFlow<SessionState> = _state.asStateFlow()
 
+    private val _closeApp = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** The conversation an opening started is over: the app's screen closes (MainActivity finishes its task). */
+    val closeApp: Flow<Unit> = _closeApp.asSharedFlow()
+
     override val connection: StateFlow<ConnectionState> get() = transport.connection
 
     private val _serverType = MutableStateFlow<ServerType?>(null)
@@ -377,8 +385,21 @@ class SessionController @Inject constructor(
     /** "Hey Meta" is on in Settings. */
     private val heyMetaOn = MutableStateFlow(false)
 
-    /** A "Hey Meta" call on its way to the mic (connecting, the glasses' mic coming). */
-    private var heyMetaJob: Job? = null
+    /** A "Hey Meta" call, or the app opened, on its way to the mic (connecting, the glasses' mic coming). */
+    private var callJob: Job? = null
+
+    /**
+     * Resting, the conversation began with the app opened, and the screen hasn't been touched since:
+     * once it is over, the app closes ([closeAfterOpening]).
+     */
+    private var closeWhenDone = false
+
+    /**
+     * When a phone tool last took the user into another app or started music ([ActionStep.HANDED_OVER]):
+     * until the user speaks again, Claude's next reply is shown, not read over it, and the mic stays
+     * closed. Null once a later tool started (Claude still working), or the user spoke.
+     */
+    private var handedOverAtMs: Long? = null
 
     /** The glasses' mic is the route, or becoming it (see [applyMicRoute]). */
     private var glassesMicRouted = false
@@ -596,7 +617,11 @@ class SessionController @Inject constructor(
                     // Listening again after a pause (the reply's audio settling) still belongs to it.
                     listenJob?.join()
                     val current = _state.value
-                    if (!current.listening && !current.awaitingReply && !current.speaking) endConversation()
+                    if (!current.listening && !current.awaitingReply && !current.speaking) {
+                        val close = closeWhenDone
+                        endConversation()
+                        if (close) closeAfterOpening()
+                    }
                 }
         }
         // The queue drained by itself (not stopped): the hands-free loop listens again (PARITY E6).
@@ -607,6 +632,9 @@ class SessionController @Inject constructor(
         }
         scope.launch { speechOutput.notices.collect { showBanner(it.toBanner()) } }
         scope.launch { assistant.pending.collect(::onConfirmation) }
+        scope.launch { assistant.steps.collect(::onActionStep) }
+        // An action that would sound over a reply (music, a call, another app) waits for it to end.
+        scope.launch { _state.map { it.speaking }.distinctUntilChanged().collect(assistant::setSpeaking) }
         scope.launch { audioRouter.interruptions.collect(::onInterruption) }
         scope.launch { modes.state.collect { modes -> _state.update { it.copy(modes = modes) } } }
         scope.launch { codeReader.codes.collect(::onCodeRead) }
@@ -826,6 +854,8 @@ class SessionController @Inject constructor(
     fun sendText(raw: String): SendOutcome {
         val text = raw.trim()
         if (text.isEmpty()) return SendOutcome.EMPTY
+        // The user speaks again: Claude's answer is read as usual.
+        handedOverAtMs = null
         // A typed message wins over an open mic.
         stopListening()
         if (_state.value.awaitingReply) return SendOutcome.BUSY
@@ -965,8 +995,14 @@ class SessionController @Inject constructor(
                 _state.update { s ->
                     s.copy(transcript = upsert.entries, awaitingReply = false, thinking = null).normalized()
                 }
+                // After a tool took the user into another app or started music, the reply is shown only.
+                val quiet = handedOver()
+                if (quiet) {
+                    Log.d(TAG, "reply shown, not read: the user is in another app")
+                    handedOverAtMs = null
+                }
                 // Edits update the bubble but are not read again (decided 2026-12-04).
-                if (!upsert.isEdit) speak(event, reply.text, tagged = reply.text != event.text)
+                if (!upsert.isEdit && !quiet) speak(event, reply.text, tagged = reply.text != event.text)
                 reply.trip?.let { askForTrip(event.id, it) }
             }
             is ServerEvent.Thinking -> _state.update { it.copy(thinking = event.text) }
@@ -1463,6 +1499,8 @@ class SessionController @Inject constructor(
         scheduleAudioRelease()
         // Directions start now that the reply has been heard. The mic stays closed: it would hear Maps' voice.
         pendingTrip?.let { return startTrip(it) }
+        // Music plays, or another app is open: nothing more is asked.
+        if (handedOver()) return
         // iOS listens again after a reply when still connected (PARITY E6). Never prompts. A confirmation
         // read aloud waits for its answer even while Claude's reply is pending (it is what Claude waits for).
         val current = _state.value
@@ -1585,33 +1623,104 @@ class SessionController @Inject constructor(
      */
     private fun onHeyMeta() {
         if (!heyMetaOn.value) return
-        heyMetaJob?.cancel()
-        heyMetaJob = scope.launch {
+        startCall("Hey Meta", connect = true) {
             if (_frameSource.value != FrameSourceType.GLASSES && permissions.isGranted(AppPermission.BLUETOOTH)) {
                 Log.d(TAG, "frame source: the glasses, for Hey Meta")
                 switchSource(FrameSourceType.GLASSES)
             }
+            true
+        }
+    }
+
+    /**
+     * The app was opened: by its icon, or by name through Bixby or Google, which open it the same way
+     * (ARCHITECTURE.md §6.6). With "Listen when opened" on, a conversation starts as after "Hey Meta",
+     * on the source as it is. A reply being read aloud goes on. The app's own notifications and
+     * Recents bring it back without this (MainActivity tells them apart).
+     *
+     * Opened the first time in this process, it is connecting already ([onAppStart]); after that, a
+     * session that had stopped connects again, as for a call.
+     */
+    fun onAppOpened() {
+        startCall("opened", connect = started, closes = true) {
+            // Told from onCreate or onNewIntent, a moment before the app is on screen.
+            val visible = withTimeoutOrNull(OPEN_VISIBLE_WAIT_MS) { uiVisible.first { it } } != null
+            visible && settings.current().speech.listenOnOpen && !_state.value.speaking
+        }
+    }
+
+    /**
+     * A conversation starts, if [wanted] says so: the session connects if it had stopped (with
+     * [connect]), the glasses' mic comes, then a chime, and the mic listens for the question, as after
+     * "Hey Claude". A call that comes meanwhile replaces this one. With [closes], the app closes once
+     * the conversation is over.
+     */
+    private fun startCall(label: String, connect: Boolean, closes: Boolean = false, wanted: suspend () -> Boolean) {
+        callJob?.cancel()
+        callJob = scope.launch {
+            if (!wanted()) return@launch
             if (transport.connection.value != ConnectionState.Connected) {
                 // As at launch: no permission prompt for a call.
-                if (!transport.connection.value.isActive) {
+                if (connect && !transport.connection.value.isActive) {
                     connectJob?.cancel()
                     connectJob = scope.launch { connectWithSettings(userInitiated = false) }
                 }
-                val connected = withTimeoutOrNull(HEY_META_CONNECT_WAIT_MS) { transport.connection.first { it == ConnectionState.Connected } }
+                val connected = withTimeoutOrNull(CALL_CONNECT_WAIT_MS) { transport.connection.first { it == ConnectionState.Connected } }
                 if (connected == null) {
-                    Log.d(TAG, "Hey Meta: not connected")
+                    Log.d(TAG, "$label: not connected")
                     return@launch
                 }
             }
             val current = _state.value
             if (current.listening || current.awaitingReply || !sessionRunning()) return@launch
-            // The glasses' mic needs a moment after Meta AI let go of it.
+            // The glasses' mic needs a moment (after Meta AI let go of it, for a call).
             beginConversation()
             if (glassesMicRouted) delay(GLASSES_LISTEN_SETTLE_MS)
             if (_state.value.listening || _state.value.awaitingReply) return@launch
-            Log.d(TAG, "Hey Meta: conversation starts")
+            Log.d(TAG, "$label: conversation starts")
             startListening(hold = false, userInitiated = false)
+            // Only a conversation that listens (the mic allowed) closes the app when it is over.
+            closeWhenDone = closes && wakeMode.value && _state.value.listening
         }
+    }
+
+    /**
+     * Claude's phone tools (ARCHITECTURE.md §6.8). One that took the user into another app or started
+     * music (play_music, open_app, a call, a WhatsApp message) ends the conversation: the mic opened
+     * again after a reply said before it closes, unless words came, and the reply after it is shown,
+     * not read. A tool after that one is Claude still working, so its reply is read as usual.
+     */
+    private fun onActionStep(step: ActionStep) {
+        when (step) {
+            ActionStep.STARTED -> handedOverAtMs = null
+            ActionStep.HANDED_OVER -> {
+                Log.d(TAG, "action: handed over; quiet until the user speaks")
+                handedOverAtMs = clock.nowMs()
+                if (_state.value.partial.isBlank()) stopListening()
+            }
+        }
+    }
+
+    private fun handedOver(): Boolean = handedOverAtMs?.let { clock.nowMs() - it < HAND_OVER_QUIET_MS } ?: false
+
+    /** The screen was touched: the conversation an opening started keeps the app open when it is over. */
+    fun onUserInteraction() {
+        closeWhenDone = false
+    }
+
+    /**
+     * The conversation an opening started is over: the app closes and the session ends, so nothing
+     * runs until the next opening, which connects again. A confirmation still waiting keeps both (its
+     * sheet takes the answer). With "Hey Claude" on, the session goes on to listen for it, and only
+     * the screen goes.
+     */
+    private fun closeAfterOpening() {
+        if (assistant.pending.value != null) return
+        Log.d(TAG, "opened: conversation over, the app closes")
+        _closeApp.tryEmit(Unit)
+        if (heyClaude.value) return
+        restCamera()
+        disconnect()
     }
 
     /**
@@ -1629,6 +1738,7 @@ class SessionController @Inject constructor(
 
     /** The wake word listens again; the camera rests a little later, or at once without a connection. */
     private fun endConversation() {
+        closeWhenDone = false
         if (!conversation.value) return
         Log.d(TAG, "wake word: conversation over")
         conversation.value = false
@@ -1764,8 +1874,14 @@ class SessionController @Inject constructor(
          */
         const val WAKE_PREROLL_MS = 500L
 
-        /** "Hey Meta" with the session stopped: how long the mic waits for it to connect. */
-        const val HEY_META_CONNECT_WAIT_MS = 15_000L
+        /** A call ("Hey Meta", or the app opened) with the session stopped: how long the mic waits for it to connect. */
+        const val CALL_CONNECT_WAIT_MS = 15_000L
+
+        /** The app was opened: how long the conversation waits for it to be on screen. */
+        const val OPEN_VISIBLE_WAIT_MS = 2_000L
+
+        /** After a tool handed over to another app: how long Claude's next reply stays unread. */
+        const val HAND_OVER_QUIET_MS = 60_000L
 
         /** A conversation with nothing going on (no mic, no wait, no voice) for this long is over. */
         const val CONVERSATION_QUIET_MS = 2_000L

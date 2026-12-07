@@ -17,6 +17,7 @@ import com.noxideus.noxivision.core.model.ConfirmPrompt
 import com.noxideus.noxivision.core.model.Confirmation
 import com.noxideus.noxivision.core.model.ConnectionState
 import com.noxideus.noxivision.core.model.Contact
+import com.noxideus.noxivision.core.model.MediaCommand
 import com.noxideus.noxivision.core.model.Memory
 import com.noxideus.noxivision.core.model.MessageFeed
 import com.noxideus.noxivision.core.model.PermissionChecker
@@ -40,13 +41,19 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -66,6 +73,12 @@ interface AssistantPort {
     /** The app's screen is visible: confirmations show on it, otherwise as notifications. */
     fun setUiVisible(visible: Boolean)
 
+    /** A phone tool started, or one took the user into another app ([ActionStep]). */
+    val steps: Flow<ActionStep>
+
+    /** Something is being read aloud: an action that would sound over it (music, a call, another app) waits. */
+    fun setSpeaking(speaking: Boolean)
+
     /** No assistant (tests). */
     object None : AssistantPort {
         override val pending: StateFlow<Confirmation?> = MutableStateFlow(null)
@@ -73,7 +86,23 @@ interface AssistantPort {
         override fun answer(id: String, answer: ConfirmAnswer) = Unit
 
         override fun setUiVisible(visible: Boolean) = Unit
+
+        override val steps: Flow<ActionStep> = emptyFlow()
+
+        override fun setSpeaking(speaking: Boolean) = Unit
     }
+}
+
+/** What the phone's tools do, as the session needs to know it (ARCHITECTURE.md §6.8). */
+enum class ActionStep {
+    /** A tool started: Claude is still working. */
+    STARTED,
+
+    /**
+     * The user is in another app now, or music plays: play_music, open_app, media that plays, a call,
+     * a WhatsApp message. Claude's reply to it is shown, not read out, and the mic doesn't open again.
+     */
+    HANDED_OVER,
 }
 
 /**
@@ -117,6 +146,10 @@ class AssistantController @Inject constructor(
     /** When each conversation's last message went to Claude: a busy group is read out once a minute. */
     private val lastNotice = HashMap<String, Long>()
 
+    private val _steps = MutableSharedFlow<ActionStep>(extraBufferCapacity = 8)
+    override val steps: Flow<ActionStep> = _steps.asSharedFlow()
+    private val speaking = MutableStateFlow(false)
+
     init {
         scope.launch { settings.settings.collect { assistantSettings = it.assistant } }
         scope.launch { transport.events.collect(::onEvent) }
@@ -150,6 +183,10 @@ class AssistantController @Inject constructor(
         }
     }
 
+    override fun setSpeaking(speaking: Boolean) {
+        this.speaking.value = speaking
+    }
+
     override fun setUiVisible(visible: Boolean) {
         if (uiVisible == visible) return
         uiVisible = visible
@@ -166,6 +203,7 @@ class AssistantController @Inject constructor(
                 remove(event.id)
             }
             is ServerEvent.ActionRequest -> scope.launch {
+                _steps.tryEmit(ActionStep.STARTED)
                 val outcome = run(event.name, event.id, event.args)
                 Log.d(TAG, "action ${event.name}: ${if (outcome.ok) "done" else "failed"}")
                 transport.sendActionResult(event.id, outcome.ok, outcome.text)
@@ -289,8 +327,8 @@ class AssistantController @Inject constructor(
             is Target.Failed -> target.outcome
             is Target.Number -> textTo(id, target, action.message, action.via)
         }
-        is PhoneAction.OpenApp -> apps.open(action.name, uiVisible)
-        is PhoneAction.PlayMusic -> apps.playMusic(action.query, action.app, uiVisible)
+        is PhoneAction.OpenApp -> handOver { apps.open(action.name, uiVisible) }
+        is PhoneAction.PlayMusic -> handOver { apps.playMusic(action.query, action.app, uiVisible) }
         is PhoneAction.TakePhoto -> capture.takePhoto()
         is PhoneAction.RecordVideo -> if (action.start) capture.startVideo(action.seconds) else capture.stopVideo()
         is PhoneAction.ReadScreen -> if (!screen.enabled.value) {
@@ -314,7 +352,7 @@ class AssistantController @Inject constructor(
                 ActionOutcome(true, "Reminder set for ${PhoneAction.describe(action.at, now.toLocalDate())}: ${action.text}.$late")
             }
         }
-        is PhoneAction.Media -> phone.media(action.command)
+        is PhoneAction.Media -> if (action.command == MediaCommand.PAUSE) phone.media(action.command) else handOver { phone.media(action.command) }
         is PhoneAction.ListMessages -> if (!messages.connected.value) {
             ActionOutcome(false, NO_NOTIFICATION_ACCESS)
         } else {
@@ -378,8 +416,8 @@ class AssistantController @Inject constructor(
         )
         return when (confirm(confirmation)) {
             ConfirmAnswer.DENY -> declined()
-            ConfirmAnswer.ALTERNATE -> phone.callOnWhatsApp(target.contact!!, uiVisible)
-            else -> if (via == Via.WHATSAPP) phone.callOnWhatsApp(target.contact!!, uiVisible) else phone.call(target.number)
+            ConfirmAnswer.ALTERNATE -> handOver { phone.callOnWhatsApp(target.contact!!, uiVisible) }
+            else -> handOver { if (via == Via.WHATSAPP) phone.callOnWhatsApp(target.contact!!, uiVisible) else phone.call(target.number) }
         }
     }
 
@@ -408,29 +446,53 @@ class AssistantController @Inject constructor(
         }
     }
 
-    /** WhatsApp opens the chat with the message written; it goes once the user says yes (already, when [confirmed]). */
+    /**
+     * The user says yes in Noxi Vision first (already, when [confirmed]); then WhatsApp opens the chat
+     * with the message written, shows it a moment, and screen control presses Send, without another
+     * word. With screen control off, the user taps Send themselves, which is their yes.
+     */
     private suspend fun whatsAppMessage(id: String, target: Target.Number, message: String, confirmed: Boolean): ActionOutcome {
         val who = target.name ?: target.number
-        val opened = phone.writeOnWhatsApp(target.number, message, uiVisible)
-        if (!opened.ok) return opened
         if (!screen.enabled.value) {
-            return ActionOutcome(
-                true,
-                "WhatsApp is open on the chat with $who, the message written in its box but not sent: Noxi Vision's screen " +
-                    "control is off, so the user taps Send themselves (screen control: the app, Settings, Assistant).",
-            )
-        }
-        if (confirmed) {
-            // The user sees it written before it goes.
-            delay(WHATSAPP_SHOWN_MS)
-        } else {
-            val fields = listOf(ConfirmField("To", who), ConfirmField("Message", message))
-            val answer = confirm(phoneConfirmation(id, ConfirmKind.TEXT, Assistant.WHATSAPP, "Send message", Assistant.SEND_TEXT, fields))
-            if (answer == ConfirmAnswer.DENY) {
-                return ActionOutcome(false, "declined: the user said no. The message stays written in WhatsApp's box, not sent.")
+            return handOver {
+                val opened = phone.writeOnWhatsApp(target.number, message, uiVisible)
+                if (!opened.ok) {
+                    opened
+                } else {
+                    ActionOutcome(
+                        true,
+                        "WhatsApp is open on the chat with $who, the message written in its box but not sent: Noxi Vision's screen " +
+                            "control is off, so the user taps Send themselves (screen control: the app, Settings, Assistant).",
+                    )
+                }
             }
         }
-        return screen.pressWhatsAppSend()
+        if (!confirmed) {
+            val fields = listOf(ConfirmField("To", who), ConfirmField("Message", message))
+            val answer = confirm(phoneConfirmation(id, ConfirmKind.TEXT, Assistant.WHATSAPP, "Send message", Assistant.SEND_TEXT, fields))
+            if (answer == ConfirmAnswer.DENY) return declined()
+        }
+        return handOver {
+            val opened = phone.writeOnWhatsApp(target.number, message, uiVisible)
+            if (!opened.ok) {
+                opened
+            } else {
+                // The user sees it written before it goes.
+                delay(WHATSAPP_SHOWN_MS)
+                screen.pressWhatsAppSend()
+            }
+        }
+    }
+
+    /**
+     * An action that takes the user into another app or starts music: it waits until nothing is read
+     * aloud (Claude may speak before acting), then runs; done, the session hears it handed over.
+     */
+    private suspend fun handOver(action: suspend () -> ActionOutcome): ActionOutcome {
+        withTimeoutOrNull(QUIET_WAIT_MS) { speaking.first { !it } }
+        val outcome = action()
+        if (outcome.ok) _steps.tryEmit(ActionStep.HANDED_OVER)
+        return outcome
     }
 
     private fun notOnWhatsApp(target: Target.Number) =
@@ -548,6 +610,9 @@ class AssistantController @Inject constructor(
 
         /** How long a WhatsApp message stays on screen, written, before it is sent. */
         const val WHATSAPP_SHOWN_MS = 1_500L
+
+        /** How long an action that hands over waits for what is read aloud to end. */
+        const val QUIET_WAIT_MS = 20_000L
 
         private const val SCREEN_CONTROL_STAYS_ON =
             "Screen control could not be turned off from the app: the user can tap the \"Screen control\" tile in Quick Settings, " +

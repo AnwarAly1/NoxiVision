@@ -22,6 +22,11 @@ data class SpeechSettings(
     val phoneVoice: String = PhoneVoices.DEFAULT_ID,
     /** "Hey Meta, start Noxi Vision" through the glasses ([HeyMeta]): no mic until it is said. */
     val heyMeta: Boolean = true,
+    /**
+     * Opening the app starts a conversation (ARCHITECTURE.md §6.6): by its icon, or by name through
+     * Bixby or Google, which open it the same way.
+     */
+    val listenOnOpen: Boolean = true,
 ) {
     fun coerced(): SpeechSettings = SpeechSettings(
         languageTag = SpeechLanguages.normalize(languageTag) ?: SpeechLanguages.DEFAULT,
@@ -29,6 +34,7 @@ data class SpeechSettings(
         wakeWord = wakeWord,
         phoneVoice = PhoneVoices.byId(phoneVoice).id,
         heyMeta = heyMeta,
+        listenOnOpen = listenOnOpen,
     )
 
     companion object {

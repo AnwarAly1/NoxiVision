@@ -91,6 +91,8 @@ data class StoredSpeech(
     val phoneVoice: String = PhoneVoices.DEFAULT_ID,
     /** 2026-12-07: "Hey Meta" through the glasses. Missing in older files: on. */
     val heyMeta: Boolean = true,
+    /** 2026-12-07: opening the app starts a conversation. Missing in older files: on. */
+    val listenOnOpen: Boolean = true,
 )
 
 /** Phase 4. The app's own ElevenLabs key, encrypted like the channel token. */

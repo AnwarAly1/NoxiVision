@@ -150,6 +150,7 @@ fun SettingsPageScreen(
                     onWakeWordChange = viewModel::onWakeWordChange,
                     onPhoneVoiceSelected = viewModel::onPhoneVoiceSelected,
                     onHeyMetaChange = viewModel::onHeyMetaChange,
+                    onListenOnOpenChange = viewModel::onListenOnOpenChange,
                 ),
             )
             SettingsPage.LOCATION -> LocationContent(

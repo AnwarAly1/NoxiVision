@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -309,21 +310,68 @@ class AssistantControllerTest {
     }
 
     @Test
-    fun `a WhatsApp message is written in the chat, then sent on the user's yes`() = runAssistantTest {
+    fun `a WhatsApp message is checked with the user first, then written in the chat and sent`() = runAssistantTest {
         val assistant = controller()
         phone.contacts = listOf(SARA_ON_WHATSAPP)
         screen.enabled.value = true
         transport.events.emit(ServerEvent.ActionRequest("a1", "send_text", mapOf("to" to "Sara", "message" to "On my way", "via" to "whatsapp")))
-        assertThat(phone.whatsAppDrafts).containsExactly("+212 600 000000" to "On my way")
+        // Asked in Noxi Vision before WhatsApp opens.
         val pending = assistant.pending.value!!
         assertThat(pending.kind).isEqualTo(ConfirmKind.TEXT)
         assertThat(pending.app).isEqualTo("WhatsApp")
-        assertThat(screen.sends).isEqualTo(0)
+        assertThat(phone.whatsAppDrafts).isEmpty()
 
         assistant.answer("a1", ConfirmAnswer.ALLOW)
+        assertThat(phone.whatsAppDrafts).containsExactly("+212 600 000000" to "On my way")
+        assertThat(screen.sends).isEqualTo(0)
+        advanceTimeBy(AssistantController.WHATSAPP_SHOWN_MS + 1)
         runCurrent()
         assertThat(screen.sends).isEqualTo(1)
         assertThat(transport.assistantFrames).containsExactly("result a1 ok: Sent on WhatsApp.")
+    }
+
+    @Test
+    fun `a WhatsApp message the user declines never opens WhatsApp`() = runAssistantTest {
+        val assistant = controller()
+        phone.contacts = listOf(SARA_ON_WHATSAPP)
+        screen.enabled.value = true
+        transport.events.emit(ServerEvent.ActionRequest("a1", "send_text", mapOf("to" to "Sara", "message" to "Hi", "via" to "whatsapp")))
+        assistant.answer("a1", ConfirmAnswer.DENY)
+
+        assertThat(phone.whatsAppDrafts).isEmpty()
+        assertThat(transport.assistantFrames.single()).isEqualTo("result a1 failed: declined: the user said no")
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Handing over to another app
+    // ---------------------------------------------------------------------------------------
+
+    @Test
+    fun `music waits until nothing is read aloud, then the session hears it handed over`() = runAssistantTest {
+        val assistant = controller()
+        val steps = mutableListOf<ActionStep>()
+        backgroundScope.launch { assistant.steps.collect { steps += it } }
+        assistant.setSpeaking(true)
+        transport.events.emit(ServerEvent.ActionRequest("a1", "play_music", mapOf("query" to "pop")))
+        assertThat(apps.played).isEmpty()
+        assertThat(steps).containsExactly(ActionStep.STARTED)
+
+        assistant.setSpeaking(false)
+        assertThat(apps.played).hasSize(1)
+        assertThat(steps).containsExactly(ActionStep.STARTED, ActionStep.HANDED_OVER).inOrder()
+    }
+
+    @Test
+    fun `a tool that stays in Noxi Vision, or fails, hands nothing over`() = runAssistantTest {
+        val assistant = controller()
+        val steps = mutableListOf<ActionStep>()
+        backgroundScope.launch { assistant.steps.collect { steps += it } }
+        transport.events.emit(ServerEvent.ActionRequest("a1", "media", mapOf("command" to "pause")))
+        transport.events.emit(ServerEvent.ActionRequest("a2", "find_contact", mapOf("query" to "Sara")))
+        // Nobody by that name: the call fails before anything opens.
+        transport.events.emit(ServerEvent.ActionRequest("a3", "call", mapOf("to" to "Nobody")))
+
+        assertThat(steps).containsExactly(ActionStep.STARTED, ActionStep.STARTED, ActionStep.STARTED)
     }
 
     @Test

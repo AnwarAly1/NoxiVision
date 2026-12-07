@@ -109,10 +109,7 @@ class AndroidConfirmAlerts @Inject constructor(
     private fun openApp(): PendingIntent = PendingIntent.getActivity(
         context,
         REQUEST_OPEN,
-        Intent(context, MainActivity::class.java)
-            .setAction(Intent.ACTION_MAIN)
-            .addCategory(Intent.CATEGORY_LAUNCHER)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        MainActivity.bringBack(context),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -153,12 +150,7 @@ class ConfirmActionReceiver : BroadcastReceiver() {
         if (answer != ConfirmAnswer.DENY && Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
             context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
         ) {
-            context.startActivity(
-                Intent(context, MainActivity::class.java)
-                    .setAction(Intent.ACTION_MAIN)
-                    .addCategory(Intent.CATEGORY_LAUNCHER)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
+            context.startActivity(MainActivity.bringBack(context))
             return
         }
         EntryPointAccessors.fromApplication(context.applicationContext, AssistantEntryPoint::class.java).assistant().answer(id, answer)

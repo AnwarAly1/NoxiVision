@@ -99,14 +99,11 @@ internal object SessionNotifications {
             ) &&
             NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-    /** Brings the one activity forward, as the launcher does. */
+    /** Brings the one activity forward, as the launcher does, without listening as an opening would. */
     private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
         context,
         REQUEST_OPEN,
-        Intent(context, MainActivity::class.java)
-            .setAction(Intent.ACTION_MAIN)
-            .addCategory(Intent.CATEGORY_LAUNCHER)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        MainActivity.bringBack(context),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

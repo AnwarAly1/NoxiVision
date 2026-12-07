@@ -340,6 +340,13 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { repository.updateSpeech(speech) }
     }
 
+    /** Opening the app starts a conversation (ARCHITECTURE.md §6.6). Saved at once; the next opening follows it. */
+    fun onListenOnOpenChange(on: Boolean) {
+        val speech = _state.value.speech.copy(listenOnOpen = on)
+        _state.update { it.copy(speech = speech) }
+        viewModelScope.launch { repository.updateSpeech(speech) }
+    }
+
     /** The phone's own voice for English replies (Kokoro). Saved at once; the next reply uses it. */
     fun onPhoneVoiceSelected(id: String) {
         val speech = _state.value.speech.copy(phoneVoice = id).coerced()

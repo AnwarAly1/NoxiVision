@@ -13,6 +13,7 @@ import com.noxideus.noxivision.core.model.SpeechItem
 import com.noxideus.noxivision.core.model.SttEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -143,6 +144,10 @@ class SessionConfirmTest {
         }
 
         override fun setUiVisible(visible: Boolean) = Unit
+
+        override val steps = emptyFlow<ActionStep>()
+
+        override fun setSpeaking(speaking: Boolean) = Unit
     }
 
     private companion object {

@@ -507,6 +507,34 @@ nothing could call, so the camera runs as before.
   Noxi Vision'" while the line is open, and "Tap the mic to talk" while it is
   not (the glasses are away). The notification says the same.
 
+**Opening the app** (2026-12-07, "Listen when opened", on by default): set up
+through a Beta release channel, Meta AI still answered "not available in your
+region" to "Hey Meta, start Noxi Vision" in the owner's country, and nothing
+reached the app. Bixby and Google can open the app by name ("Hi Bixby, open
+Noxi Vision"), but they open it as its icon does, so it waited for a tap.
+
+- Any opening starts a conversation, as a call does (`onAppOpened`, the same
+  `startCall` as "Hey Meta"): the glasses' mic comes if they are the source,
+  then a chime, and the app listens. The source stays as it is.
+- An opening is the launcher's intent (`MAIN`/`LAUNCHER`) in `onCreate` or
+  `onNewIntent`. Bixby (through Samsung's system UI), Google and the icon all
+  send it, so they can't be told apart. The app's own notifications send it
+  marked (`MainActivity.bringBack`), and Recents sends no intent, so neither
+  counts. Meta AI's own intent is a call already.
+- Told from `onCreate` or `onNewIntent`, it waits up to 2 s for the app to be
+  on screen. The first opening in a process waits for the launch's own
+  connection (`onAppStart`); a later one connects a session that had stopped,
+  as a call does. A reply being read aloud goes on.
+- **Closing when done** (asked for the same day: the app stayed on screen,
+  awake, after the task): resting, once the conversation an opening started
+  is over (`closeAfterOpening`), the app closes (`closeApp`, MainActivity's
+  `finishAndRemoveTask`) and the session ends, as Stop in the notification
+  ends it. The next opening connects again. A touch or key on the app
+  (`onUserInteraction`) keeps it open; so does a confirmation still waiting,
+  whose sheet takes the answer. With "Hey Claude" on, only the screen goes,
+  and the session listens for the phrase. A "Hey Meta" call leaves the app as
+  it is.
+
 **"Hey Claude"** (the phone's own wake word):
 
 - **Engine:** sherpa-onnx 2.0.3's keyword spotter (Apache-2.0) with
@@ -724,8 +752,19 @@ someone confirmed first, "both voice and tap on the phone". It runs over the Cha
   them, a call or a text without `via` offers both: the sheet's tinted button and the
   notification's third action are "WhatsApp", and "on WhatsApp" aloud answers `ALTERNATE`
   ("on my phone" is a yes). A WhatsApp call opens that data row, as the Contacts app does; a
-  WhatsApp message opens the click-to-chat link with the text written, then `ScreenControl`
-  presses Send once the user said yes (without screen control the user taps Send).
+  WhatsApp message is confirmed first, in Noxi Vision (2026-12-07: "validate everything while
+  I'm in the app"); then the click-to-chat link opens with the text written, and `ScreenControl`
+  presses Send 1.5 s later, without another word (without screen control nothing is asked: the
+  user taps Send).
+- **Handing over** (2026-12-07: the music started, then the reply talked over it, then the mic
+  opened). play_music, open_app, media that plays, a call and a WhatsApp message take the user
+  into another app or start music. Each waits until nothing is read aloud (up to 20 s; Claude may
+  speak first), then runs, and tells the session (`ActionStep.HANDED_OVER`). Claude's next reply
+  is then shown, not read, and the mic doesn't open again (a mic already open again after a reply
+  closes, unless words came), so the conversation ends there. A tool that fails hands nothing
+  over, so its reply is read. A later tool (`STARTED`) means Claude is still working, and the
+  user's next message, or 60 s, ends the quiet. The channel's instructions tell Claude to check
+  everything first and make these its last step.
 - **Apps and music.** `AndroidAppLauncher` reads the launcher's apps once, in the background, and
   again when a package is added, removed or changed (a receiver, 1.5 s after the last change): their
   labels, the names people say for well-known ones (`KnownApps`: "WA Business" is "WhatsApp

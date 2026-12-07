@@ -68,6 +68,7 @@ class DataStoreSettingsRepository(
                     wakeWord = valid.wakeWord,
                     phoneVoice = valid.phoneVoice,
                     heyMeta = valid.heyMeta,
+                    listenOnOpen = valid.listenOnOpen,
                 ),
             )
         }
@@ -123,6 +124,7 @@ class DataStoreSettingsRepository(
                 stored.speech.wakeWord,
                 stored.speech.phoneVoice,
                 stored.speech.heyMeta,
+                stored.speech.listenOnOpen,
             ).coerced(),
             elevenLabs = ElevenLabsSettings(apiKey = key.orEmpty(), voiceId = ElevenLabsVoices.byId(stored.elevenLabs.voiceId).id),
             location = LocationSettings(stored.location.shareWithClaude, stored.location.permissionAsked),

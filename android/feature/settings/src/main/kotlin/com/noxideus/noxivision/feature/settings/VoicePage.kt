@@ -58,10 +58,11 @@ internal class VoiceActions(
     val onWakeWordChange: (Boolean) -> Unit,
     val onPhoneVoiceSelected: (String) -> Unit,
     val onHeyMetaChange: (Boolean) -> Unit,
+    val onListenOnOpenChange: (Boolean) -> Unit,
 )
 
 /**
- * Voice (PARITY J5, J6, E9, F8, F9; Phase 8): "Hey Meta" and "Hey Claude", then Speech (the language you speak,
+ * Voice (PARITY J5, J6, E9, F8, F9; Phase 8): "Hey Meta", listening when opened, and "Hey Claude", then Speech (the language you speak,
  * the pause before sending), then Replies (who reads them aloud: the phone's voice, or ElevenLabs with a
  * key). A choice opens a sheet.
  */
@@ -80,6 +81,17 @@ internal fun VoiceContent(state: SettingsUiState, actions: VoiceActions) {
                     value = state.speech.heyMeta,
                     role = Role.Switch,
                     onValueChange = actions.onHeyMetaChange,
+                ),
+            )
+            RowDivider()
+            ListRow(
+                title = stringResource(R.string.settings_listen_on_open),
+                subtitle = stringResource(R.string.settings_listen_on_open_short),
+                trailing = { NoxiSwitch(checked = state.speech.listenOnOpen, onCheckedChange = null) },
+                modifier = Modifier.toggleable(
+                    value = state.speech.listenOnOpen,
+                    role = Role.Switch,
+                    onValueChange = actions.onListenOnOpenChange,
                 ),
             )
             RowDivider()

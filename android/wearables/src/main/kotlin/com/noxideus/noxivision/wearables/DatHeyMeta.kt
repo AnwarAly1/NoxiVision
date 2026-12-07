@@ -80,11 +80,12 @@ class DatHeyMeta @Inject constructor(
         enabled.value = on
     }
 
-    /** MainActivity was opened or brought back with [intent]: a call, if Meta AI sent it for one. */
-    fun onIntent(intent: Intent?) {
-        if (intent == null || !GlassesSdk.ready || !isVoiceInvocationsIntent(intent)) return
+    /** MainActivity was opened or brought back with [intent]: a call, if Meta AI sent it for one (then true). */
+    fun onIntent(intent: Intent?): Boolean {
+        if (intent == null || !GlassesSdk.ready || !isVoiceInvocationsIntent(intent)) return false
         Log.d(TAG, "Hey Meta: opened by Meta AI")
         merger.onIntent()
+        return true
     }
 
     /** Opens the line, and again after it stops, waiting longer each time it fails to start. */

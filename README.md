@@ -58,6 +58,8 @@ this receipt to my accountant", "Take me to the nearest pharmacy".
 - Hands-free conversation: after each reply the microphone opens again.
 - **"Hey Meta, start Noxi Vision"**: the glasses call the app. Nothing on the phone listens until
   then, and the camera runs only during a conversation.
+- **Opening the app listens** (Android): by its icon, or "Hi Bixby, open Noxi Vision" or "Hey
+  Google, open Noxi Vision". When you're done it closes itself, so nothing runs until the next time.
 - **"Hey Claude"**: start talking without touching the phone or wearing the glasses. Off by
   default: the phone's microphone listens all the time, which costs battery.
 - Speech recognition on the phone, in English, French or Arabic.

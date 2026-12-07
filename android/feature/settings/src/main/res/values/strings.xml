@@ -58,7 +58,7 @@
     <string name="settings_language_checking">Checking the phone\'s languages…</string>
     <string name="settings_pause">Pause before sending</string>
     <string name="settings_wake_word">“Hey Claude”</string>
-    <string name="settings_wake_word_help">“Hey Meta, start Noxi Vision”: Meta AI on your glasses hears it, then a chime tells you Noxi Vision is listening, through the glasses\' mic. Until then the phone\'s mic and the camera stay off. Needs your glasses registered.\n\n“Hey Claude”: the phone\'s mic listens for its name all the time, which keeps the phone awake and uses much more battery. Say “Claude” the English way, like “klawd”. It keeps listening after you close the app; Stop in its notification ends it. After the phone restarts, open the app once.</string>
+    <string name="settings_wake_word_help">“Hey Meta, start Noxi Vision”: Meta AI on your glasses hears it, then a chime tells you Noxi Vision is listening, through the glasses\' mic. Until then the phone\'s mic and the camera stay off. Needs your glasses registered.\n\nListen when opened: open Noxi Vision by its icon, or say “Hi Bixby, open Noxi Vision” or “Hey Google, open Noxi Vision”, and it starts listening, through the glasses\' mic when they are the camera. With your glasses registered, it closes once the conversation is over and stops until you open it again; touch the screen during the conversation to keep it open. Coming back from Recent apps or a notification doesn\'t count.\n\n“Hey Claude”: the phone\'s mic listens for its name all the time, which keeps the phone awake and uses much more battery. Say “Claude” the English way, like “klawd”. It keeps listening after you close the app; Stop in its notification ends it. After the phone restarts, open the app once.</string>
     <string name="settings_wake_word_mic_denied">“Hey Claude” needs the microphone to listen for its name</string>
     <string name="settings_wake_word_mic_denied_settings">The microphone is off for Noxi Vision. Turn it on in app settings to use “Hey Claude”.</string>
     <string name="settings_pause_value">%1$.1f s</string>
@@ -244,6 +244,8 @@
     <string name="settings_wake_word_short">The phone listens for its name all the time. Uses more battery</string>
     <string name="settings_hey_meta">“Hey Meta, start Noxi Vision”</string>
     <string name="settings_hey_meta_short">Your glasses call it. The phone\'s mic stays off until then</string>
+    <string name="settings_listen_on_open">Listen when opened</string>
+    <string name="settings_listen_on_open_short">Opening the app, or asking Bixby or Google to open it, starts listening. It closes when you\'re done</string>
     <string name="settings_notifications_on">On</string>
     <string name="settings_notifications_on_help">The notification shows the session and can stop it</string>
     <string name="settings_modes_built_in">Built-in</string>

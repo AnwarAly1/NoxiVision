@@ -1,5 +1,6 @@
 package com.noxideus.noxivision
 
+import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.os.Bundle
@@ -25,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.noxideus.noxivision.core.model.ConnectionMode
 import com.noxideus.noxivision.core.model.SettingsRepository
 import com.noxideus.noxivision.core.model.SimulatedGlasses
@@ -40,6 +42,7 @@ import com.noxideus.noxivision.wearables.DatHeyMeta
 import com.noxideus.noxivision.wearables.GlassesActivityBridge
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Single activity (ARCHITECTURE.md §1). */
@@ -69,8 +72,8 @@ class MainActivity : ComponentActivity() {
         // Meta AI is opened from here and comes back through the `noxivision` link (PARITY H3–H5).
         glasses.attach(this)
         glasses.handleIntent(this, intent)
-        // "Hey Meta, start Noxi Vision" opened the app (ARCHITECTURE.md §6.6); not again when it is recreated.
-        if (savedInstanceState == null) heyMeta.onIntent(intent)
+        // "Hey Meta, start Noxi Vision", or an opening, starts a conversation (ARCHITECTURE.md §6.6); not again when recreated.
+        if (savedInstanceState == null) onOpened(intent)
         // Debug builds: `am start --ez mwdat_ui_testing true` lets Meta's MockDevice MCP drive the
         // simulated glasses (ARCHITECTURE.md §7.4). Release builds ignore it.
         if (savedInstanceState == null && intent.getBooleanExtra(SimulatedGlasses.EXTRA_MOCK_TEST_SERVER, false)) {
@@ -88,6 +91,8 @@ class MainActivity : ComponentActivity() {
                 override fun onStop(owner: LifecycleOwner) = session.onUiStopped()
             },
         )
+        // The conversation an opening started is over: the app closes, as if swiped away (ARCHITECTURE.md §6.6).
+        lifecycleScope.launch { session.closeApp.collect { finishAndRemoveTask() } }
         setContent {
             NoxiVisionTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -127,14 +132,41 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         glasses.handleIntent(this, intent)
-        heyMeta.onIntent(intent)
+        onOpened(intent)
     }
 
-    private companion object {
+    /** A touch or a key: the conversation an opening started keeps the app open when it is over. */
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        session.onUserInteraction()
+    }
+
+    /**
+     * Meta AI's call, or the app opened by its icon or by name through Bixby or Google, which send
+     * the launcher's intent too: a conversation starts. The app's own notifications send it marked
+     * ([bringBack]), and Recents sends none.
+     */
+    private fun onOpened(intent: Intent?) {
+        if (heyMeta.onIntent(intent)) return
+        val opened = intent?.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
+            !intent.getBooleanExtra(EXTRA_BROUGHT_BACK, false)
+        if (opened) session.onAppOpened()
+    }
+
+    companion object {
         /** The splash has played in this process. */
-        var splashPlayed = false
+        private var splashPlayed = false
 
         /** The splash fades into the app. */
-        const val SPLASH_FADE_MS = 400
+        private const val SPLASH_FADE_MS = 400
+
+        private const val EXTRA_BROUGHT_BACK = "com.noxideus.noxivision.BROUGHT_BACK"
+
+        /** Brings the one activity forward, as the launcher does, but not as an opening: nothing starts listening. */
+        fun bringBack(context: Context): Intent = Intent(context, MainActivity::class.java)
+            .setAction(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(EXTRA_BROUGHT_BACK, true)
     }
 }
