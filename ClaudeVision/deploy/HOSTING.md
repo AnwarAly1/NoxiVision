@@ -15,8 +15,9 @@ Everything the service needs and keeps is in that folder. Moving it to the VM th
 preparing is one command (`noxivision.sh move`, §7), which compares every file before the new box
 starts.
 
-Status: **answering at `https://noxivision.osixlab.com` since 2026-12-07 00:21**, through the
-tunnel and the gate (release c7f320a). Next: the phone (§6 D).
+Status: **in use.** Since 2026-12-07 the phone, on 4G with the laptop out of the loop, talks to
+Claude on the box at `https://noxivision.osixlab.com`, through the tunnel and the gate (release
+c7f320a). Left: "Take me to …" away from home (§6 D 11), and §10.
 Claude on the box is signed in, has the laptop's token, answers, and cannot run commands or write
 files.
 
@@ -228,7 +229,7 @@ everything except `.env` and `state/`: `ClaudeVision/deploy/box/` becomes `relea
 
 ## 6. Steps
 
-A, B and C were done on 2026-12-06 and 07 (§11).
+A, B, C and D 10 were done on 2026-12-06 and 07 (§11).
 
 **A. Install**
 
@@ -465,3 +466,7 @@ friend's gateway.
   `/HEALTH` 404; `/message`, `/activity`, `/ws` without the token 401; `no-store` on every
   answer; `ask` got Claude's reply. The channel's port is on the box's `127.0.0.1` only.
   NoxForge's 14 containers stayed up.
+- 2026-12-07 00:29: the build with the HTTPS switch (d5fb804) installed on the S26. The owner set
+  the server to `https://noxivision.osixlab.com` and, on 4G, asked "Hey Claude" with the glasses:
+  it worked. The box saw 2 app connections through the tunnel, the picture in its inbox, and no
+  errors at the gate.
