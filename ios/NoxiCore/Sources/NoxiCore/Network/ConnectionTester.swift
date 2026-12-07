@@ -25,6 +25,9 @@ public enum ConnectionTestResult: Equatable, Hashable, Sendable {
     /// `/health` is fine, but the WebSocket never confirmed the connection.
     case noHandshake
 
+    /// 403 on the probe: the server takes only paired phones, and this one is not (PROTOCOL.md §1.9).
+    case notPaired
+
     case invalidAddress
 }
 
@@ -55,7 +58,7 @@ public enum ConnectionTester {
         case .httpError(let code): return .done(.httpError(code: code))
         case .ok(let kind):
             switch kind {
-            case let .channel(clients, tts, _):
+            case let .channel(clients, tts, _, _, _):
                 return mode == .gateway ? .done(.wrongServer(found: .channel)) : .probeWebSocket(onConnected: .channelOk(clients: clients, serverTts: tts))
             case .gateway:
                 return mode == .channel ? .done(.wrongServer(found: .gateway)) : .checkGatewayKey
@@ -83,6 +86,7 @@ public enum ConnectionTester {
     /// The probe socket failed: 401 is a rejected token; otherwise as classified before opening.
     public static func webSocketFailure(httpStatus: Int?, error: IOErrorInfo) -> ConnectionTestResult {
         if httpStatus == 401 { return .tokenRejected }
+        if httpStatus == ChannelTransport.httpForbidden { return .notPaired }
         switch FailureClassifier.classify(error, httpStatus: httpStatus, opened: false) {
         case .unreachable(let reason): return .unreachable(reason: reason)
         case .httpError(let code): return .httpError(code: code)

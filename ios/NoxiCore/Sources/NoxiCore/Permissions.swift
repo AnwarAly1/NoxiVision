@@ -23,6 +23,15 @@ public enum AppPermission: String, CaseIterable, Codable, Hashable, Sendable {
     /// granted). Asked at the first Connect tap while sharing the location with Claude is on, and from
     /// Settings (ARCHITECTURE.md §6.7).
     case location = "LOCATION"
+
+    /// `READ_CONTACTS`; iOS: Contacts. Asked when Claude first looks someone up, or calls or texts a name.
+    case contacts = "CONTACTS"
+
+    /// `CALL_PHONE`, asked before the first call. iOS needs none: it asks before each call itself.
+    case callPhone = "CALL_PHONE"
+
+    /// `SEND_SMS`, asked before the first text. iOS needs none: the user sends each text from its composer.
+    case sms = "SMS"
 }
 
 public enum PermissionResult: String, CaseIterable, Codable, Hashable, Sendable {

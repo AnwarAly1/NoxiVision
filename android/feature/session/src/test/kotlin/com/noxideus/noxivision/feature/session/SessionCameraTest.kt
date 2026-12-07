@@ -29,7 +29,7 @@ class SessionCameraTest {
 
     private fun TestScope.controller() = SessionController(
         transport, settings, FakeModesRepository(), permissions, requester, FakeNetworkMonitor(), FakeBackgroundSession(), frames,
-        FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), FakeCodeReader(), FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(), FakeWakeWordListener(), FakeEarcons(), FakeLocationSource(), FakeNavigator(), FakeClock(now = 1_000), backgroundScope,
+        FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), FakeCodeReader(), FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(), FakeWakeWordListener(), FakeEarcons(), FakeLocationSource(), FakeNavigator(), FakeClock(now = 1_000), backgroundScope, AssistantPort.None,
     )
 
     private fun runCameraTest(block: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher(), testBody = block)

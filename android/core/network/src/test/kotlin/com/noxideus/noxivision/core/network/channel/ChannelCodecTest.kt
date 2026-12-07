@@ -1,7 +1,10 @@
 package com.noxideus.noxivision.core.network.channel
 
 import com.google.common.truth.Truth.assertThat
+import com.noxideus.noxivision.core.model.ConfirmField
+import com.noxideus.noxivision.core.model.ConfirmPrompt
 import com.noxideus.noxivision.core.model.FrameSourceType
+import com.noxideus.noxivision.core.model.Notice
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -131,5 +134,42 @@ class ChannelCodecTest {
         val frame = OutgoingFrame("id1", "secret words", FrameSourceType.PHONE, "AAAA")
         assertThat(frame.toString()).doesNotContain("secret words")
         assertThat(frame.toString()).doesNotContain("AAAA")
+    }
+
+    @Test
+    fun `a permission prompt, its closing, and a phone action`() {
+        val confirm = ChannelCodec.decode(
+            """{"type":"confirm","id":"r1","tool":"mcp__claude_ai_Gmail__send_message","app":"Gmail","action":"Send message",""" +
+                """"description":"Send an email","fields":[{"name":"To","value":"sara@example.com"}],"timeout_ms":120000}""",
+        )
+        assertThat(confirm).isEqualTo(
+            ServerFrame.Confirm(
+                ConfirmPrompt(
+                    id = "r1",
+                    tool = "mcp__claude_ai_Gmail__send_message",
+                    app = "Gmail",
+                    action = "Send message",
+                    description = "Send an email",
+                    fields = listOf(ConfirmField("To", "sara@example.com")),
+                    timeoutMs = 120_000,
+                ),
+            ),
+        )
+        assertThat(ChannelCodec.decode("""{"type":"confirm_closed","id":"r1","reason":"timeout"}""")).isEqualTo(ServerFrame.ConfirmClosed("r1", "timeout"))
+        assertThat(ChannelCodec.decode("""{"type":"action","id":"a1","name":"set_reminder","args":{"text":"Tea","in_minutes":"20"}}"""))
+            .isEqualTo(ServerFrame.Action("a1", "set_reminder", mapOf("text" to "Tea", "in_minutes" to "20")))
+        assertThat(ChannelCodec.decode("""{"type":"action","id":"a1"}""")).isInstanceOf(ServerFrame.Malformed::class.java)
+    }
+
+    @Test
+    fun `the phone's assistant frames`() {
+        fun obj(frame: PhoneFrame) = Json.parseToJsonElement(ChannelCodec.encode(frame)).jsonObject.mapValues { it.value.toString() }
+        assertThat(obj(PhoneFrame.Hello("android", listOf("call", "media"))))
+            .isEqualTo(mapOf("type" to "\"hello\"", "platform" to "\"android\"", "actions" to "[\"call\",\"media\"]"))
+        assertThat(obj(PhoneFrame.ConfirmAnswer("r1", allow = false))).isEqualTo(mapOf("type" to "\"confirm_answer\"", "id" to "\"r1\"", "allow" to "false"))
+        assertThat(obj(PhoneFrame.ActionResult("a1", ok = true, text = "Calling."))).containsEntry("text", "\"Calling.\"")
+        assertThat(obj(PhoneFrame.NoticeFrame(Notice("m1", "WhatsApp", "Ali", "hi")))).isEqualTo(
+            mapOf("type" to "\"notice\"", "id" to "\"m1\"", "app" to "\"WhatsApp\"", "sender" to "\"Ali\"", "text" to "\"hi\""),
+        )
     }
 }

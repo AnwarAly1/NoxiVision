@@ -7,6 +7,7 @@ import com.noxideus.noxivision.core.network.FailureClassifier
 import com.noxideus.noxivision.core.network.await
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -17,7 +18,18 @@ import java.util.concurrent.TimeUnit
 
 /** What `/health` says about the server (PROTOCOL.md §1.6, §2.4, §3). */
 sealed interface ServerKind {
-    data class Channel(val clients: Int?, val tts: Boolean?, val authRequired: Boolean) : ServerKind
+    /**
+     * [features]: what the server does beyond messages (`confirm`, `actions`, `notices`, `devices`;
+     * PROTOCOL.md §1.6); empty for a server older than the assistant. [deviceKeys]: `required` when
+     * only paired phones may connect (PROTOCOL.md §1.9), `off`, or null when the server does not say.
+     */
+    data class Channel(
+        val clients: Int?,
+        val tts: Boolean?,
+        val authRequired: Boolean,
+        val features: Set<String> = emptySet(),
+        val deviceKeys: String? = null,
+    ) : ServerKind
 
     data class Gateway(val uptimeSeconds: Double) : ServerKind
 
@@ -45,6 +57,8 @@ object HealthParser {
         val tts: Boolean? = null,
         val auth: String? = null,
         val uptime: Double? = null,
+        val features: List<String> = emptyList(),
+        @SerialName("device_keys") val deviceKeys: String? = null,
     )
 
     /** Channel: `"mode":"channel"`. Gateway: no `mode`, numeric `uptime`. Else unknown. */
@@ -57,7 +71,13 @@ object HealthParser {
             return ServerKind.Unknown
         }
         return when {
-            dto.mode == "channel" -> ServerKind.Channel(dto.clients, dto.tts, authRequired = dto.auth == "required")
+            dto.mode == "channel" -> ServerKind.Channel(
+                dto.clients,
+                dto.tts,
+                authRequired = dto.auth == "required",
+                features = dto.features.toSet(),
+                deviceKeys = dto.deviceKeys,
+            )
             dto.mode == null && dto.uptime != null -> ServerKind.Gateway(dto.uptime)
             else -> ServerKind.Unknown
         }

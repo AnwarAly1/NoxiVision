@@ -49,6 +49,7 @@ enum class SettingsPage(@StringRes val title: Int, @DrawableRes val icon: Int) {
     GLASSES(R.string.settings_section_glasses, NoxiIcons.Eyeglasses),
     VOICE(R.string.settings_section_voice, NoxiIcons.Mic),
     LOCATION(R.string.settings_section_location, NoxiIcons.NearMe),
+    ASSISTANT(R.string.settings_section_assistant, NoxiIcons.Assistant),
     BACKGROUND(R.string.settings_section_background, NoxiIcons.Bolt),
 }
 
@@ -157,6 +158,7 @@ fun SettingsPageScreen(
                     onRequestAccess = viewModel::requestLocationAccess,
                 ),
             )
+            SettingsPage.ASSISTANT -> AssistantContent(hiltViewModel())
             SettingsPage.BACKGROUND -> BackgroundContent(state)
         }
     }
@@ -289,6 +291,14 @@ private fun summary(page: SettingsPage, state: SettingsUiState, modes: ModesUiSt
             else -> Summary(pair(stringResource(R.string.settings_summary_location_shared), maps))
         }
     }
+    SettingsPage.ASSISTANT -> Summary(
+        pair(
+            stringResource(R.string.settings_summary_assistant),
+            stringResource(
+                if (state.assistant.announceMessages) R.string.settings_summary_assistant_messages_on else R.string.settings_summary_assistant_messages_off,
+            ),
+        ),
+    )
     SettingsPage.BACKGROUND -> when {
         state.batteryOptimized -> Summary(stringResource(R.string.settings_summary_battery_optimized), Graphite.Warning)
         !state.notificationsAllowed -> Summary(stringResource(R.string.settings_summary_notifications_off), Graphite.Warning)

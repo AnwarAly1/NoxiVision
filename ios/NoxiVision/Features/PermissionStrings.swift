@@ -13,6 +13,9 @@ enum PermissionStrings {
         case .bluetooth: return .bluetooth
         case .notifications: return .notifications
         case .location: return .nearMe
+        case .contacts: return .person
+        case .callPhone: return .call
+        case .sms: return .sms
         }
     }
 
@@ -24,6 +27,9 @@ enum PermissionStrings {
         case .bluetooth: return "Allow Bluetooth"
         case .notifications: return "Allow notifications"
         case .location: return "Allow your location"
+        case .contacts: return "Allow your contacts"
+        case .callPhone: return "Allow phone calls"
+        case .sms: return "Allow sending texts"
         }
     }
 
@@ -41,6 +47,13 @@ enum PermissionStrings {
             return "With Noxi Vision in the background, iOS lets it open nothing, so directions Claude finds then arrive as a notification: tap it and they start. Without notifications, those directions wait until you come back to the app."
         case .location:
             return "While sharing your location is on, each message tells Claude where your iPhone is: the street and the coordinates, and your speed when you move. Claude can then tell you what is around you and find the places you ask for. Your location goes only with your messages, to the Noxi Vision server and Claude. Without it, directions in Maps still work."
+        case .contacts:
+            return "When you ask Claude to call or text someone by name, the iPhone finds them in your contacts. Only the people Claude looks up go to the Noxi Vision server and Claude, never the whole list."
+        // iOS asks before each call and the user sends each text, so these two are never asked for.
+        case .callPhone:
+            return "Claude can call someone for you. The iPhone always tells you who it will call and waits for your yes, said aloud or tapped, then iOS asks once more before it dials."
+        case .sms:
+            return "Claude can write a text for you. The iPhone reads you the message and waits for your yes, then opens it in Messages for you to send."
         }
     }
 }

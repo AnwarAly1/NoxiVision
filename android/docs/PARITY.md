@@ -170,6 +170,7 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | J11 | — | — | **"Hey Claude"** switch in Voice; switching it on asks for the microphone first (rationale, then the system prompt) and stays off if refused **Δ** | P8 | L |
 | J12 | — | — | **Location** page: "Share my location with Claude" (on by default; switching it on asks for the location first), Location access, Google Maps installed, "Start Maps from the background" ("Appear on top", opens its system page) (ARCHITECTURE §6.7) **Δ** (2026-12-06) | — | M |
 | J13 | — | — | **HTTPS** switch under the port (a pasted `https://` address turns it on, port 443): `https` and `wss` for a server behind a tunnel (ARCHITECTURE §6.2) **Δ** (2026-12-06) | — | S |
+| J14 | — | — | **Assistant** page: the phone's accesses (contacts, calls, texts, exact reminders), notification access and "Read new messages to me" with the message apps to read, the tools allowed for good (each with a close button), the Gmail and Google Calendar connectors (opens claude.ai), and the phone's key (ARCHITECTURE §6.8) **Δ** (2026-12-07) | — | M |
 
 ## K. Gateway mode
 
@@ -248,4 +249,23 @@ ARCHITECTURE.md §7). They are **not** the iOS 0.5 names.
 | A5 | A server that is not the selected mode stops with "Wrong server" | iOS logs the `/health` answer and goes on |
 | L7 | Resume notification after Android ends the process; battery and notification status in Settings | Android can't restart a camera or mic service from the background; One UI's battery management ends long sessions |
 | C10, E10, J11 | "Hey Claude": an on-device wake word starts a conversation, and in that mode the camera (phone or glasses) runs only during one | Asked for on 2026-12-05: the glasses should not stream all the time. Meta's own voice invocations are development-only and only launch the app |
+| O5, O6, O8, O9 | On iPhone a call is confirmed again by iOS, a text is sent by the user from the composer, media is the Music app's, and other apps' messages are out of reach | iOS lets an app dial or present the composer only while on screen, offers no media keys for other players and no notification access; the iOS Settings → Assistant page says so |
 | B1, J12 | Each message says where the phone is, and Claude can start turn-by-turn directions in Google Maps with a tag in its reply (ARCHITECTURE §6.7) | Asked for on 2026-12-06: "act like a location app" while driving with the glasses. iOS has neither; nothing changes in the servers or the protocol |
+
+## O. The assistant (2026-12-07, Android and iOS together)
+
+Built for both apps at once, so the columns are the two apps, not iOS → Android.
+ARCHITECTURE §6.8 has the design, PROTOCOL §1.8–1.9 the wire.
+
+| # | Behavior | Android | iOS | Risk |
+| --- | --- | --- | --- | --- |
+| O1 | Claude Code's permission prompts (Gmail, Calendar, any connector) answered on the phone | Sheet on screen, heads-up notification away (Allow needs unlock), read aloud in a session | Same: sheet, notification with Allow (`.authenticationRequired`) and Cancel, read aloud | M |
+| O2 | Spoken answer | `VoiceAnswer.parse`: a no anywhere wins, then "always", then a yes; unclear asks once more | Same (NoxiCore `VoiceAnswer`) | M |
+| O3 | Always allow, for tools that only read | Settings → Assistant lists and forgets them | Same | L |
+| O4 | `find_contact` | ContactsContract | CNContactStore | L |
+| O5 | `call` | Telecom `placeCall`, after the yes | `tel:` after the yes; iOS asks once more; only with the app on screen **Δ** | M |
+| O6 | `send_text` | `SmsManager`, after the yes | The Messages composer, filled in, after the yes; the user sends; only with the app on screen **Δ** | M |
+| O7 | `set_reminder` | Alarm (exact with "Alarms and reminders"), notification with sound, kept across restarts | Local notification (`UNCalendarNotificationTrigger`) | L |
+| O8 | `media` | Media keys to whatever is playing | The Music app only (`MPMusicPlayerController.systemMusicPlayer`) **Δ** | L |
+| O9 | `list_messages`, `reply_message`, new messages read out | Notification access, the chosen message apps only, reply through the notification's reply action after the yes | — iOS gives no app other apps' notifications **Δ** | M |
+| O10 | Paired phones (`NOXIVISION_DEVICE_KEYS=required`) | EC P-256 in the Android Keystore; 403 → "Not paired" | P-256 in the Secure Enclave (software key in the Keychain without one); 403 → "Not paired" | L |

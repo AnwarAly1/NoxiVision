@@ -1,6 +1,9 @@
 package com.noxideus.noxivision.feature.session
 
 import android.os.Looper
+import com.noxideus.noxivision.core.model.ConfirmField
+import com.noxideus.noxivision.core.model.ConfirmKind
+import com.noxideus.noxivision.core.model.Confirmation
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
@@ -124,6 +127,48 @@ class SessionScreenshotTest {
             onNewConversation = {},
             focusInput = false,
             onDismiss = {},
+        )
+    }
+
+    @Test
+    fun confirmEmail() = shoot("session_confirm_email", camera = true) {
+        SessionContent(connected.copy(transcript = listOf(question, answer)), "", NoActions)
+        ConfirmSheet(
+            confirmation = Confirmation(
+                id = "r1",
+                origin = Confirmation.Origin.PROMPT,
+                kind = ConfirmKind.EMAIL,
+                app = "Gmail",
+                action = "Send message",
+                fields = listOf(
+                    ConfirmField("To", "sara@example.com"),
+                    ConfirmField("Subject", "Dinner on Friday"),
+                    ConfirmField("Body", "Hi Sara, are we still on for dinner at 8 on Friday? I can book the table."),
+                ),
+                tool = "mcp__claude_ai_Gmail__send_message",
+                expiresAtMs = 0,
+            ),
+            listening = true,
+            onAnswer = {},
+        )
+    }
+
+    @Test
+    fun confirmText() = shoot("session_confirm_text", camera = true) {
+        SessionContent(connected, "", NoActions)
+        ConfirmSheet(
+            confirmation = Confirmation(
+                id = "a1",
+                origin = Confirmation.Origin.PHONE,
+                kind = ConfirmKind.TEXT,
+                app = "Text message",
+                action = "Send text",
+                fields = listOf(ConfirmField("To", "Sara Alaoui"), ConfirmField("Number", "+212 600 000000"), ConfirmField("Message", "Running ten minutes late.")),
+                tool = "send_text",
+                expiresAtMs = 0,
+            ),
+            listening = false,
+            onAnswer = {},
         )
     }
 

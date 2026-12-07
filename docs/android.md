@@ -70,6 +70,14 @@ The app asks for each permission when it first needs it, after a screen that exp
 | Microphone | First mic tap, or turning on "Hey Claude" | You can still type |
 | Nearby devices (Bluetooth) | Switching to the glasses | The glasses can't be used |
 | "Appear on top" (a system setting) | Never asked: Settings → Location opens it | Directions found in the background start from a notification |
+| Contacts | Claude first looks someone up, or calls or texts them by name; or Settings → Assistant | Claude can call or text numbers only |
+| Phone calls | Claude first places a call; or Settings → Assistant | Claude can't call |
+| SMS | Claude first sends a text; or Settings → Assistant | Claude can't text |
+| "Alarms and reminders" (a system setting) | Never asked: Settings → Assistant opens it | Reminders may ring a few minutes late |
+| Notification access (a system setting) | Settings → Assistant → Notification access, after a screen that explains it | Claude can't read or answer your WhatsApp, Instagram and other messages |
+
+Contacts, calls and texts are asked only with the app on screen. If Claude needs one while the app
+is away, it says so and asks you to open the app.
 
 ## Background sessions
 
@@ -94,14 +102,15 @@ text-to-speech voice for that language, if one is installed.
 
 ```
 android/
-├── app/                  # the application: activity, navigation, the session service
+├── app/                  # the application: activity, navigation, the session service,
+│                         # the assistant's phone tools, reminders, message listener, phone key
 ├── core/
 │   ├── model/            # pure Kotlin: settings, modes, wire formats, state
 │   ├── network/          # channel and Gateway transports
 │   ├── data/             # settings storage, encrypted secrets
 │   └── ui/               # the Graphite theme, components, icons
 ├── feature/
-│   ├── session/          # the session screen and its controller
+│   ├── session/          # the session screen, its controller, the assistant and its confirmations
 │   └── settings/         # the settings pages
 ├── media/
 │   ├── audio/            # speech recognition, voices, the wake word, chimes

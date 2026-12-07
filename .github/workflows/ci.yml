@@ -85,7 +85,7 @@ jobs:
             build
 
   channel:
-    name: Channel server (Bun type check)
+    name: Channel server (Bun bundle and unit tests)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -97,6 +97,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Bundle (fails on syntax and import errors)
         run: bun build server.ts --target=bun --outdir "$RUNNER_TEMP/channel-build"
+      - name: Unit tests (the assistant's frames, paired phones)
+        run: bun test
 
   gateway:
     name: Gateway server (TypeScript build)

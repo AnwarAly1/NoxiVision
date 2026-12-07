@@ -3,6 +3,7 @@ package com.noxideus.noxivision.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.noxideus.noxivision.core.model.AppPermission
+import com.noxideus.noxivision.core.model.AssistantSettings
 import com.noxideus.noxivision.core.model.BatteryOptimization
 import com.noxideus.noxivision.core.model.ConnectionMode
 import com.noxideus.noxivision.core.model.ConnectionState
@@ -124,6 +125,8 @@ data class SettingsUiState(
     val mapsAvailable: Boolean = false,
     /** "Appear on top" is allowed: directions start with the app in the background, without a notification. */
     val mapsFromBackground: Boolean = false,
+    /** The assistant's settings, for its row's summary (its page has [AssistantViewModel]). */
+    val assistant: AssistantSettings = AssistantSettings(),
 )
 
 /**
@@ -187,6 +190,9 @@ class SettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             session.connection.collect { connection -> _state.update { it.copy(connection = connection) } }
+        }
+        viewModelScope.launch {
+            repository.settings.collect { settings -> _state.update { it.copy(assistant = settings.assistant) } }
         }
         viewModelScope.launch {
             session.serverType.collect { type -> _state.update { it.copy(serverType = type) } }

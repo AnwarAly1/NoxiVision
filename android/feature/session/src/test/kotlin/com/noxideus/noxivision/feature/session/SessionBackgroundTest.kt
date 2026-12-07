@@ -33,7 +33,7 @@ class SessionBackgroundTest {
     private fun TestScope.controller() = SessionController(
         transport, FakeSettingsRepository(CONFIGURED), FakeModesRepository(), permissions, requester, FakeNetworkMonitor(), background,
         phone, glassesFrames, FakeGlassesManager(), FakeCodeReader(), stt, output, FakeAudioRouter(),
-        FakeWakeWordListener(), FakeEarcons(), FakeLocationSource(), FakeNavigator(), FakeClock(now = 1_000), backgroundScope,
+        FakeWakeWordListener(), FakeEarcons(), FakeLocationSource(), FakeNavigator(), FakeClock(now = 1_000), backgroundScope, AssistantPort.None,
     )
 
     private fun runBackgroundTest(block: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher(), testBody = block)

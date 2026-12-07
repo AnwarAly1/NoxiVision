@@ -13,6 +13,9 @@
 #   noxivision.sh set-tunnel-token [https://name]
 #                                       or: the owner pastes a tunnel token from the dashboard
 #   noxivision.sh ask ["text"]          a text message to Claude on the box, and its reply
+#   noxivision.sh pair [minutes]        let a new phone pair with the box for a while (default 10)
+#   noxivision.sh devices               the phones paired with the box
+#   noxivision.sh unpair <id|all>       forget a paired phone (its id from `devices`), or all of them
 #   noxivision.sh restart | stop | start
 #   noxivision.sh rollback              back to the release before the last push
 #   noxivision.sh move <user@box> [address]
@@ -261,20 +264,26 @@ cmd_create_tunnel() {
 
 # Sends a text message as the phone does (POST /message), then waits up to 90 s for Claude's reply
 # in the channel's activity list. The token goes to curl on stdin: never on a command line or screen.
+# The channel's own folder in the container (the token, the paired phones, the inbox).
+CH_STATE=/home/noxivision/.claude/channels/noxivision
+
+# Runs inside the container, where the channel needs only the token: the paired-phone check
+# (DESIGN.md D16) is for requests from outside it. The token is read there and never shown.
+in_channel() { box "docker exec -i noxivision sh -c '$1'"; }
+channel_curl() {
+  in_channel "curl -fsS -m 10 -H \"Authorization: Bearer \$(cat $CH_STATE/.channel-token)\" $1 http://127.0.0.1:18790$2"
+}
+
 cmd_ask() {
-  local text=${1:-"A test from the laptop: please reply with one short sentence."} tok since body i reply
-  tok=$(token_file)
-  locate "$BOX"
+  local text=${1:-"A test from the laptop: please reply with one short sentence."} since body i reply
   since=$(date -u +%Y-%m-%dT%H:%M:%S)
   body=$(python -I -B -c 'import json, sys; print(json.dumps({"text": sys.argv[1]}))' "$text")
-  printf 'header = "Authorization: Bearer %s"\n' "$(cat "$tok")" \
-    | ch_curl "$BOX" /message -K - -H 'Content-Type: application/json' --data-binary "$body" >/dev/null \
-    || die "the channel at $(where) did not take the message"
-  echo "sent to $(where); waiting for Claude's reply"
+  printf '%s' "$body" | channel_curl "-H Content-Type:application/json --data-binary @-" /message >/dev/null \
+    || die "the channel on $BOX did not take the message (noxivision.sh status)"
+  echo "sent to the channel on $BOX; waiting for Claude's reply"
   for i in $(seq 30); do
     sleep 3
-    reply=$(printf 'header = "Authorization: Bearer %s"\n' "$(cat "$tok")" | ch_curl "$BOX" /activity -K - \
-      | python -I -B -c 'import json, sys
+    reply=$(channel_curl "" /activity </dev/null | python -I -B -c 'import json, sys
 since = sys.argv[1]
 for e in json.load(sys.stdin)["activity"]:
     if e.get("direction") == "out" and e.get("source") == "claude" and e.get("ts", "") >= since:
@@ -282,6 +291,40 @@ for e in json.load(sys.stdin)["activity"]:
     if [ -n "$reply" ]; then echo "Claude: $reply"; return 0; fi
   done
   die "no reply in 90 s: noxivision.sh attach, to see the session"
+}
+
+cmd_pair() {
+  local minutes=${1:-10}
+  [[ $minutes =~ ^[0-9]+$ ]] && [ "$minutes" -ge 1 ] && [ "$minutes" -le 60 ] || die "pair takes a number of minutes, 1 to 60"
+  in_channel "umask 077 && echo \$(( \$(date +%s) + $minutes * 60 )) > $CH_STATE/pairing-open-until" </dev/null \
+    || die "could not open pairing on $BOX (noxivision.sh status)"
+  echo "pairing is open for $minutes minute(s): on the new phone, Settings → Server → Connect"
+}
+
+cmd_devices() {
+  in_channel "cat $CH_STATE/devices.json 2>/dev/null || echo '{}'" </dev/null | python -I -B -c 'import json, sys
+devices = json.load(sys.stdin).get("devices", [])
+if not devices:
+    print("no phone is paired yet: the first one to connect will be")
+for d in devices:
+    i, n, a, l = (str(d.get(k) or "-") for k in ("id", "name", "added", "last_seen"))
+    print(i, n.ljust(24), "paired", a[:16], " last seen", l[:16])'
+}
+
+cmd_unpair() {
+  local which=${1:-} current updated
+  [ -n "$which" ] || die "unpair takes a phone id from noxivision.sh devices, or all"
+  current=$(in_channel "cat $CH_STATE/devices.json 2>/dev/null || echo '{}'" </dev/null)
+  updated=$(printf '%s' "$current" | python -I -B -c 'import json, sys
+which = sys.argv[1]
+devices = json.load(sys.stdin).get("devices", [])
+kept = [] if which == "all" else [d for d in devices if not d.get("id", "").startswith(which)]
+if len(kept) == len(devices):
+    sys.exit("no paired phone has the id " + which)
+print(json.dumps({"devices": kept}, indent=2))' "$which") || exit 1
+  printf '%s\n' "$updated" | in_channel "umask 077 && cat > $CH_STATE/devices.json" \
+    || die "could not save the paired phones on $BOX"
+  echo "forgotten. While some phone is still paired, a forgotten one pairs again only when pairing is open (noxivision.sh pair); with none left, the next phone to connect pairs"
 }
 
 cmd_rollback() {
@@ -348,6 +391,9 @@ case ${1:-} in
   set-tunnel-token) shift; cmd_set_tunnel_token "$@" ;;
   create-tunnel) shift; cmd_create_tunnel "$@" ;;
   ask) shift; cmd_ask "$@" ;;
+  pair) shift; cmd_pair "$@" ;;
+  devices) cmd_devices ;;
+  unpair) shift; cmd_unpair "$@" ;;
   restart) compose "restart" ;;
   stop) compose "stop" ;;
   start) compose "up -d" && ready_on "$BOX" ;;

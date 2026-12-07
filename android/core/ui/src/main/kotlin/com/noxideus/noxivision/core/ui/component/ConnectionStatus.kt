@@ -91,6 +91,7 @@ fun failureText(failure: ConnectionFailure): String = when (failure) {
     is ConnectionFailure.HttpError -> stringResource(R.string.noxi_cause_http, failure.code)
     ConnectionFailure.HandshakeTimeout -> stringResource(R.string.noxi_cause_handshake)
     ConnectionFailure.Dropped -> stringResource(R.string.noxi_cause_dropped)
+    ConnectionFailure.NotPaired -> stringResource(R.string.noxi_cause_not_paired)
 }
 
 @StringRes

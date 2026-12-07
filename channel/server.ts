@@ -13,6 +13,11 @@
  *  - Voice + image combo (describe what I see)
  *  - File attachments
  *  - ElevenLabs TTS for voice responses
+ *  - The assistant (assistant.ts): Claude Code's permission prompts answered on the phone, tools
+ *    the phone runs (calls, texts, contacts, reminders, media, its messages), and the phone's
+ *    message notifications passed to Claude
+ *  - Paired phones (devices.ts): with NOXIVISION_DEVICE_KEYS=required, each request is also
+ *    signed by a phone this server knows
  */
 
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
@@ -25,6 +30,20 @@ import { readFileSync, writeFileSync, mkdirSync, statSync, copyFileSync } from '
 import { homedir, networkInterfaces } from 'os'
 import { join, extname, basename } from 'path'
 import type { ServerWebSocket } from 'bun'
+import {
+  ASSISTANT_INSTRUCTIONS,
+  PHONE_TOOLS,
+  PHONE_TOOL_NAMES,
+  actionArgs,
+  actionTimeout,
+  confirmFrame,
+  isNotice,
+  isPermissionRequest,
+  noticeContent,
+  type ConfirmFrame,
+  type NoticeFrame,
+} from './assistant.ts'
+import { DeviceRegistry } from './devices.ts'
 
 // ── Config ──────────────────────────────────────────────────────────────────
 const PORT = Number(process.env.NOXIVISION_PORT ?? 18790)
@@ -63,6 +82,11 @@ function loadOrCreateToken(): string {
 }
 const CHANNEL_TOKEN = process.env.NOXIVISION_TOKEN ?? loadOrCreateToken()
 
+// Paired phones (devices.ts). `required` on a server the internet can reach (deploy/box sets it);
+// anything else leaves the token alone in charge, as on a laptop on the LAN.
+const DEVICE_KEYS = (process.env.NOXIVISION_DEVICE_KEYS ?? '').trim().toLowerCase() === 'required' ? 'required' : 'off'
+const devices = new DeviceRegistry(join(STATE_DIR, 'devices.json'), join(STATE_DIR, 'pairing-open-until'), Date.now, m => log(m))
+
 function checkAuth(req: Request): boolean {
   // Check Authorization header: "Bearer <token>"
   const authHeader = req.headers.get('authorization')
@@ -85,8 +109,20 @@ type WireOut =
   | { type: 'reply'; id: string; text: string; audio_url?: string }
   | { type: 'status'; status: string }
   | { type: 'thinking'; text: string }
+  | ConfirmFrame
+  | { type: 'confirm_closed'; id: string; reason: 'answered' | 'timeout' }
+  | { type: 'action'; id: string; name: string; args: Record<string, string> }
 
-const clients = new Set<ServerWebSocket<unknown>>()
+/** One phone's WebSocket: what it said it can do in its `hello` (PROTOCOL.md §1.8). */
+type Phone = {
+  /** The paired phone's id, when device keys are required. */
+  device?: string
+  platform?: string
+  actions: Set<string>
+  since: number
+}
+
+const clients = new Set<ServerWebSocket<Phone>>()
 let seq = 0
 
 // Activity log (last 50 messages)
@@ -102,6 +138,78 @@ function nextId() { return `vc${Date.now()}-${++seq}` }
 function broadcast(m: WireOut) {
   const data = JSON.stringify(m)
   for (const ws of clients) if (ws.readyState === 1) ws.send(data)
+}
+
+// ── Permission prompts, answered on the phone ──────────────────────────────
+// Claude Code sends each prompt to a channel that declares claude/channel/permission. The phone
+// shows it and reads it out; the first answer wins, and no answer within CONFIRM_TIMEOUT_MS is no.
+type PendingConfirm = { frame: ConfirmFrame; timer: ReturnType<typeof setTimeout> }
+const confirms = new Map<string, PendingConfirm>()
+
+function askPhone(frame: ConfirmFrame) {
+  const existing = confirms.get(frame.id)
+  if (existing) clearTimeout(existing.timer)
+  const timer = setTimeout(() => resolveConfirm(frame.id, false, 'timeout'), frame.timeout_ms)
+  confirms.set(frame.id, { frame, timer })
+  broadcast(frame)
+  logActivity({ ts: new Date().toISOString(), direction: 'out', source: 'confirm', text: `${frame.app}: ${frame.action}` })
+  log(`? asked the phone: ${frame.app}: ${frame.action} (${clients.size} phone(s) connected)`)
+}
+
+function resolveConfirm(id: string, allow: boolean, reason: 'answered' | 'timeout') {
+  const pending = confirms.get(id)
+  if (!pending) return
+  clearTimeout(pending.timer)
+  confirms.delete(id)
+  void mcp.notification({
+    method: 'notifications/claude/channel/permission',
+    params: { request_id: id, behavior: allow ? 'allow' : 'deny' },
+  })
+  broadcast({ type: 'confirm_closed', id, reason })
+  log(`${allow ? '✓ allowed' : '✗ declined'}: ${pending.frame.app}: ${pending.frame.action}${reason === 'timeout' ? ' (no answer in time)' : ''}`)
+}
+
+// ── Tools that run on the phone ────────────────────────────────────────────
+type ActionResult = { ok: boolean; text: string }
+type PendingAction = { ws: ServerWebSocket<Phone>; resolve: (r: ActionResult) => void; timer: ReturnType<typeof setTimeout> }
+const actions = new Map<string, PendingAction>()
+
+/** The phone that last connected and can run [name]. */
+function phoneFor(name: string): ServerWebSocket<Phone> | undefined {
+  let best: ServerWebSocket<Phone> | undefined
+  for (const ws of clients) {
+    if (ws.readyState !== 1 || !ws.data.actions.has(name)) continue
+    if (!best || ws.data.since > best.data.since) best = ws
+  }
+  return best
+}
+
+function runOnPhone(name: string, args: Record<string, unknown>): Promise<ActionResult> {
+  const ws = phoneFor(name)
+  if (!ws) {
+    const anyPhone = [...clients].some(c => c.readyState === 1 && c.data.platform)
+    return Promise.resolve({
+      ok: false,
+      text: anyPhone
+        ? `The connected phone cannot do ${name}${name.endsWith('_message') || name === 'list_messages' ? ' (Android only, with message notifications on in its Settings)' : ''}.`
+        : 'No phone is connected to run this.',
+    })
+  }
+  const id = `a${Date.now()}-${++seq}`
+  return new Promise(resolve => {
+    const timer = setTimeout(() => finishAction(id, { ok: false, text: 'The phone did not answer in time.' }), actionTimeout(name))
+    actions.set(id, { ws, resolve, timer })
+    ws.send(JSON.stringify({ type: 'action', id, name, args: actionArgs(args) } satisfies WireOut))
+    log(`→ phone action ${name}`)
+  })
+}
+
+function finishAction(id: string, result: ActionResult) {
+  const pending = actions.get(id)
+  if (!pending) return
+  clearTimeout(pending.timer)
+  actions.delete(id)
+  pending.resolve(result)
 }
 
 function log(msg: string) {
@@ -148,7 +256,9 @@ const mcp = new Server(
   {
     capabilities: {
       tools: {},
-      experimental: { 'claude/channel': {} },
+      // claude/channel/permission: Claude Code relays its permission prompts here, and the
+      // phone answers them (askPhone).
+      experimental: { 'claude/channel': {}, 'claude/channel/permission': {} },
     },
     instructions: [
       'Noxi Vision bridges a phone app (Android or iOS) with camera, voice, and Meta glasses.',
@@ -166,6 +276,8 @@ const mcp = new Server(
       'Reply ONLY through the reply tool — your transcript output never reaches the phone.',
       'Keep replies concise (1-3 sentences) for voice responses unless asked for detail.',
       `The phone app connects via WebSocket at ws://localhost:${PORT}/ws.`,
+      '',
+      ASSISTANT_INSTRUCTIONS,
     ].join('\n'),
   },
 )
@@ -198,6 +310,7 @@ mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
         required: ['message_id', 'text'],
       },
     },
+    ...PHONE_TOOLS,
   ],
 }))
 
@@ -234,8 +347,14 @@ mcp.setRequestHandler(CallToolRequestSchema, async req => {
         return { content: [{ type: 'text', text: 'ok' }] }
       }
 
-      default:
+      default: {
+        if (PHONE_TOOL_NAMES.has(req.params.name)) {
+          const result = await runOnPhone(req.params.name, args)
+          logActivity({ ts: new Date().toISOString(), direction: 'out', source: 'action', text: `${req.params.name}: ${result.text.slice(0, 80)}` })
+          return { content: [{ type: 'text', text: result.text }], ...(result.ok ? {} : { isError: true }) }
+        }
         return { content: [{ type: 'text', text: `unknown: ${req.params.name}` }], isError: true }
+      }
     }
   } catch (err) {
     return {
@@ -244,6 +363,14 @@ mcp.setRequestHandler(CallToolRequestSchema, async req => {
     }
   }
 })
+
+// Claude Code's permission prompts (claude/channel/permission) come as notifications with no
+// handler of their own in the SDK, so they arrive here.
+mcp.fallbackNotificationHandler = async notification => {
+  if (notification.method === 'notifications/claude/channel/permission_request' && isPermissionRequest(notification.params)) {
+    askPhone(confirmFrame(notification.params))
+  }
+}
 
 // Connect MCP over stdio
 await mcp.connect(new StdioServerTransport())
@@ -272,6 +399,46 @@ function deliver(
   log(`← ${source}: ${text.slice(0, 60)}${image ? ` [+image: ${image.name}]` : ''}`)
 }
 
+/** A message that arrived as a notification on the phone, for Claude to tell the user about. */
+function deliverNotice(notice: NoticeFrame): void {
+  void mcp.notification({
+    method: 'notifications/claude/channel',
+    params: {
+      content: noticeContent(notice),
+      meta: {
+        chat_id: 'notifications',
+        message_id: notice.id,
+        user: 'phone',
+        kind: 'notification',
+        app: notice.app.slice(0, 40),
+        ts: new Date().toISOString(),
+      },
+    },
+  })
+  logActivity({ ts: new Date().toISOString(), direction: 'in', source: 'notification', text: `${notice.app}: ${notice.sender}` })
+  log(`← notification from ${notice.app}`)
+}
+
+// ── Who may come in: the token, then the paired phone ──────────────────────
+type Gate = { ok: true; device?: string } | { ok: false; response: Response }
+
+/** Requests from inside this machine (the box's own checks, `noxivision.sh ask`) need only the token. */
+function fromThisMachine(server: { requestIP(req: Request): { address: string } | null }, req: Request): boolean {
+  const caller = server.requestIP(req)?.address ?? ''
+  return caller === '127.0.0.1' || caller === '::1' || caller === '::ffff:127.0.0.1'
+}
+
+function admit(req: Request, server: { requestIP(req: Request): { address: string } | null }, mayPair = false): Gate {
+  if (!checkAuth(req)) return { ok: false, response: unauthorized() }
+  if (DEVICE_KEYS !== 'required' || fromThisMachine(server, req)) return { ok: true }
+  const path = new URL(req.url).pathname
+  const check = devices.check(req.headers, req.method, path, mayPair)
+  if (check.ok) return { ok: true, device: check.device.id }
+  log(`refused ${req.method} ${path}: device ${check.reason}`)
+  const error = check.reason === 'not_paired' ? 'device_not_paired' : 'device_check_failed'
+  return { ok: false, response: Response.json({ error, reason: check.reason }, { status: 403 }) }
+}
+
 // ── HTTP + WebSocket Server ─────────────────────────────────────────────────
 function mime(ext: string) {
   const m: Record<string, string> = {
@@ -282,7 +449,7 @@ function mime(ext: string) {
   return m[ext] ?? 'application/octet-stream'
 }
 
-Bun.serve({
+Bun.serve<Phone>({
   port: PORT,
   hostname: '0.0.0.0',  // allow LAN connections from phone
   async fetch(req, server) {
@@ -290,8 +457,9 @@ Bun.serve({
 
     // ── WebSocket upgrade ───────────────────────────────────────────────
     if (url.pathname === '/ws') {
-      if (!checkAuth(req)) return unauthorized()
-      if (server.upgrade(req)) return
+      const gate = admit(req, server, true)
+      if (!gate.ok) return gate.response
+      if (server.upgrade(req, { data: { device: gate.device, actions: new Set<string>(), since: Date.now() } })) return
       return new Response('upgrade failed', { status: 400 })
     }
 
@@ -303,6 +471,8 @@ Bun.serve({
         clients: clients.size,
         tts: !!ELEVENLABS_KEY,
         auth: 'required',
+        device_keys: DEVICE_KEYS,
+        features: ['confirm', 'actions', 'notices', 'devices'],
       })
     }
 
@@ -350,8 +520,9 @@ Bun.serve({
     }
 
     // ── Auth-protected endpoints ────────────────────────────────────────
-    if (['/upload', '/message', '/files/'].some(p => url.pathname.startsWith(p)) && !checkAuth(req)) {
-      return unauthorized()
+    if (['/upload', '/message', '/activity', '/send-sms', '/config/tts'].includes(url.pathname)) {
+      const gate = admit(req, server)
+      if (!gate.ok) return gate.response
     }
 
     // ── Image upload from the phone ─────────────────────────────────────
@@ -393,13 +564,11 @@ Bun.serve({
 
     // ── Activity log ─────────────────────────────────────────────────────
     if (url.pathname === '/activity') {
-      if (!checkAuth(req)) return unauthorized()
       return Response.json({ activity: activityLog })
     }
 
     // ── Send iMessage/SMS via AppleScript ──────────────────────────────
     if (url.pathname === '/send-sms' && req.method === 'POST') {
-      if (!checkAuth(req)) return unauthorized()
       try {
         const body = await req.json() as { phone?: string; message?: string }
         if (!body.phone || !body.message) {
@@ -444,7 +613,6 @@ Bun.serve({
 
     // ── Save ElevenLabs key ─────────────────────────────────────────────
     if (url.pathname === '/config/tts' && req.method === 'POST') {
-      if (!checkAuth(req)) return unauthorized()
       try {
         const body = await req.json() as { key?: string }
         if (!body.key) return Response.json({ error: 'missing key' }, { status: 400 })
@@ -488,19 +656,57 @@ Bun.serve({
       clients.add(ws)
       log(`📱 client connected (${clients.size} total)`)
       ws.send(JSON.stringify({ type: 'status', status: 'connected' }))
+      // Prompts asked while no phone was there.
+      for (const { frame } of confirms.values()) ws.send(JSON.stringify(frame))
     },
     close: ws => {
       clients.delete(ws)
       log(`📱 client disconnected (${clients.size} total)`)
+      for (const [id, pending] of actions) {
+        if (pending.ws === ws) finishAction(id, { ok: false, text: 'The phone disconnected before it answered.' })
+      }
     },
-    message: (_, raw) => {
+    message: (ws, raw) => {
       try {
         const msg = JSON.parse(String(raw)) as {
+          type?: string
           id?: string
           text?: string
           source?: string
           image?: string  // base64
+          allow?: boolean
+          ok?: boolean
+          platform?: string
+          actions?: unknown
         }
+
+        // The assistant's frames (PROTOCOL.md §1.8). A frame with no type is a message for Claude.
+        switch (msg.type) {
+          case 'hello': {
+            ws.data.platform = String(msg.platform ?? '').slice(0, 20)
+            ws.data.actions = new Set(Array.isArray(msg.actions) ? msg.actions.filter((a): a is string => typeof a === 'string') : [])
+            log(`📱 ${ws.data.platform || 'phone'} can run: ${[...ws.data.actions].join(', ') || 'nothing'}`)
+            return
+          }
+          case 'confirm_answer':
+            if (typeof msg.id === 'string') resolveConfirm(msg.id, msg.allow === true, 'answered')
+            return
+          case 'action_result':
+            if (typeof msg.id === 'string') finishAction(msg.id, { ok: msg.ok === true, text: String(msg.text ?? '').slice(0, 4000) || (msg.ok ? 'Done.' : 'It did not work.') })
+            return
+          case 'notice': {
+            const frame = msg as unknown as Record<string, unknown>
+            if (isNotice(frame)) deliverNotice(frame)
+            return
+          }
+          case undefined:
+          case 'message':
+            break
+          default:
+            log(`WS: ignored a '${msg.type}' frame`)
+            return
+        }
+
         const id = msg.id ?? nextId()
         const source = (msg.source ?? 'iphone') as 'iphone' | 'rayban'
 
@@ -530,6 +736,7 @@ log(`   WebSocket: ws://localhost:${PORT}/ws`)
 log(`   Health:    http://localhost:${PORT}/health`)
 log(`   Upload:    POST http://localhost:${PORT}/upload`)
 log(`   TTS:       ${ELEVENLABS_KEY ? '✅ ElevenLabs configured' : '❌ No ElevenLabs key'}`)
+log(`   Phones:    ${DEVICE_KEYS === 'required' ? `paired phones only (${devices.list().length} paired${devices.pairingOpen() ? ', pairing open' : ''})` : 'any phone with the token'}`)
 log(``)
 log(`   🔐 Channel Token: ${CHANNEL_TOKEN}`)
 log(`   Dashboard:  http://localhost:${PORT}`)

@@ -120,6 +120,9 @@ enum ServerRequests {
         guard let url = EndpointUrls.webSocket(base).webSocketURL else { return .invalidAddress }
         var request = URLRequest(url: url)
         request.setValue(ChannelTransport.authorizationHeader(token: token), forHTTPHeaderField: "Authorization")
+        for (name, value) in DeviceKey.shared.headers(method: "GET", path: url.path, withKey: true) {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
         let task = URLSession.shared.webSocketTask(with: request)
         task.resume()
         let outcome = await withTaskGroup(of: ConnectionTestResult?.self) { group -> ConnectionTestResult in

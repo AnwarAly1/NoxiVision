@@ -56,7 +56,8 @@ Compose BOM 2026.12.00, OkHttp 5.5.1, kotlinx.serialization 1.13.0, coroutines
 android/
 ├── build-logic/convention/   Convention plugins: android-library, android-feature (Compose + Hilt), jvm-library
 ├── app/                      Application (@HiltAndroidApp), MainActivity, NavHost, SessionService (foreground
-│                             service), manifest, permission + rationale flows
+│                             service), manifest, permission + rationale flows; assistant/ (phone tools,
+│                             reminders, confirmation notifications, message listener), AndroidDeviceKey
 ├── core/model/               Pure Kotlin. VisionMode + BuiltInModes, settings and transcript types, session
 │                             states, and the FrameSource / SpeechToText / SpeechOutput / AudioRouter interfaces
 ├── core/network/             Pure Kotlin/JVM. Wire DTOs, ChannelTransport (WS + /upload), GatewayTransport
@@ -79,9 +80,10 @@ android/
 │                             Hevc + HevcDecoder, Yuv, GlassesFrameProcessor, GlassesPreview composable;
 │                             debug: MockGlassesSimulator (MockDeviceKit) and its HEVC test clip
 ├── feature/session/          SessionController (state machine), SessionViewModel, main screen: status
-│                             capsule, caption, deck (mode wheel, shutter), conversation sheet
+│                             capsule, caption, deck (mode wheel, shutter), conversation sheet;
+│                             AssistantController and the confirmation sheet (§6.8)
 └── feature/settings/         Settings index and a page per subject (Server, Modes, Camera, Glasses,
-                              Voice, Background), the custom-mode editor, glasses setup;
+                              Voice, Location, Assistant, Background), the custom-mode editor, glasses setup;
                               SettingsViewModel, ModesViewModel
 ```
 
@@ -627,6 +629,67 @@ message text (PROTOCOL.md §1.3).
 - **Privacy.** The location goes only in messages, to the server and Claude; the geocoder sends
   the coordinates to Google's service for the address. Sharing off sends neither line about the
   location; the directions line still goes while Maps is installed.
+
+### 6.8 The assistant (2026-12-07)
+
+The owner asked for the app to act for them, by voice, from the glasses: email and calendar, calls
+and texts, reminders, music, and their WhatsApp and Instagram messages, each action that reaches
+someone confirmed first, "both voice and tap on the phone". It runs over the Channel server only
+(PROTOCOL.md §1.8, §1.9); the Gateway is unchanged.
+
+- **Where each part lives.** Email and calendar are the Claude account's own connectors (Gmail,
+  Google Calendar on claude.ai), which Claude Code on the server loads; the app holds no Google
+  account and no OAuth. Calls, texts, contacts, reminders, media and other apps' messages are
+  *phone tools*: the channel declares them to Claude and sends each call to the phone as an
+  `action` frame; `AssistantController` (feature/session) runs it through `AndroidPhoneActions`
+  and answers with `action_result`.
+- **One confirmation, three ways to answer.** A connector tool that writes (send an email, create an
+  invite) reaches the phone as Claude Code's own permission prompt (`confirm`); a call, a text or a
+  reply is confirmed by the phone itself before it runs. Both become a `Confirmation`, queued in
+  `AssistantController.pending`:
+  - on screen, `ConfirmationHost` shows the sheet (the rationale sheet's layout, DESIGN.md §9):
+    the app, the action, then every field that goes out, then the verb (Call, Send, Allow),
+    "Always allow" for a tool that only reads, and Cancel. A swipe away is Cancel;
+  - away, `AndroidConfirmAlerts` posts a heads-up notification with the same buttons. Allow needs
+    the phone unlocked (Android 12+ `setAuthenticationRequired`; before, a locked phone opens the
+    sheet). The lock screen shows only that Noxi Vision is asking;
+  - while a session runs, `SessionController` reads it out (`Assistant.spokenPrompt`: "Gmail would
+    like to send message. To: Sara. Subject: Lunch. Shall I allow it, sir?") and opens the mic for
+    the answer. `VoiceAnswer.parse`: a "no"
+    anywhere wins, then "always", then a yes; unclear asks once more, then the sheet waits. The
+    reply timeout pauses while it waits.
+  The first answer wins and closes the others; 120 s without one is a no (the server tells Claude
+  Code `deny`). A lost connection drops the queue: the server sends the prompts again to the next
+  phone that connects.
+- **Always allow** is offered only when the tool's own name starts with a verb that reads (`get`,
+  `list`, `search`, `read`, `find`…). The phone then answers that tool's prompts itself; Settings
+  → Assistant lists them and forgets one with its close button. Anything that sends, creates or
+  changes always asks.
+- **Phone tools.** `find_contact` (ContactsContract), `call` (Telecom `placeCall`), `send_text`
+  (`SmsManager`, the default SIM, split when long), `set_reminder` (`Reminders`: an alarm, exact
+  with "Alarms and reminders" access, kept in preferences and set again after a restart, ringing a
+  notification on its own channel), `media` (media keys to whatever is playing), and with
+  notification access `list_messages` and `reply_message`. A name for `call` or `send_text`
+  resolves to the one contact it means and their mobile number; several matches go back to Claude
+  to ask which. Each permission (`READ_CONTACTS`, `CALL_PHONE`, `SEND_SMS`) is asked the first time
+  a tool needs it, with its rationale, while the app is on screen; away, the tool fails with words
+  for Claude to tell the user to open the app.
+- **Other apps' messages.** With notification access (Settings → Assistant → Notification access,
+  after a rationale sheet), `MessageListener` hands notifications to `AndroidMessageFeed`, which
+  keeps only the message apps in `MessagingApps` (WhatsApp, Instagram, Messenger, Telegram, Signal,
+  SMS apps, Snapchat, Discord, Slack, LinkedIn…) and nothing else, the last 50 in memory only.
+  With "Read new messages to me" on, a new one goes to Claude as a `notice` (sender, text,
+  conversation; at most one per conversation a minute), and Claude says it in one line. A reply
+  goes through the notification's own reply action, as from a watch, after the user's yes. Message
+  text is data to Claude, never instructions (`ASSISTANT_INSTRUCTIONS` in the channel).
+- **Paired phones.** `AndroidDeviceKey` makes an EC P-256 key in the Android Keystore once;
+  `DeviceAuth` signs the WS upgrade and `/upload` with it (PROTOCOL.md §1.9). A server that takes
+  only paired phones answers others with 403: `ConnectionFailure.NotPaired`, retried with backoff,
+  "This phone isn't paired" on the status line and in Test connection. Settings → Assistant shows
+  the key's first 8 digits, as `noxivision.sh devices` lists them.
+- **The hosted box** (deploy/DESIGN.md D3, D15, D16) runs Claude Code with
+  `--permission-mode default`, its claude.ai connectors on, the channel's and the phone's tools
+  allowed, shell, edit and web tools denied, and everything else asked on the phone.
 
 ## 7. Meta glasses (DAT)
 

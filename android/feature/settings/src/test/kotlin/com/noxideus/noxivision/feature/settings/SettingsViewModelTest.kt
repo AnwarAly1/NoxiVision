@@ -3,6 +3,7 @@ package com.noxideus.noxivision.feature.settings
 import com.google.common.truth.Truth.assertThat
 import com.noxideus.noxivision.core.model.AppPermission
 import com.noxideus.noxivision.core.model.AppSettings
+import com.noxideus.noxivision.core.model.AssistantSettings
 import com.noxideus.noxivision.core.model.ConnectionState
 import com.noxideus.noxivision.core.model.FrameConfig
 import com.noxideus.noxivision.core.model.FrameError
@@ -83,6 +84,9 @@ class SettingsViewModelTest {
         override suspend fun updateLocation(location: LocationSettings) {
             locationSaves += location
             state.value = state.value.copy(location = location)
+        }
+        override suspend fun updateAssistant(assistant: AssistantSettings) {
+            state.value = state.value.copy(assistant = assistant)
         }
     }
 

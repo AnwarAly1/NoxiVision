@@ -73,6 +73,10 @@ this receipt to my accountant", "Take me to the nearest pharmacy".
 - **Location:** each message can tell Claude where you are, how fast you move and where you head.
 - **Directions:** "Take me to …" starts turn-by-turn navigation in Google Maps (or Apple Maps on
   iOS) once Claude has answered.
+- **Assistant:** email and calendar through your Claude account's Gmail and Google Calendar
+  connectors; calls, texts, contacts, reminders and music on the phone; on Android, your WhatsApp,
+  Instagram and other messages read out and answered. Nothing reaches anyone before you say yes,
+  aloud or with a tap: the phone shows and reads exactly what would go out.
 
 ### Connect
 
@@ -82,7 +86,8 @@ this receipt to my accountant", "Take me to the nearest pharmacy".
 - **Auto** finds out which server answers. Reconnects by itself, with clear banners when something
   needs you.
 - **Anywhere:** run Claude Code and the channel on an always-on box behind a Cloudflare Tunnel, and
-  use the app on mobile data.
+  use the app on mobile data. Only phones paired with the box get in, each with a key kept in its
+  secure hardware.
 - **Background sessions:** keep talking with the screen off (Android) or the app in the background.
 
 ### Look and feel
@@ -213,6 +218,9 @@ cd ios/NoxiCore && swift test
 
 # iOS app (macOS)
 cd ios && xcodegen generate && xcodebuild -scheme NoxiVision -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+
+# Channel server: unit tests
+cd channel && bun test
 
 # Gateway
 cd server && npm install && npm run build

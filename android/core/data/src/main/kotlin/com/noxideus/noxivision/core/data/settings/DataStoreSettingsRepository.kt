@@ -3,6 +3,7 @@ package com.noxideus.noxivision.core.data.settings
 import androidx.datastore.core.DataStore
 import com.noxideus.noxivision.core.data.SecretCipher
 import com.noxideus.noxivision.core.model.AppSettings
+import com.noxideus.noxivision.core.model.AssistantSettings
 import com.noxideus.noxivision.core.model.ConnectionMode
 import com.noxideus.noxivision.core.model.ElevenLabsSettings
 import com.noxideus.noxivision.core.model.ElevenLabsVoices
@@ -78,6 +79,18 @@ class DataStoreSettingsRepository(
         }
     }
 
+    override suspend fun updateAssistant(assistant: AssistantSettings) {
+        dataStore.updateData { stored ->
+            stored.copy(
+                assistant = StoredAssistant(
+                    announceMessages = assistant.announceMessages,
+                    mutedApps = assistant.mutedApps.sorted(),
+                    alwaysAllowed = assistant.alwaysAllowed.sorted(),
+                ),
+            )
+        }
+    }
+
     private fun toModel(stored: StoredSettings): AppSettings {
         val blob = stored.server.tokenCipher
         val token = blob?.let(cipher::decrypt)
@@ -103,6 +116,11 @@ class DataStoreSettingsRepository(
             ).coerced(),
             elevenLabs = ElevenLabsSettings(apiKey = key.orEmpty(), voiceId = ElevenLabsVoices.byId(stored.elevenLabs.voiceId).id),
             location = LocationSettings(stored.location.shareWithClaude, stored.location.permissionAsked),
+            assistant = AssistantSettings(
+                announceMessages = stored.assistant.announceMessages,
+                mutedApps = stored.assistant.mutedApps.toSet(),
+                alwaysAllowed = stored.assistant.alwaysAllowed.toSet(),
+            ),
             secretsUnreadable = (blob != null && token == null) ||
                 (gatewayBlob != null && gatewayKey == null) ||
                 (keyBlob != null && key == null),

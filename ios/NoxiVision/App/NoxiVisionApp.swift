@@ -57,7 +57,8 @@ final class AppModel {
 
 /**
  * Notifications: directions found while the app was in the background start Maps when the
- * notification is tapped (Android's directions notification, ARCHITECTURE.md §6.7).
+ * notification is tapped (Android's directions notification, ARCHITECTURE.md §6.7); a confirmation's
+ * Allow (after unlocking) or Cancel answers it (ARCHITECTURE.md §6.8).
  */
 @MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
@@ -68,6 +69,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        ConfirmAlerts.register()
+        DeviceKey.prepare()
         return true
     }
 
@@ -87,7 +90,20 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     ) {
         let info = response.notification.request.content.userInfo
         let link = info[Navigator.urlKey] as? String
+        let category = response.notification.request.content.categoryIdentifier
+        let confirmId = info[ConfirmAlerts.idKey] as? String
+        let action = response.actionIdentifier
         Task { @MainActor in
+            if ConfirmAlerts.isConfirmation(category), let confirmId {
+                // A tap on the notification itself opens the app, whose sheet shows the same question.
+                switch action {
+                case ConfirmAlerts.allowAction: self.model.session.assistant.answer(confirmId, .allow)
+                case ConfirmAlerts.denyAction, UNNotificationDismissActionIdentifier: self.model.session.assistant.answer(confirmId, .deny)
+                default: break
+                }
+                completionHandler()
+                return
+            }
             if let link, let url = URL(string: link) {
                 UIApplication.shared.open(url)
             }

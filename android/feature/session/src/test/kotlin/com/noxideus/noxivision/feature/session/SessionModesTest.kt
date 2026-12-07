@@ -30,7 +30,7 @@ class SessionModesTest {
         val controller = SessionController(
             transport, FakeSettingsRepository(CONFIGURED), modes, FakePermissionChecker(), PermissionCoordinator(),
             FakeNetworkMonitor(), FakeBackgroundSession(), FakeFrameSource(), FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), codes, FakeSpeechToText(), FakeSpeechOutput(),
-            FakeAudioRouter(), FakeWakeWordListener(), FakeEarcons(), FakeLocationSource(), FakeNavigator(), FakeClock(now = 1_000), backgroundScope,
+            FakeAudioRouter(), FakeWakeWordListener(), FakeEarcons(), FakeLocationSource(), FakeNavigator(), FakeClock(now = 1_000), backgroundScope, AssistantPort.None,
         )
         if (connected) transport.connection.value = ConnectionState.Connected
         return controller

@@ -120,6 +120,37 @@ Walking and cycling directions work too: "Walk me to the station".
 The location goes only to your server and Claude. The street address comes from the phone's
 geocoder (Google's on Android, Apple's on iOS).
 
+## The assistant
+
+Over the channel server, Claude can act for you. Ask in your own words:
+
+- "Do I have any new emails from Sara?", "Reply that I'll be there at eight."
+- "What's on my calendar tomorrow?", "Put lunch with Omar on Friday at one."
+- "Call Mum.", "Text Ali that I'm running late."
+- "Remind me in 20 minutes to take the bread out.", "Next song."
+- Android: "Any new WhatsApp messages?", "Answer Sara: on my way." With **Read new messages to
+  me** on, Claude tells you about new messages from the apps you chose as they arrive.
+
+**Nothing reaches anyone without your yes.** Before an email, an invite, a call, a text or a reply
+goes out, the phone shows exactly what would go out and reads it to you: "A text to Ali: I'm
+running late. Shall I send it, sir?" Say **yes** or **no**, or tap **Send** or **Cancel**. A no
+anywhere in what you say counts as no; if the phone didn't catch it, it asks once more, then
+waits for a tap. No answer in 2 minutes is no. With the app away, the question comes as a
+notification; its Allow needs the phone unlocked.
+
+For a tool that only reads, such as searching your email, **Always allow** (or saying "always")
+stops it asking. Settings → Assistant lists those and asks again for any you remove.
+
+- **Email and calendar** come from the Claude account the server runs with: connect Gmail and
+  Google Calendar at [claude.ai/settings/connectors](https://claude.ai/settings/connectors).
+- **Contacts, calls, texts** are asked for the first time Claude needs them, with the app on
+  screen. On iPhone, iOS asks once more before a call, and you send each text from Messages; the
+  app must be open for both.
+- **Music:** Android controls whatever is playing; iPhone controls the Music app.
+- **Other apps' messages** (WhatsApp, Instagram, Messenger, Telegram, Signal, SMS…) are Android
+  only: Settings → Assistant → Notification access, then choose the apps. Only those apps'
+  messages are read, kept in memory only, and replies go through the notification's own reply.
+
 ## Settings
 
 | Page | What you set |
@@ -130,6 +161,7 @@ geocoder (Google's on Android, Apple's on iOS).
 | **Glasses** | Paired glasses and their stream, Connect glasses via Meta AI, Remove from Meta AI, setup instructions |
 | **Voice** | Speech language, pause before sending (0.5–3 s), "Hey Claude", the phone's voice, ElevenLabs key and voice |
 | **Location** | Share my location, location access, directions (and, on Android, starting Maps from the background) |
+| **Assistant** | Contacts, calls, texts and reminders access; on Android, notification access, "Read new messages to me" and which apps; the tools allowed for good; the email and calendar connectors; this phone's key |
 | **Background** (Android) | Battery optimization and notifications, which decide whether long sessions survive with the screen off |
 | **About** | Version and the credit to VisionClaude |
 
@@ -150,5 +182,8 @@ Android Keystore, or in the iOS Keychain.
   Claude.
 - Speech recognition and the phone's voice run on the phone. ElevenLabs gets the reply text only
   when you add a key.
+- The assistant sends the server only what a request needs: the contacts Claude looks up, never
+  the whole list; on Android, messages from the apps you chose, and nothing from other
+  notifications.
 - Nothing is collected by Noxi Vision itself: no analytics, no accounts. Meta's glasses SDK has
   its analytics turned off.

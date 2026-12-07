@@ -41,7 +41,7 @@ class SessionLocationTest {
     private fun TestScope.controller() = SessionController(
         transport, settings, FakeModesRepository(), permissions, requester, FakeNetworkMonitor(), background,
         FakeFrameSource(), FakeFrameSource(FrameSourceType.GLASSES), FakeGlassesManager(), FakeCodeReader(), FakeSpeechToText(), output,
-        FakeAudioRouter(), FakeWakeWordListener(), FakeEarcons(), location, navigator, FakeClock(now = 1_000), backgroundScope,
+        FakeAudioRouter(), FakeWakeWordListener(), FakeEarcons(), location, navigator, FakeClock(now = 1_000), backgroundScope, AssistantPort.None,
     )
 
     private fun TestScope.connected(): SessionController = controller().also {

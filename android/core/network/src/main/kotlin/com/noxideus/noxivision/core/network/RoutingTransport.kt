@@ -3,6 +3,7 @@ package com.noxideus.noxivision.core.network
 import com.noxideus.noxivision.core.model.ConnectionFailure
 import com.noxideus.noxivision.core.model.ConnectionMode
 import com.noxideus.noxivision.core.model.ConnectionState
+import com.noxideus.noxivision.core.model.Notice
 import com.noxideus.noxivision.core.model.ServerEndpoint
 import com.noxideus.noxivision.core.model.ServerType
 import com.noxideus.noxivision.core.model.UnreachableReason
@@ -127,6 +128,14 @@ class RoutingTransport(
         Route.GATEWAY -> gateway.send(message)
         Route.NONE -> SendResult.NOT_CONNECTED
     }
+
+    /** The assistant's frames go over the Channel server only (PROTOCOL.md §1.8). */
+    override fun answerConfirm(id: String, allow: Boolean): Boolean = route.value == Route.CHANNEL && channel.answerConfirm(id, allow)
+
+    override fun sendActionResult(id: String, ok: Boolean, text: String): Boolean =
+        route.value == Route.CHANNEL && channel.sendActionResult(id, ok, text)
+
+    override fun sendNotice(notice: Notice): Boolean = route.value == Route.CHANNEL && channel.sendNotice(notice)
 
     /** Both: a later Gateway session must not pick up a conversation the user reset. */
     override fun resetConversation() {

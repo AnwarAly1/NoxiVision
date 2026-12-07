@@ -23,6 +23,7 @@ data class StoredSettings(
     val speech: StoredSpeech = StoredSpeech(),
     val elevenLabs: StoredElevenLabs = StoredElevenLabs(),
     val location: StoredLocation = StoredLocation(),
+    val assistant: StoredAssistant = StoredAssistant(),
 ) {
     /** This file brought up to [CURRENT_VERSION]. */
     fun migrated(): StoredSettings {
@@ -95,6 +96,14 @@ data class StoredElevenLabs(
 data class StoredLocation(
     val shareWithClaude: Boolean = true,
     val permissionAsked: Boolean = false,
+)
+
+/** 2026-12-07: the assistant (ARCHITECTURE.md §6.8). Missing in older files: messages not read out, nothing always allowed. */
+@Serializable
+data class StoredAssistant(
+    val announceMessages: Boolean = false,
+    val mutedApps: List<String> = emptyList(),
+    val alwaysAllowed: List<String> = emptyList(),
 )
 
 object StoredSettingsSerializer : Serializer<StoredSettings> {

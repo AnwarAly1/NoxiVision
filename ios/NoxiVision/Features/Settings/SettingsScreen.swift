@@ -11,6 +11,7 @@ enum SettingsPage: String, CaseIterable, Hashable {
     case glasses
     case voice
     case location
+    case assistant
 
     var title: String {
         switch self {
@@ -20,6 +21,7 @@ enum SettingsPage: String, CaseIterable, Hashable {
         case .glasses: return SettingsStrings.sectionGlasses
         case .voice: return SettingsStrings.sectionVoice
         case .location: return SettingsStrings.sectionLocation
+        case .assistant: return AssistantStrings.section
         }
     }
 
@@ -31,6 +33,7 @@ enum SettingsPage: String, CaseIterable, Hashable {
         case .glasses: return .eyeglasses
         case .voice: return .mic
         case .location: return .nearMe
+        case .assistant: return .assistant
         }
     }
 }
@@ -81,6 +84,7 @@ struct SettingsPageScreen: View {
             case .glasses: GlassesPage(model: model, onOpenSetup: onOpenGlassesSetup)
             case .voice: VoicePage(model: model)
             case .location: LocationPage(model: model)
+            case .assistant: AssistantPage(model: model)
             }
         }
         .refreshesSettingsOnReturn(model)
@@ -194,6 +198,8 @@ func settingsSummary(_ page: SettingsPage, model: SettingsModel, modes: ModesMod
             return SettingsSummary(text: SettingsStrings.summaryPair(SettingsStrings.summaryLocationNeeded, maps), color: Graphite.warning)
         }
         return SettingsSummary(text: SettingsStrings.summaryPair(SettingsStrings.summaryLocationShared, maps))
+    case .assistant:
+        return SettingsSummary(text: AssistantStrings.summary)
     }
 }
 

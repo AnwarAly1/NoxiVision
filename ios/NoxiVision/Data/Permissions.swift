@@ -1,5 +1,6 @@
 import AVFoundation
 import Combine
+import Contacts
 import CoreBluetooth
 import CoreLocation
 import Foundation
@@ -59,13 +60,22 @@ final class Permissions: NSObject, ObservableObject, CLLocationManagerDelegate {
             return notificationsAllowed
         case .location:
             return locationStatus == .authorizedWhenInUse || locationStatus == .authorizedAlways
+        case .contacts:
+            let status = CNContactStore.authorizationStatus(for: .contacts)
+            if status == .authorized { return true }
+            // iOS 18: the user may share only some contacts; those are enough to look people up.
+            if #available(iOS 18.0, *), status == .limited { return true }
+            return false
+        case .callPhone, .sms:
+            // iOS asks before each call, and the user sends each text from the composer.
+            return true
         }
     }
 
     /** True when iOS will not show its prompt again: only the Settings app can change it. */
     func isDeniedForGood(_ permission: AppPermission) -> Bool {
         switch permission {
-        case .localNetwork, .notifications:
+        case .localNetwork, .notifications, .callPhone, .sms:
             return false
         case .camera:
             let status = AVCaptureDevice.authorizationStatus(for: .video)
@@ -77,6 +87,9 @@ final class Permissions: NSObject, ObservableObject, CLLocationManagerDelegate {
             return CBManager.authorization == .denied || CBManager.authorization == .restricted
         case .location:
             return locationStatus == .denied || locationStatus == .restricted
+        case .contacts:
+            let status = CNContactStore.authorizationStatus(for: .contacts)
+            return status == .denied || status == .restricted
         }
     }
 
@@ -171,6 +184,10 @@ final class Permissions: NSObject, ObservableObject, CLLocationManagerDelegate {
             _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             notificationsAllowed = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+        case .contacts:
+            _ = try? await CNContactStore().requestAccess(for: .contacts)
+        case .callPhone, .sms:
+            return
         case .location:
             guard locationManager.authorizationStatus == .notDetermined else { return }
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in

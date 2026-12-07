@@ -14,6 +14,7 @@
 | "Something answers at this address, but it isn't a Noxi Vision server" | Another program uses the port | Check the port; stop the other program |
 | "Local network access was denied" (Android 17+) | The permission was refused | Allow it in Android Settings → Apps → Noxi Vision → Permissions |
 | Works on Wi-Fi, not on mobile data | The computer is only on your LAN | See [Hosting](hosting.md) |
+| "This phone isn't paired with the server" | The server takes only paired phones (`NOXIVISION_DEVICE_KEYS=required`), and this one isn't | Run `deploy/noxivision.sh pair` for the box; the phone connects by itself within the next retry. After deleting the app, the phone has a new key and pairs again |
 
 **Test connection** in Settings → Server checks the address, the server type and the token or
 key without connecting, and says what is wrong.
@@ -53,6 +54,18 @@ On the computer, `curl http://localhost:18790/health` should answer
 | "Another app is using the camera" | Close the other app; the camera comes back by itself |
 | The picture is too blurry for text | Raise Settings → Camera → JPEG quality, and hold the phone still for a second |
 | The glasses don't stream | See [Meta glasses → Troubleshooting](glasses.md#troubleshooting) |
+
+## The assistant
+
+| What happens | Why | What to do |
+| --- | --- | --- |
+| Claude can't read your email or calendar | Gmail or Google Calendar isn't connected for the Claude account the server runs with | Connect them at claude.ai/settings/connectors, then restart Claude Code (on the box: `noxivision.sh restart`) |
+| No question on the phone before an email goes out | Claude Code older than 2.1.323, or the tool is allowed in advance | Update Claude Code; check the `allow` list in its settings |
+| Claude waits before every reply | The channel's `reply` tool isn't allowed, and only the terminal can answer for it | Allow it ([Channel server](channel-server.md#permissions)) |
+| "Noxi Vision has no permission for contacts" | Contacts, calls or texts were needed with the app away | Open the app and ask again; it asks for the permission |
+| A call or text on iPhone does nothing | iOS dials and shows the composer only with the app open | Open the app and ask again |
+| Claude can't see your WhatsApp messages | Android: no notification access, or the app isn't chosen. iPhone: not possible | Android: Settings → Assistant → Notification access, then the apps |
+| A reminder rang late | Android without "Alarms and reminders" | Settings → Assistant → Reminders |
 
 ## Directions
 

@@ -13,6 +13,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.noxideus.noxivision.core.model.AppPermission
+import com.noxideus.noxivision.core.model.AssistantSettings
 import com.noxideus.noxivision.core.model.ConnectionMode
 import com.noxideus.noxivision.core.model.ConnectionState
 import com.noxideus.noxivision.core.model.FrameSourceStatus
@@ -132,6 +134,24 @@ class SettingsScreenshotTest {
     }
 
     @Test
+    fun assistant() = page("settings_assistant", SettingsPage.ASSISTANT) {
+        AssistantPage(
+            AssistantUiState(
+                settings = AssistantSettings(
+                    announceMessages = true,
+                    mutedApps = setOf("com.linkedin.android"),
+                    alwaysAllowed = setOf("mcp__claude_ai_Gmail__search_threads", "mcp__claude_ai_Google_Calendar__list_events"),
+                ),
+                granted = setOf(AppPermission.CONTACTS),
+                messagesConnected = true,
+                exactReminders = false,
+                deviceId = "3f9a1c2e7b5d40aa91c0e2f4d6b8a1c3",
+            ),
+            AssistantActions({}, {}, { _, _ -> }, {}),
+        )
+    }
+
+    @Test
     fun background() = page("settings_background", SettingsPage.BACKGROUND) {
         BackgroundContent(state.copy(notificationsAllowed = false))
     }
@@ -184,6 +204,7 @@ class SettingsScreenshotTest {
         SettingsPage.GLASSES -> "Glasses"
         SettingsPage.VOICE -> "Voice"
         SettingsPage.LOCATION -> "Location"
+        SettingsPage.ASSISTANT -> "Assistant"
         SettingsPage.BACKGROUND -> "Background"
     }
 

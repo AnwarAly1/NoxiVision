@@ -1,6 +1,9 @@
 package com.noxideus.noxivision.core.network.channel
 
+import com.noxideus.noxivision.core.model.ConfirmField
+import com.noxideus.noxivision.core.model.ConfirmPrompt
 import com.noxideus.noxivision.core.model.FrameSourceType
+import com.noxideus.noxivision.core.model.Notice
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -21,6 +24,15 @@ sealed interface ServerFrame {
      */
     data class Reply(val id: String, val text: String, val audioPath: String?) : ServerFrame
 
+    /** Claude Code asks whether a tool may run (PROTOCOL.md §1.8). */
+    data class Confirm(val prompt: ConfirmPrompt) : ServerFrame
+
+    /** A prompt was answered (by this phone or another) or timed out: its sheet closes. */
+    data class ConfirmClosed(val id: String, val reason: String) : ServerFrame
+
+    /** Claude asks the phone to do something (PROTOCOL.md §1.8): [name] is a phone tool, [args] its arguments as text. */
+    data class Action(val id: String, val name: String, val args: Map<String, String>) : ServerFrame
+
     /** A well-formed frame with a type this client does not know. Ignored. */
     data class Unknown(val type: String) : ServerFrame
 
@@ -38,6 +50,18 @@ data class OutgoingFrame(
 ) {
     override fun toString(): String =
         "OutgoingFrame(id=$id, text=${text.length} chars, source=${source.wire}, image=${imageBase64?.length ?: 0} chars)"
+}
+
+/** The phone's other frames to the server (PROTOCOL.md §1.8). */
+sealed interface PhoneFrame {
+    /** Sent once connected: which phone tools this phone runs. */
+    data class Hello(val platform: String, val actions: List<String>) : PhoneFrame
+
+    data class ConfirmAnswer(val id: String, val allow: Boolean) : PhoneFrame
+
+    data class ActionResult(val id: String, val ok: Boolean, val text: String) : PhoneFrame
+
+    data class NoticeFrame(val notice: Notice) : PhoneFrame
 }
 
 object ChannelCodec {
@@ -59,6 +83,48 @@ object ChannelCodec {
         val text: String,
         @SerialName("audio_url") val audioUrl: String? = null,
     )
+
+    @Serializable
+    private data class FieldDto(val name: String, val value: String)
+
+    @Serializable
+    private data class ConfirmDto(
+        val id: String,
+        val tool: String,
+        val app: String = "",
+        val action: String = "",
+        val description: String? = null,
+        val fields: List<FieldDto> = emptyList(),
+        @SerialName("timeout_ms") val timeoutMs: Long = DEFAULT_CONFIRM_TIMEOUT_MS,
+    )
+
+    @Serializable
+    private data class ConfirmClosedDto(val id: String, val reason: String = "")
+
+    @Serializable
+    private data class ActionDto(val id: String, val name: String, val args: Map<String, String> = emptyMap())
+
+    @Serializable
+    private data class HelloDto(val type: String = "hello", val platform: String, val actions: List<String>)
+
+    @Serializable
+    private data class ConfirmAnswerDto(val type: String = "confirm_answer", val id: String, val allow: Boolean)
+
+    @Serializable
+    private data class ActionResultDto(val type: String = "action_result", val id: String, val ok: Boolean, val text: String)
+
+    @Serializable
+    private data class NoticeDto(
+        val type: String = "notice",
+        val id: String,
+        val app: String,
+        val sender: String,
+        val text: String,
+        val conversation: String? = null,
+    )
+
+    /** The server's default (channel/assistant.ts `CONFIRM_TIMEOUT_MS`), for a frame without one. */
+    private const val DEFAULT_CONFIRM_TIMEOUT_MS = 120_000L
 
     @Serializable
     private data class ClientDto(
@@ -85,12 +151,36 @@ object ChannelCodec {
                 "reply" -> json.decodeFromJsonElement<ReplyDto>(obj).let {
                     ServerFrame.Reply(it.id, it.text, it.audioUrl)
                 }
+                "confirm" -> json.decodeFromJsonElement<ConfirmDto>(obj).let {
+                    ServerFrame.Confirm(
+                        ConfirmPrompt(
+                            id = it.id,
+                            tool = it.tool,
+                            app = it.app,
+                            action = it.action,
+                            description = it.description,
+                            fields = it.fields.map { f -> ConfirmField(f.name, f.value) },
+                            timeoutMs = it.timeoutMs,
+                        ),
+                    )
+                }
+                "confirm_closed" -> json.decodeFromJsonElement<ConfirmClosedDto>(obj).let { ServerFrame.ConfirmClosed(it.id, it.reason) }
+                "action" -> json.decodeFromJsonElement<ActionDto>(obj).let { ServerFrame.Action(it.id, it.name, it.args) }
                 else -> ServerFrame.Unknown(type)
             }
         } catch (e: SerializationException) {
             ServerFrame.Malformed("invalid '$type' frame")
         } catch (e: IllegalArgumentException) {
             ServerFrame.Malformed("invalid '$type' frame")
+        }
+    }
+
+    fun encode(frame: PhoneFrame): String = when (frame) {
+        is PhoneFrame.Hello -> json.encodeToString(HelloDto.serializer(), HelloDto(platform = frame.platform, actions = frame.actions))
+        is PhoneFrame.ConfirmAnswer -> json.encodeToString(ConfirmAnswerDto.serializer(), ConfirmAnswerDto(id = frame.id, allow = frame.allow))
+        is PhoneFrame.ActionResult -> json.encodeToString(ActionResultDto.serializer(), ActionResultDto(id = frame.id, ok = frame.ok, text = frame.text))
+        is PhoneFrame.NoticeFrame -> frame.notice.let {
+            json.encodeToString(NoticeDto.serializer(), NoticeDto(id = it.id, app = it.app, sender = it.sender, text = it.text, conversation = it.conversation))
         }
     }
 

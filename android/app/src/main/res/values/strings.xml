@@ -17,6 +17,12 @@
 
     <string name="permission_location_title">Allow your location</string>
     <string name="permission_location_body">While sharing your location is on, each message tells Claude where your phone is: the street and the coordinates, and your speed when you move. Claude can then tell you what is around you and find the places you ask for. Your location goes only with your messages, to the Noxi Vision server and Claude. Without it, directions in Google Maps still work.</string>
+    <string name="permission_contacts_title">Allow your contacts</string>
+    <string name="permission_contacts_body">When you ask Claude to call, text or email someone by name, the phone finds them in your contacts. Only the people Claude looks up go to the Noxi Vision server and Claude, never the whole list.</string>
+    <string name="permission_call_title">Allow phone calls</string>
+    <string name="permission_call_body">Claude can call someone for you. The phone always tells you who it will call and waits for your yes, said aloud or tapped, before it dials.</string>
+    <string name="permission_sms_title">Allow sending texts</string>
+    <string name="permission_sms_body">Claude can send a text for you. The phone always reads you the message and waits for your yes, said aloud or tapped, before it sends it from your SIM.</string>
 
     <string name="notification_channel_session">Session</string>
     <string name="notification_channel_session_description">Shows that a session is running with the screen off, and stops it.</string>
@@ -42,4 +48,10 @@
     <string name="notification_directions_title">Directions to %1$s</string>
     <string name="notification_directions_text">Tap to start Google Maps.</string>
     <string name="notification_directions_public">Tap to start the directions in Google Maps.</string>
+    <string name="notification_channel_confirmations">Confirmations</string>
+    <string name="notification_channel_confirmations_description">Claude asks before it sends, calls or texts for you while the app is closed</string>
+    <string name="notification_confirm_locked">Noxi Vision needs your answer</string>
+    <string name="notification_channel_reminders">Reminders</string>
+    <string name="notification_channel_reminders_description">Reminders Claude set for you</string>
+    <string name="notification_reminder_title">Reminder</string>
 </resources>

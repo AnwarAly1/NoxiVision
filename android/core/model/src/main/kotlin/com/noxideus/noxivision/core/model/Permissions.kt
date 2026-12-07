@@ -33,6 +33,15 @@ enum class AppPermission {
      * while sharing the location with Claude is on, and from Settings (ARCHITECTURE.md §6.7).
      */
     LOCATION,
+
+    /** `READ_CONTACTS`, asked the first time Claude looks someone up, calls or texts by name (§6.8). */
+    CONTACTS,
+
+    /** `CALL_PHONE`, asked the first time Claude places a call (§6.8). */
+    CALL_PHONE,
+
+    /** `SEND_SMS`, asked the first time Claude sends a text (§6.8). */
+    SMS,
 }
 
 enum class PermissionResult { GRANTED, DENIED, DENIED_PERMANENTLY }

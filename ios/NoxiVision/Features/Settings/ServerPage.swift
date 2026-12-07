@@ -174,6 +174,7 @@ func testResultText(_ result: ConnectionTestResult) -> String {
     case .wrongServer(let found): return found == .gateway ? SettingsStrings.testWrongGateway : SettingsStrings.testWrongChannel
     case .unknownServer: return SettingsStrings.testUnknown
     case .noHandshake: return SettingsStrings.testNoHandshake
+    case .notPaired: return AssistantStrings.testNotPaired
     case .invalidAddress: return SettingsStrings.testInvalid
     }
 }

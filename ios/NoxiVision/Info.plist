@@ -65,6 +65,10 @@
 	<string>Your Meta glasses connect to the iPhone over Bluetooth. Noxi Vision needs it to reach them and to use their microphone.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>While sharing your location is on, each message tells Claude where your iPhone is, so it can answer about what is around you and give directions.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>When you ask Claude to call or text someone by name, Noxi Vision looks them up in your contacts to find their number. Only the people Claude looks for are sent to your Noxi Vision server.</string>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>When you ask Claude to play, pause or skip, Noxi Vision controls the Music app.</string>
 
 	<!-- Directions: Google Maps when it is installed, Apple Maps otherwise. Meta AI for the glasses. -->
 	<key>LSApplicationQueriesSchemes</key>

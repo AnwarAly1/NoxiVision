@@ -1,10 +1,17 @@
 {
   "permissions": {
-    "defaultMode": "dontAsk",
+    "defaultMode": "default",
     "disableBypassPermissionsMode": "disable",
     "allow": [
       "mcp__noxivision__reply",
       "mcp__noxivision__edit_message",
+      "mcp__noxivision__find_contact",
+      "mcp__noxivision__call",
+      "mcp__noxivision__send_text",
+      "mcp__noxivision__set_reminder",
+      "mcp__noxivision__media",
+      "mcp__noxivision__list_messages",
+      "mcp__noxivision__reply_message",
       "Read(//home/noxivision/.claude/channels/noxivision/inbox/**)"
     ],
     "deny": [
@@ -17,6 +24,5 @@
     ]
   },
   "enabledMcpjsonServers": ["noxivision"],
-  "disableClaudeAiConnectors": true,
   "cleanupPeriodDays": 14
 }

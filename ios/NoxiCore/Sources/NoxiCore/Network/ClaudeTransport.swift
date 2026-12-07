@@ -10,6 +10,15 @@ public enum ServerEvent: Equatable, Hashable, Sendable {
 
     /// Gateway: the `POST /chat` for message `messageId` got no reply (PARITY K5).
     case requestFailed(messageId: String, failure: RequestFailure)
+
+    /// Channel: Claude Code asks whether a tool may run; the phone answers (PROTOCOL.md §1.8).
+    case confirmRequest(ConfirmPrompt)
+
+    /// Channel: a prompt was answered elsewhere, or the server stopped waiting.
+    case confirmClosed(id: String)
+
+    /// Channel: Claude called a phone tool; the phone runs it and sends the result back.
+    case actionRequest(id: String, name: String, args: [String: String])
 }
 
 /// Why a Gateway request got no reply (PROTOCOL.md §2.3, PARITY K5).

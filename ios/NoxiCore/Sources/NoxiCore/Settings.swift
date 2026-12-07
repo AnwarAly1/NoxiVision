@@ -109,6 +109,7 @@ public struct AppSettings: Equatable, Hashable, Codable, Sendable {
     public var speech: SpeechSettings
     public var elevenLabs: ElevenLabsSettings
     public var location: LocationSettings
+    public var assistant: AssistantSettings
     /// A stored secret could not be decrypted (for example, the key was reset). The affected secret
     /// reads as empty and must be entered again.
     public var secretsUnreadable: Bool
@@ -119,6 +120,7 @@ public struct AppSettings: Equatable, Hashable, Codable, Sendable {
         speech: SpeechSettings = SpeechSettings(),
         elevenLabs: ElevenLabsSettings = ElevenLabsSettings(),
         location: LocationSettings = LocationSettings(),
+        assistant: AssistantSettings = AssistantSettings(),
         secretsUnreadable: Bool = false
     ) {
         self.server = server
@@ -126,6 +128,7 @@ public struct AppSettings: Equatable, Hashable, Codable, Sendable {
         self.speech = speech
         self.elevenLabs = elevenLabs
         self.location = location
+        self.assistant = assistant
         self.secretsUnreadable = secretsUnreadable
     }
 }

@@ -26,4 +26,12 @@ class HealthParserTest {
         assertThat(HealthParser.parse("""[1,2]""")).isEqualTo(ServerKind.Unknown)
         assertThat(HealthParser.parse("""{"mode":"channel","clients":"many"}""")).isEqualTo(ServerKind.Unknown)
     }
+
+    @Test
+    fun `the assistant's features and the device check`() {
+        val body = """{"status":"ok","mode":"channel","clients":0,"tts":false,"auth":"required","device_keys":"required","features":["confirm","actions","notices","devices"]}"""
+        assertThat(HealthParser.parse(body)).isEqualTo(
+            ServerKind.Channel(0, false, authRequired = true, features = setOf("confirm", "actions", "notices", "devices"), deviceKeys = "required"),
+        )
+    }
 }

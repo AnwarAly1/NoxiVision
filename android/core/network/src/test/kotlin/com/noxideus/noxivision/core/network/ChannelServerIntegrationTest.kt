@@ -2,20 +2,26 @@ package com.noxideus.noxivision.core.network
 
 import com.google.common.truth.Truth.assertThat
 import com.noxideus.noxivision.core.model.BuiltInModes
+import com.noxideus.noxivision.core.model.Clock
 import com.noxideus.noxivision.core.model.CodeType
 import com.noxideus.noxivision.core.model.ConnectionFailure
 import com.noxideus.noxivision.core.model.ConnectionState
 import com.noxideus.noxivision.core.model.DetectedCode
 import com.noxideus.noxivision.core.model.FrameSourceType
 import com.noxideus.noxivision.core.model.ModeDraft
+import com.noxideus.noxivision.core.model.Notice
 import com.noxideus.noxivision.core.model.ServerEndpoint
 import com.noxideus.noxivision.core.model.scanMessage
 import com.noxideus.noxivision.core.model.wireText
 import com.noxideus.noxivision.core.network.channel.ChannelTransport
+import com.noxideus.noxivision.core.network.channel.DeviceAuth
+import com.noxideus.noxivision.core.network.channel.JvmDeviceKey
+import com.noxideus.noxivision.core.network.channel.PhoneFrame
 import com.noxideus.noxivision.core.network.health.HealthProbe
 import com.noxideus.noxivision.core.network.health.HealthResult
 import com.noxideus.noxivision.core.network.health.ServerKind
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -37,6 +43,8 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.net.Inet4Address
+import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.nio.file.Files
 import java.util.concurrent.LinkedBlockingQueue
@@ -52,7 +60,7 @@ import kotlin.concurrent.thread
  *   ./gradlew :core:network:test -PchannelServer=/abs/path/channel/server.ts
  *
  * Isolated: temporary HOME (nothing under ~/.claude), fixed token (no token file),
- * empty ElevenLabs key (no TTS calls), no-op `open` (no browser window).
+ * empty ElevenLabs key (no TTS calls), NOXIVISION_NO_BROWSER and no-op `open`/`xdg-open` (never a browser window).
  */
 class ChannelServerIntegrationTest {
 
@@ -82,7 +90,108 @@ class ChannelServerIntegrationTest {
     fun `health identifies the channel server`() = runBlocking {
         val server = start()
         val result = HealthProbe(client).check(server.endpoint())
-        assertThat(result).isEqualTo(HealthResult.Ok(ServerKind.Channel(clients = 0, tts = false, authRequired = true)))
+        assertThat(result).isEqualTo(
+            HealthResult.Ok(
+                ServerKind.Channel(
+                    clients = 0,
+                    tts = false,
+                    authRequired = true,
+                    features = setOf("confirm", "actions", "notices", "devices"),
+                    deviceKeys = "off",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `with device keys required, the first phone pairs and signs, others are refused`() = runBlocking {
+        // The server trusts callers on its own loopback without a key (`noxivision.sh ask` in the
+        // box's container); a phone comes from elsewhere, here this machine's own network address.
+        val host = lanAddress()
+        assumeTrue("no network address other than loopback", host != null)
+        val server = start(deviceKeys = "required")
+        val phone = DeviceAuth(JvmDeviceKey("Galaxy S26"), Clock(System::currentTimeMillis))
+        val paired = transport(device = phone)
+        paired.connect(server.endpoint(host = host!!))
+        paired.await { it == ConnectionState.Connected }
+
+        // A large frame goes by POST /upload, signed for that path.
+        val jpeg = ByteArray(150_000) { (it % 251).toByte() }
+        assertThat(paired.send(OutgoingMessage("android-1-1", "What is this?", FrameSourceType.PHONE, jpeg))).isEqualTo(SendResult.SENT)
+        val meta = server.awaitNotification("notifications/claude/channel")["params"]!!.jsonObject["meta"]!!.jsonObject
+        assertThat(File(meta["file_path"]!!.jsonPrimitive.content).length()).isEqualTo(150_000L)
+
+        val unsigned = transport()
+        unsigned.connect(server.endpoint(host = host!!))
+        val refused = unsigned.await { it is ConnectionState.Reconnecting } as ConnectionState.Reconnecting
+        assertThat(refused.cause).isEqualTo(ConnectionFailure.NotPaired)
+        unsigned.disconnect()
+
+        // Pairing closed with the first phone: a second one is refused too.
+        val other = transport(device = DeviceAuth(JvmDeviceKey("Pixel"), Clock(System::currentTimeMillis)))
+        other.connect(server.endpoint(host = host!!))
+        assertThat((other.await { it is ConnectionState.Reconnecting } as ConnectionState.Reconnecting).cause).isEqualTo(ConnectionFailure.NotPaired)
+        assertThat(ConnectionTester(client, HealthProbe(client), device = DeviceAuth(JvmDeviceKey("Pixel"), Clock(System::currentTimeMillis))).test(server.endpoint(host = host!!)))
+            .isEqualTo(ConnectionTestResult.NotPaired)
+        other.disconnect()
+        paired.disconnect()
+    }
+
+    @Test
+    fun `a phone tool runs on the phone and its result goes back to Claude`() = runBlocking {
+        val server = start()
+        val transport = transport(hello = PhoneFrame.Hello("android", listOf("call", "find_contact")))
+        transport.connect(server.endpoint())
+        transport.await { it == ConnectionState.Connected }
+        delay(300) // the hello frame arrives
+
+        val action = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(10_000) { transport.events.first { it is ServerEvent.ActionRequest } as ServerEvent.ActionRequest } }
+        val result = async(Dispatchers.IO) { server.callTool("call", """{"to":"Sara"}""") }
+        val request = action.await()
+        assertThat(request.name).isEqualTo("call")
+        assertThat(request.args).isEqualTo(mapOf("to" to "Sara"))
+        assertThat(transport.sendActionResult(request.id, ok = true, text = "Calling +212600000000 now.")).isTrue()
+        assertThat(result.await()).contains("Calling +212600000000 now.")
+        transport.disconnect()
+    }
+
+    @Test
+    fun `a permission prompt reaches the phone and its answer reaches Claude Code`() = runBlocking {
+        val server = start()
+        val transport = transport()
+        transport.connect(server.endpoint())
+        transport.await { it == ConnectionState.Connected }
+
+        val prompt = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(10_000) { transport.events.first { it is ServerEvent.ConfirmRequest } as ServerEvent.ConfirmRequest } }
+        server.notify(
+            "notifications/claude/channel/permission_request",
+            """{"request_id":"abcde","tool_name":"mcp__claude_ai_Gmail__send_message","description":"Send an email","input_preview":"{\"to\":\"sara@example.com\",\"subject\":\"Dinner\"}"}""",
+        )
+        val confirm = prompt.await().prompt
+        assertThat(confirm.app).isEqualTo("Gmail")
+        assertThat(confirm.action).isEqualTo("Send message")
+        assertThat(confirm.fields.map { it.name to it.value }).containsExactly("To" to "sara@example.com", "Subject" to "Dinner").inOrder()
+
+        assertThat(transport.answerConfirm(confirm.id, allow = true)).isTrue()
+        val answer = server.awaitNotification("notifications/claude/channel/permission")["params"]!!.jsonObject
+        assertThat(answer["request_id"]!!.jsonPrimitive.content).isEqualTo("abcde")
+        assertThat(answer["behavior"]!!.jsonPrimitive.content).isEqualTo("allow")
+        transport.disconnect()
+    }
+
+    @Test
+    fun `a message notice reaches Claude as a notification`() = runBlocking {
+        val server = start()
+        val transport = transport()
+        transport.connect(server.endpoint())
+        transport.await { it == ConnectionState.Connected }
+
+        assertThat(transport.sendNotice(Notice("m1", "WhatsApp", "Ali", "are you coming?", "Family"))).isTrue()
+        val params = server.awaitNotification("notifications/claude/channel")["params"]!!.jsonObject
+        assertThat(params["content"]!!.jsonPrimitive.content)
+            .isEqualTo("[Notification] New WhatsApp message from Ali in \"Family\": \"are you coming?\" (message_id m1)")
+        assertThat(params["meta"]!!.jsonObject["kind"]!!.jsonPrimitive.content).isEqualTo("notification")
+        transport.disconnect()
     }
 
     @Test
@@ -112,7 +221,7 @@ class ChannelServerIntegrationTest {
     fun `reply and edit_message from Claude arrive as events with the same id`() = runBlocking {
         val server = start()
         val transport = transport()
-        val events = async { withTimeout(10_000) { transport.events.take(2).toList() } }
+        val events = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(10_000) { transport.events.take(2).toList() } }
         transport.connect(server.endpoint())
         transport.await { it == ConnectionState.Connected }
 
@@ -221,31 +330,39 @@ class ChannelServerIntegrationTest {
 
     // --- helpers ---
 
-    private fun transport() = ChannelTransport(client, scope, Backoff(baseMs = 100, maxMs = 400, jitter = 0.0))
+    private fun transport(device: DeviceAuth? = null, hello: PhoneFrame.Hello? = null) =
+        ChannelTransport(client, scope, Backoff(baseMs = 100, maxMs = 400, jitter = 0.0), device = device, hello = hello)
 
     private suspend fun ChannelTransport.await(predicate: (ConnectionState) -> Boolean): ConnectionState =
         withTimeout(15_000) { connection.first(predicate) }
 
-    private fun start(port: Int = freePort()): RealServer =
-        RealServer(File(serverTs!!), port, home).also { it.start(); server = it }
+    private fun start(port: Int = freePort(), deviceKeys: String = "off"): RealServer =
+        RealServer(File(serverTs!!), port, home, deviceKeys).also { it.start(); server = it }
 
     private fun freePort(): Int = ServerSocket(0).use { it.localPort }
+
+    /** An IPv4 address of this machine other than loopback, which the server listens on too (0.0.0.0). */
+    private fun lanAddress(): String? = NetworkInterface.getNetworkInterfaces().toList()
+        .filter { it.isUp && !it.isLoopback }
+        .flatMap { it.inetAddresses.toList() }
+        .firstOrNull { it is Inet4Address && !it.isLoopbackAddress && !it.isLinkLocalAddress }
+        ?.hostAddress
 
     private fun bunPath(): String? = System.getenv("PATH").orEmpty().split(File.pathSeparator)
         .map { File(it, "bun") }.firstOrNull { it.canExecute() }?.absolutePath
 
-    private inner class RealServer(private val script: File, val port: Int, private val home: File) {
+    private inner class RealServer(private val script: File, val port: Int, private val home: File, private val deviceKeys: String) {
         val token = "it-token-0123456789abcdef"
         private lateinit var process: Process
         private val responses = LinkedBlockingQueue<JsonObject>()
         private val notifications = LinkedBlockingQueue<JsonObject>()
         private var nextId = 1
 
-        fun endpoint(token: String = this.token) = ServerEndpoint("127.0.0.1", port, token)
+        fun endpoint(token: String = this.token, host: String = "127.0.0.1") = ServerEndpoint(host, port, token)
 
         fun start() {
             val noopBin = File(home, "bin").apply { mkdirs() }
-            File(noopBin, "open").apply { writeText("#!/bin/sh\nexit 0\n"); setExecutable(true) }
+            for (opener in listOf("open", "xdg-open")) File(noopBin, opener).apply { writeText("#!/bin/sh\nexit 0\n"); setExecutable(true) }
             val builder = ProcessBuilder(bunPath()!!, script.absolutePath)
                 .directory(script.parentFile)
                 .redirectError(File(home, "server-$port.log"))
@@ -254,6 +371,9 @@ class ChannelServerIntegrationTest {
                 put("NOXIVISION_TOKEN", token)
                 put("ELEVENLABS_API_KEY", "")
                 put("HOME", home.absolutePath)
+                put("NOXIVISION_DEVICE_KEYS", deviceKeys)
+                // No browser window for the dashboard (server.ts opens one on start).
+                put("NOXIVISION_NO_BROWSER", "1")
                 put("PATH", noopBin.absolutePath + File.pathSeparator + System.getenv("PATH"))
             }
             process = builder.start()
@@ -280,6 +400,9 @@ class ChannelServerIntegrationTest {
             return result["content"].toString()
         }
 
+        /** An MCP notification to the server, as Claude Code sends one. */
+        fun notify(method: String, paramsJson: String) = send("""{"jsonrpc":"2.0","method":"$method","params":$paramsJson}""")
+
         private fun rpc(method: String, paramsJson: String): JsonObject {
             val id = nextId++
             send("""{"jsonrpc":"2.0","id":$id,"method":"$method","params":$paramsJson}""")
@@ -304,6 +427,7 @@ class ChannelServerIntegrationTest {
             error("no $method notification; see ${File(home, "server-$port.log")}")
         }
 
+        @Synchronized
         private fun send(json: String) {
             process.outputStream.write((json + "\n").toByteArray())
             process.outputStream.flush()

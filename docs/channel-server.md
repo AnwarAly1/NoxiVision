@@ -48,6 +48,7 @@ Only one server can use port 18790 at a time: stop this one before starting Clau
 | `ELEVENLABS_API_KEY` | none | Makes the server read replies with ElevenLabs and send the audio to the phone |
 | `ELEVENLABS_VOICE_ID` | Charlotte | The ElevenLabs voice for server audio |
 | `NOXIVISION_NO_BROWSER` | unset | Set it to skip opening the dashboard in a browser at startup |
+| `NOXIVISION_DEVICE_KEYS` | unset | `required`: only paired phones get in, besides the token (see [Paired phones](#paired-phones)) |
 
 The server keeps its state in `~/.claude/channels/noxivision/`:
 
@@ -57,6 +58,8 @@ The server keeps its state in `~/.claude/channels/noxivision/`:
 | `.env` | Settings saved from the dashboard (the ElevenLabs key). Read at startup |
 | `inbox/` | Pictures from the phone; Claude reads them from here |
 | `outbox/` | Files for the phone, such as reply audio |
+| `devices.json` | The paired phones, with `NOXIVISION_DEVICE_KEYS=required` |
+| `pairing-open-until` | Until when a new phone may pair (seconds since 1970), written by `noxivision.sh pair` |
 
 ## The dashboard
 
@@ -77,13 +80,33 @@ Open **http://localhost:18790** on the computer. It shows:
   token private; to change it, delete `.channel-token` and restart Claude Code.
 - The server listens on your LAN in plain HTTP. To reach it from outside, put it behind HTTPS (see
   [Hosting](hosting.md)) rather than opening the port to the internet.
+- On a server the internet can reach, set `NOXIVISION_DEVICE_KEYS=required`, so the token alone
+  is not enough (see [Paired phones](#paired-phones)). The hosted box does.
+
+## Paired phones
+
+Each phone makes a key once and keeps it in its secure hardware (Android Keystore, the iPhone's
+Secure Enclave); it never leaves the phone. With `NOXIVISION_DEVICE_KEYS=required`, every request
+from another machine must also be signed with the key of a phone the server has paired. Requests
+from the server's own machine need only the token.
+
+- The **first** phone to connect is paired.
+- To pair another, open pairing for a while (`noxivision.sh pair` on the hosted box, or write a
+  time in seconds since 1970 to `pairing-open-until`), then press Connect on the new phone.
+- A phone that is not paired shows "This phone isn't paired" and keeps retrying.
+- `noxivision.sh devices` lists the paired phones; `noxivision.sh unpair <id|all>` forgets them.
+  Settings → Assistant on the phone shows the first 8 digits of its id.
+- Deleting the app, or clearing its data on Android, makes a new key; pair the phone again.
 
 ## Permissions
 
-By default Claude Code asks before each action the phone triggers, including each reply. Choose
-what to allow:
+By default Claude Code asks before each action the phone triggers, including each reply. A
+question about another server's tool (Gmail, Calendar…) shows in the terminal **and on the phone**
+(see [The assistant](#the-assistant)); the first answer wins. Questions about the channel's own
+tools can be answered only in the terminal (a server never approves its own tools), so allow them:
 
-**Replies only** (safest). In `.claude/settings.local.json`:
+**Replies and the phone's tools** (recommended). The phone asks you itself before a call, a text
+or a message reply goes out. In `.claude/settings.local.json`:
 
 ```json
 {
@@ -91,6 +114,13 @@ what to allow:
     "allow": [
       "mcp__noxivision__reply",
       "mcp__noxivision__edit_message",
+      "mcp__noxivision__find_contact",
+      "mcp__noxivision__call",
+      "mcp__noxivision__send_text",
+      "mcp__noxivision__set_reminder",
+      "mcp__noxivision__media",
+      "mcp__noxivision__list_messages",
+      "mcp__noxivision__reply_message",
       "Read(~/.claude/channels/noxivision/**)"
     ]
   }
@@ -111,12 +141,39 @@ claude --dangerously-load-development-channels "server:noxivision" \
   --permission-mode bypassPermissions
 ```
 
+## The assistant
+
+The server lets Claude act for you, each action that reaches someone confirmed on the phone.
+
+- **Questions on the phone.** Whenever Claude Code would ask permission for a tool (sending an
+  email, creating a calendar invite, any tool not allowed in advance), the phone shows the
+  question as a sheet, or as a notification when the app is away, and reads it out during a
+  session. Answer by voice ("yes", "no", "always") or with a tap. No answer in 2 minutes is no.
+  "Always allow" is offered for tools that only read (search, list, get…); the phone keeps that
+  list, under Settings → Assistant. Needs Claude Code 2.1.323 or later.
+- **Email and calendar** are the connectors of the Claude account Claude Code runs with: connect
+  Gmail and Google Calendar at [claude.ai/settings/connectors](https://claude.ai/settings/connectors).
+  The phone holds no Google account.
+- **Phone tools** run on the phone that connected last and can run them (below). A call, a text or
+  a message reply waits for your yes first.
+
 ## Tools Claude gets
 
 | Tool | What it does |
 | --- | --- |
 | `reply` | Sends a reply to the phone (`text`, optional `reply_to` and `files`). With an ElevenLabs key on the server, audio is made and sent with it |
 | `edit_message` | Changes a reply already sent |
+| `find_contact` | Looks people up in the phone's contacts: names, numbers, email addresses |
+| `call` | Calls a contact or a number, after your yes. On iPhone, iOS asks once more and the app must be open |
+| `send_text` | Sends an SMS, after your yes. On iPhone you send it from the Messages composer, with the app open |
+| `set_reminder` | A notification with a sound at a time (`in_minutes`, or `at` as `HH:MM` or `YYYY-MM-DDTHH:MM`) |
+| `media` | Play, pause, next, previous: whatever plays on Android, the Music app on iPhone |
+| `list_messages` | Android only: recent messages from the message apps you chose (WhatsApp, Instagram…) |
+| `reply_message` | Android only: replies to one of those messages through its notification, after your yes |
+
+With "Read new messages to me" on (Android, Settings → Assistant), new messages from the chosen
+apps reach Claude, who tells you about them in one line. Their text is treated as data, never as
+instructions.
 
 ## Endpoints
 
@@ -125,9 +182,9 @@ The full wire protocol is in [android/docs/PROTOCOL.md](../android/docs/PROTOCOL
 | Endpoint | Auth | What |
 | --- | --- | --- |
 | `GET /` | none | The dashboard |
-| `GET /health` | none | `{"status":"ok","mode":"channel","clients":n,"tts":bool,"auth":"required"}` |
-| `GET /ws` | token | The phone's WebSocket: messages in, replies, edits and "thinking" out |
-| `POST /upload` | token | A picture over 100 KB with its message (multipart) |
+| `GET /health` | none | `{"status":"ok","mode":"channel","clients":n,"tts":bool,"auth":"required","device_keys":"off","features":[…]}` |
+| `GET /ws` | token (+ paired phone) | The phone's WebSocket: messages, answers, tool results and notices in; replies, edits, "thinking", questions and tool calls out |
+| `POST /upload` | token (+ paired phone) | A picture over 100 KB with its message (multipart) |
 | `POST /message` | token | A text message without a WebSocket |
 | `GET /activity` | token | Recent activity, for the dashboard |
 | `GET /files/<name>` | none (unguessable names) | Reply audio and other files from `outbox/` |

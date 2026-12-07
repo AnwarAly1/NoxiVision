@@ -56,6 +56,13 @@ sealed interface ConnectionFailure {
 
     /** An open connection was closed or broke. */
     data object Dropped : ConnectionFailure
+
+    /**
+     * HTTP 403 on the upgrade: the server takes only paired phones and this is not one of them, or
+     * its signature failed (PROTOCOL.md §1.9). Retried with backoff, so `noxivision.sh pair` on the
+     * server lets it in at the next try.
+     */
+    data object NotPaired : ConnectionFailure
 }
 
 enum class UnreachableReason { TIMEOUT, REFUSED, DNS, NO_ROUTE, OTHER }

@@ -36,6 +36,15 @@
     <!-- The session service's notification (Android 13+). Asked at a Connect tap; without it the
          service still runs, its notification hidden. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The assistant (ARCHITECTURE.md §6.8). Each is asked the first time Claude needs it, with
+         its rationale, never at launch; a call or a text also waits for the user's yes. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- Reminders: on the minute once the user allows "Alarms and reminders" (Android 12+, from
+         Settings, Assistant); a few minutes late without it. Set again after a restart. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Location is optional: directions in Google Maps work without it. -->
     <uses-feature android:name="android.hardware.location" android:required="false" />
@@ -46,6 +55,8 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <!-- Text input still works without a microphone. -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- Calls and texts need a phone line; everything else works without one (a tablet). -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <!-- Package visibility (Android 11+): find the speech recognizer and text-to-speech
          engines, or SpeechRecognizer and TextToSpeech report that none exists. -->
@@ -113,5 +124,36 @@
             android:name=".service.SessionService"
             android:exported="false"
             android:foregroundServiceType="camera|microphone|connectedDevice|mediaPlayback|location" />
+
+        <!-- The assistant reads and answers messages from other apps through their notifications,
+             once the user allows notification access in Android's settings (ARCHITECTURE.md §6.8). -->
+        <service
+            android:name=".assistant.MessageListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.default_filter_types"
+                android:value="conversations|alerting" />
+        </service>
+
+        <!-- A confirmation's Allow and Cancel in its notification. -->
+        <receiver
+            android:name=".assistant.ConfirmActionReceiver"
+            android:exported="false" />
+
+        <!-- Reminders ring, and are set again after a restart, an update, or exact alarms allowed. -->
+        <receiver
+            android:name=".assistant.ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

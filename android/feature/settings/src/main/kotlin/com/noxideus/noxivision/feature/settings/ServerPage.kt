@@ -230,6 +230,7 @@ private fun testResultText(result: ConnectionTestResult): String = when (result)
     )
     ConnectionTestResult.UnknownServer -> stringResource(R.string.settings_test_unknown)
     ConnectionTestResult.NoHandshake -> stringResource(R.string.settings_test_no_handshake)
+    ConnectionTestResult.NotPaired -> stringResource(R.string.settings_test_not_paired)
     ConnectionTestResult.InvalidAddress -> stringResource(R.string.settings_test_invalid)
 }
 

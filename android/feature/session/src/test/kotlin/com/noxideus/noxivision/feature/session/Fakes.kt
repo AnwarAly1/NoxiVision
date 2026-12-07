@@ -3,6 +3,7 @@ package com.noxideus.noxivision.feature.session
 import androidx.camera.core.Preview
 import com.noxideus.noxivision.core.model.AppPermission
 import com.noxideus.noxivision.core.model.AppSettings
+import com.noxideus.noxivision.core.model.AssistantSettings
 import com.noxideus.noxivision.core.model.AudioInterruption
 import com.noxideus.noxivision.core.model.AudioRouter
 import com.noxideus.noxivision.core.model.Clock
@@ -23,6 +24,7 @@ import com.noxideus.noxivision.core.model.ModesRepository
 import com.noxideus.noxivision.core.model.ModesState
 import com.noxideus.noxivision.core.model.VisionMode
 import com.noxideus.noxivision.core.model.NetworkMonitor
+import com.noxideus.noxivision.core.model.Notice
 import com.noxideus.noxivision.core.model.PermissionChecker
 import com.noxideus.noxivision.core.model.ServerEndpoint
 import com.noxideus.noxivision.core.model.ServerSettings
@@ -91,6 +93,24 @@ class FakeTransport : SessionTransport {
     override fun resetConversation() {
         conversationResets++
     }
+
+    /** The assistant's frames to the server, in order: "confirm r1 allow", "result a1 ok: text", "notice m1". */
+    val assistantFrames = mutableListOf<String>()
+
+    override fun answerConfirm(id: String, allow: Boolean): Boolean {
+        assistantFrames += "confirm $id ${if (allow) "allow" else "deny"}"
+        return true
+    }
+
+    override fun sendActionResult(id: String, ok: Boolean, text: String): Boolean {
+        assistantFrames += "result $id ${if (ok) "ok" else "failed"}: $text"
+        return true
+    }
+
+    override fun sendNotice(notice: Notice): Boolean {
+        assistantFrames += "notice ${notice.id}"
+        return true
+    }
 }
 
 class FakeClock(var now: Long = 1_764_859_200_000L) : Clock {
@@ -116,6 +136,9 @@ class FakeSettingsRepository(initial: AppSettings = AppSettings()) : SettingsRep
     override suspend fun updateLocation(location: LocationSettings) {
         state.value = state.value.copy(location = location)
     }
+    override suspend fun updateAssistant(assistant: AssistantSettings) {
+        state.value = state.value.copy(assistant = assistant)
+    }
 }
 
 /**
@@ -129,6 +152,9 @@ class FakePermissionChecker(
     var bluetoothGranted: Boolean = true,
     var notificationsGranted: Boolean = true,
     var locationGranted: Boolean = true,
+    var contactsGranted: Boolean = true,
+    var callGranted: Boolean = true,
+    var smsGranted: Boolean = true,
 ) : PermissionChecker {
     override fun isGranted(permission: AppPermission) = when (permission) {
         AppPermission.LOCAL_NETWORK -> granted
@@ -137,6 +163,9 @@ class FakePermissionChecker(
         AppPermission.BLUETOOTH -> bluetoothGranted
         AppPermission.NOTIFICATIONS -> notificationsGranted
         AppPermission.LOCATION -> locationGranted
+        AppPermission.CONTACTS -> contactsGranted
+        AppPermission.CALL_PHONE -> callGranted
+        AppPermission.SMS -> smsGranted
     }
 }
 

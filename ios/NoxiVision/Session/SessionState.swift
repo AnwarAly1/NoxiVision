@@ -129,4 +129,6 @@ struct SessionState {
     var wakeWord: WakeWordState = .off
     /** Wake mode: from the wake phrase (or a tap, or a typed message) until the session goes quiet. */
     var conversation = false
+    /** The id of the confirmation read aloud whose spoken answer the mic waits for (ARCHITECTURE.md §6.8). */
+    var voiceConfirm: String?
 }

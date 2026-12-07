@@ -30,6 +30,7 @@ final class SettingsStore: ObservableObject {
         static let elevenLabsVoice = "noxivision.elevenLabs.voice"
         static let shareLocation = "noxivision.location.share"
         static let locationAsked = "noxivision.location.asked"
+        static let alwaysAllowed = "noxivision.assistant.alwaysAllowed"
         static let customModes = "noxivision.modes.custom"
         static let hiddenModes = "noxivision.modes.hidden"
         static let activeMode = "noxivision.modes.active"
@@ -83,6 +84,12 @@ final class SettingsStore: ObservableObject {
     func updateLocation(_ location: LocationSettings) {
         defaults.set(location.shareWithClaude, forKey: Key.shareLocation)
         defaults.set(location.permissionAsked, forKey: Key.locationAsked)
+        settings = Self.load(defaults)
+    }
+
+    /** Tools that read, answered "Always allow" (ARCHITECTURE.md §6.8). */
+    func updateAssistant(_ assistant: AssistantSettings) {
+        defaults.set(assistant.alwaysAllowed.sorted(), forKey: Key.alwaysAllowed)
         settings = Self.load(defaults)
     }
 
@@ -175,7 +182,8 @@ final class SettingsStore: ObservableObject {
             shareWithClaude: defaults.object(forKey: Key.shareLocation) as? Bool ?? true,
             permissionAsked: defaults.bool(forKey: Key.locationAsked)
         )
-        return AppSettings(server: server, camera: camera, speech: speech, elevenLabs: elevenLabs, location: location)
+        let assistant = AssistantSettings(alwaysAllowed: Set(defaults.stringArray(forKey: Key.alwaysAllowed) ?? []))
+        return AppSettings(server: server, camera: camera, speech: speech, elevenLabs: elevenLabs, location: location, assistant: assistant)
     }
 
     private static func loadModes(_ defaults: UserDefaults) -> ModesState {

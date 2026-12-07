@@ -3,7 +3,8 @@ import SwiftUI
 
 /// The app's screens (Android `AppNavHost`, `PermissionHost` and `MainActivity.setContent`): the
 /// session, then Settings, its pages, the mode editor and the glasses setup, pushed on one stack;
-/// a permission's rationale over them when one is asked for; the launch splash over everything.
+/// a permission's rationale over them when one is asked for, and the assistant's confirmations
+/// (ARCHITECTURE.md §6.8); the launch splash over everything.
 struct RootView: View {
     @ObservedObject var session: SessionController
     @ObservedObject private var permissions: Permissions
@@ -50,6 +51,7 @@ struct RootView: View {
             },
             onNotNow: { permissions.notNow() }
         )
+        .noxiConfirmations(session)
         .onAppear { rationale = permissions.pending ?? rationale }
         .onChange(of: permissions.pending) { rationale = permissions.pending ?? rationale }
         .noxiLaunchSplash(isPresented: $splash, gateway: session.settings.settings.server.mode == .gateway)

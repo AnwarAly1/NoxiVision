@@ -31,7 +31,8 @@ final class ConnectionTesterTests: XCTestCase {
     }
 
     func testOtherWebSocketFailures() {
-        XCTAssertEqual(ConnectionTester.webSocketFailure(httpStatus: 403, error: IOErrorInfo(.other)), .httpError(code: 403))
+        XCTAssertEqual(ConnectionTester.webSocketFailure(httpStatus: 500, error: IOErrorInfo(.other)), .httpError(code: 500))
+        // 403 is a server that takes only paired phones (AssistantTests).
         XCTAssertEqual(ConnectionTester.webSocketFailure(httpStatus: nil, error: IOErrorInfo(.connect, message: "Connection refused")), .unreachable(reason: .refused))
     }
 

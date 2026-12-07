@@ -43,6 +43,16 @@ All traffic is plain `ws://` / `http://` on the LAN. Neither server offers TLS.
 put the token in the URL. iOS sends both header and query (`ClaudeConfig.swift:17`,
 `ClaudeBridge.swift:54`), and either one is sufficient.
 
+**Paired phones (2026-12-07).** A server started with
+`NOXIVISION_DEVICE_KEYS=required` (the hosted box sets it) also wants every
+token-guarded request from another machine signed by a phone it has paired
+(§1.9). An unsigned, unknown or badly signed request gets HTTP **403**:
+`{"error":"device_not_paired","reason":"not_paired"}`, or `device_check_failed`
+with `missing`, `bad_signature`, `stale` or `replayed`. On the WebSocket the 403
+comes *instead of* the upgrade, as the 401 does. Requests from the server's own
+machine (127.0.0.1, ::1) need only the token. Without the variable, nothing
+changes: the token alone lets a phone in.
+
 ### 1.2 WebSocket: `ws://<host>:<port>/ws`
 
 #### Handshake
@@ -168,8 +178,15 @@ Content-Type: multipart/form-data; boundary=<b>
 ### 1.6 `GET /health` (no auth) (`:299-307`)
 
 ```json
-{ "status": "ok", "mode": "channel", "clients": 1, "tts": true, "auth": "required" }
+{ "status": "ok", "mode": "channel", "clients": 1, "tts": true, "auth": "required",
+  "device_keys": "off", "features": ["confirm", "actions", "notices", "devices"] }
 ```
+
+- `features` (2026-12-07) lists what the server does beyond messages (§1.8):
+  `confirm` relays Claude Code's permission prompts, `actions` sends phone tools,
+  `notices` takes the phone's message notifications, `devices` checks phone keys.
+  An older server has no `features`; the apps then send no `hello` or `notice`.
+- `device_keys` is `"required"` when only paired phones get in (§1.9), else `"off"`.
 
 `/health` does **not** validate the token. So Android's *Test connection* runs
 `/health` and then a WS handshake probe: wait for `status: connected`, or a 401,
@@ -185,6 +202,87 @@ or a timeout. That way it can report "server OK, token wrong" separately from
 | `GET /local-ip`, `GET /token` (localhost only), `GET /activity` (auth), `GET /` | Dashboard |
 | `POST /send-sms` (auth) | macOS AppleScript iMessage. Dashboard only, not used by iOS |
 | `OPTIONS *` | CORS preflight |
+
+### 1.8 The assistant (2026-12-07)
+
+The channel declares `claude/channel/permission`, so Claude Code sends it the
+permission prompt for each tool that is not allowed in advance (an email, an
+invite, any connector tool), and runs or refuses the tool by the answer that
+comes back. The channel's own tools are not relayed (a server never approves
+its own tools): allow them in advance. The phone shows that prompt, reads it out and takes a spoken or
+tapped answer. The channel also gives Claude tools that run **on the phone**.
+
+**Server → phone frames** (added to the table in §1.2):
+
+| `type` | Fields | When |
+| --- | --- | --- |
+| `confirm` | `id`, `tool` (Claude Code's tool name), `app`, `action`, `description?`, `fields: [{name, value}]`, `timeout_ms` | Claude Code asked whether a tool may run. Sent to every phone, and again to a phone that connects while it waits. `app`/`action` come from the tool name (`mcp__claude_ai_Gmail__send_message` → `Gmail`, `Send message`); `fields` from its input. |
+| `confirm_closed` | `id`, `reason: "answered" \| "timeout"` | The prompt was answered (by any phone) or `timeout_ms` (120 000) passed, which counts as no. Phones take it off screen. |
+| `action` | `id`, `name`, `args: {string: string}` | Claude called a phone tool. Sent to the most recently connected phone whose `hello` listed `name`. Numbers arrive as strings. |
+
+**Phone → server frames** (a frame with no `type` is still a message for Claude, §1.2):
+
+| `type` | Fields | Meaning |
+| --- | --- | --- |
+| `hello` | `platform` (`"android"`, `"ios"`), `actions: [string]` | Sent once after `status: connected`, only to a server whose `features` has `actions`. The phone tools this phone runs. |
+| `confirm_answer` | `id`, `allow: bool` | The user's answer. The first answer wins; the server tells Claude Code `allow` or `deny`. |
+| `action_result` | `id`, `ok: bool`, `text` | The tool's outcome, given to Claude as the tool result (`ok: false` is an error result). `text` is cut at 4000 characters. A user's no is `ok: false`, text starting `declined`. |
+| `notice` | `id`, `app`, `sender`, `text`, `conversation?` | Android only, with notification access on and the app chosen in Settings: a message that arrived as a notification. Claude gets it as a channel message with `meta.kind = "notification"`. Sent only when `features` has `notices`. |
+
+**Phone tools** (`channel/assistant.ts`):
+
+| Tool | Arguments | Asks the user first | Android | iOS |
+| --- | --- | --- | --- | --- |
+| `find_contact` | `query` | no | yes | yes |
+| `call` | `to` (name or number) | yes | places the call | opens `tel:`; iOS asks again; app on screen |
+| `send_text` | `to`, `message` | yes | sends the SMS | Messages composer, the user sends; app on screen |
+| `set_reminder` | `text`, `in_minutes?` or `at?` (`HH:MM`, `YYYY-MM-DDTHH:MM`, phone's local time) | no | alarm + notification | local notification |
+| `media` | `command`: `play`, `pause`, `next`, `previous` | no | the active player | the Music app only |
+| `list_messages` | `app?` | no | yes | no |
+| `reply_message` | `message_id`, `text` | yes | notification's reply action | no |
+
+A phone tool that asks first waits up to 150 s (120 s for the user, plus slack);
+the others 20 s. No phone that runs the tool, or a phone that disconnects,
+gives Claude an error result at once.
+
+**Confirmations on the phone:** a prompt is a sheet when the app is on screen,
+a notification otherwise (its Allow needs the phone unlocked), and is read
+aloud while a session runs. Spoken answers: a "no" anywhere wins, then
+"always", then a yes; unclear asks once more, then waits for a tap. "Always
+allow" is offered only for tools that only read (`search`, `list`, `get`,
+`read`…); the phone then answers that tool's prompts itself, until Settings,
+Assistant forgets it.
+
+### 1.9 Paired phones (2026-12-07)
+
+Each phone makes one ECDSA P-256 key pair, kept in its secure hardware
+(Android Keystore, the iPhone's Secure Enclave; a software key in the
+Keychain where there is none). Its id is the first 32 hex digits of SHA-256
+over the public key (DER SubjectPublicKeyInfo).
+
+Every token-guarded request (the WS upgrade, `/upload`, …) carries:
+
+| Header | Value |
+| --- | --- |
+| `X-Noxi-Device` | the phone's id |
+| `X-Noxi-Time` | the phone's clock, ms since 1970; within 5 minutes of the server's |
+| `X-Noxi-Signature` | base64 of the DER ECDSA (SHA-256) signature over the text below |
+| `X-Noxi-Key` | WS upgrade only: base64 of the public key (DER SPKI) |
+| `X-Noxi-Name` | WS upgrade only: the phone's name, ASCII, at most 60 characters |
+
+```text
+noxivision-device-v1\n<id>\n<time>\n<METHOD>\n<path>
+```
+
+`<path>` is the URL's path without its query (`/ws`, `/upload`). A signature
+is taken once (`replayed` otherwise).
+
+**Pairing.** A phone that shows its key on the WS upgrade is paired when
+pairing is open: while no phone is paired yet (the first one), or until the
+time `noxivision.sh pair` writes to `pairing-open-until`. Paired phones are in
+`~/.claude/channels/noxivision/devices.json`; `noxivision.sh devices` lists
+them and `noxivision.sh unpair <id|all>` forgets them. A refused phone shows
+"Not paired" and retries with backoff; Test connection names it.
 
 ---
 
@@ -379,4 +477,8 @@ not json                                                                      //
 | Q7 | Both servers default to port 18790 | Auto-detect (§3) handles it |
 | Q8 | `/token` decided "local" from the `Host` header alone, which any client can write, so anyone who reached the port could read the channel token with `Host: localhost`. **Fixed 2026-12-06, with the owner's approval:** it now also requires the connection to come from this machine (`server.requestIP`), and still requires a local `Host` (a web page whose domain points at 127.0.0.1 cannot read it either) | None. The app never calls `/token`; the token is typed or pasted in Settings |
 
-**Server changes: one, Q8**, approved by the owner on 2026-12-06. Every other behavior here is left as it is.
+**Server changes: Q8**, approved by the owner on 2026-12-06, **and the
+assistant (§1.8) with paired phones (§1.9)**, asked for by the owner on
+2026-12-07. Both are additions: a phone that knows neither works as before
+against a server without `NOXIVISION_DEVICE_KEYS=required`. Every other
+behavior here is left as it is.

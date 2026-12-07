@@ -57,6 +57,7 @@ func failureText(_ failure: ConnectionFailure) -> String {
     case .httpError(let code): return NoxiStrings.causeHTTP(code)
     case .handshakeTimeout: return NoxiStrings.causeHandshake
     case .dropped: return NoxiStrings.causeDropped
+    case .notPaired: return AssistantStrings.causeNotPaired
     }
 }
 

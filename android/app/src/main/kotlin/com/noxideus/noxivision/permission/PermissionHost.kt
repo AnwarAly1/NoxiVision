@@ -41,6 +41,9 @@ fun AppPermission.manifestPermissions(): List<String> = when (this) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
     // Android 12+ ignores a request for the precise location alone: both go together.
     AppPermission.LOCATION -> listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    AppPermission.CONTACTS -> listOf(Manifest.permission.READ_CONTACTS)
+    AppPermission.CALL_PHONE -> listOf(Manifest.permission.CALL_PHONE)
+    AppPermission.SMS -> listOf(Manifest.permission.SEND_SMS)
 }
 
 @HiltViewModel
@@ -90,6 +93,9 @@ fun PermissionHost(viewModel: PermissionViewModel = hiltViewModel()) {
         AppPermission.BLUETOOTH -> Triple(NoxiIcons.Bluetooth, R.string.permission_bluetooth_title, R.string.permission_bluetooth_body)
         AppPermission.NOTIFICATIONS -> Triple(NoxiIcons.Notifications, R.string.permission_notifications_title, R.string.permission_notifications_body)
         AppPermission.LOCATION -> Triple(NoxiIcons.NearMe, R.string.permission_location_title, R.string.permission_location_body)
+        AppPermission.CONTACTS -> Triple(NoxiIcons.Person, R.string.permission_contacts_title, R.string.permission_contacts_body)
+        AppPermission.CALL_PHONE -> Triple(NoxiIcons.Call, R.string.permission_call_title, R.string.permission_call_body)
+        AppPermission.SMS -> Triple(NoxiIcons.Sms, R.string.permission_sms_title, R.string.permission_sms_body)
     }
     PermissionRationaleSheet(
         icon = icon,

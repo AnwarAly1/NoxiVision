@@ -6,6 +6,7 @@ import com.noxideus.noxivision.core.model.ServerEndpoint
 import com.noxideus.noxivision.core.model.ServerType
 import com.noxideus.noxivision.core.model.UnreachableReason
 import com.noxideus.noxivision.core.network.channel.ChannelCodec
+import com.noxideus.noxivision.core.network.channel.DeviceAuth
 import com.noxideus.noxivision.core.network.channel.ServerFrame
 import com.noxideus.noxivision.core.network.gateway.GatewayKeyCheck
 import com.noxideus.noxivision.core.network.gateway.KeyCheckResult
@@ -45,6 +46,9 @@ sealed interface ConnectionTestResult {
     /** `/health` is fine, but the WebSocket never confirmed the connection. */
     data object NoHandshake : ConnectionTestResult
 
+    /** The server takes only paired phones (403), and this one is not paired (PROTOCOL.md §1.9). */
+    data object NotPaired : ConnectionTestResult
+
     data object InvalidAddress : ConnectionTestResult
 }
 
@@ -61,6 +65,8 @@ class ConnectionTester(
     private val client: OkHttpClient,
     private val healthProbe: HealthChecker,
     private val handshakeTimeoutMs: Long = DEFAULT_HANDSHAKE_TIMEOUT_MS,
+    /** Signs the probe as the session's connection does, so a server that is pairing pairs this phone. */
+    private val device: DeviceAuth? = null,
 ) : ServerTester {
     override suspend fun test(endpoint: ServerEndpoint): ConnectionTestResult {
         val base = EndpointUrls.httpBase(endpoint) ?: return ConnectionTestResult.InvalidAddress
@@ -72,10 +78,12 @@ class ConnectionTester(
                 is ServerKind.Channel -> if (endpoint.mode == ConnectionMode.GATEWAY) {
                     ConnectionTestResult.WrongServer(ServerType.CHANNEL)
                 } else {
+                    val url = EndpointUrls.webSocket(base)
                     probeWebSocket(
                         request = Request.Builder()
-                            .url(EndpointUrls.webSocket(base))
+                            .url(url)
                             .header("Authorization", "Bearer ${endpoint.token}")
+                            .apply { device?.headers("GET", url.encodedPath, withKey = true)?.forEach { (name, value) -> header(name, value) } }
                             .build(),
                         onConnected = ConnectionTestResult.ChannelOk(kind.clients, kind.tts),
                     )
@@ -111,6 +119,8 @@ class ConnectionTester(
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     val outcome = if (response?.code == 401) {
                         ConnectionTestResult.TokenRejected
+                    } else if (response?.code == 403) {
+                        ConnectionTestResult.NotPaired
                     } else {
                         when (val failure = FailureClassifier.classify(t, response, opened = false)) {
                             is ConnectionFailure.Unreachable -> ConnectionTestResult.Unreachable(failure.reason)

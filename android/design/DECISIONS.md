@@ -194,3 +194,26 @@ the WireGuard gateway), then: "Go with the tunnel, [the owner's hostname], and f
 - **No other change:** the same token, the same paths, the same server. TLS ends at Cloudflare's
   edge, and the tunnel carries the requests to the channel on the box.
 
+
+## 2026-12-07 · The assistant: one confirmation, spoken and tapped
+
+**Owner:** "I want both, like how to confirm like both voice and tap on the phone as well … follow
+the same UI principles if you added anything. Do not create something out of looks."
+
+- **The confirmation is the rationale sheet.** Same layout as a permission's rationale (§9 of
+  DESIGN.md): the kind's glyph on a 56 tile, the app in caption-strong over the question as the
+  title, then a card of exactly what goes out, field by field (To, Subject, Message…), the verb as
+  the primary pill (Call, Send or Allow), "Always allow" tinted when the tool only reads, Cancel as
+  the ghost pill. No new component, no new colour.
+- **Spoken and tapped at once.** While a session runs the sheet is also read aloud and the mic
+  waits for a yes or no; the sheet's footer says "Say yes or no, or tap." Whichever comes first
+  answers, and the other closes.
+- **Away from the app, a notification** with the same verb and Cancel; the verb needs the phone
+  unlocked. The lock screen shows only that Noxi Vision is asking.
+- **Settings → Assistant** is one more subject on the index, a page of grouped sections like the
+  others: the phone's accesses (status in success or label-3, a chevron when something can be
+  done), messages, the tools allowed for good (each with the round close button), the Claude
+  account's connectors (opens claude.ai), and the phone's key.
+- **The same on iOS,** with the iPhone's limits said on the page rather than hidden: iOS asks again
+  before a call, the user sends a text from Messages, media is the Music app's, and other apps'
+  messages cannot be read.

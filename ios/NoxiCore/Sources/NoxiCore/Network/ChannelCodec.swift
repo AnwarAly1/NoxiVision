@@ -10,6 +10,15 @@ public enum ServerFrame: Equatable, Hashable, Sendable {
     /// (e.g. `/files/tts-1.mp3`); absent on edits.
     case reply(id: String, text: String, audioPath: String?)
 
+    /// Claude Code asks whether a tool may run (PROTOCOL.md §1.8).
+    case confirm(ConfirmPrompt)
+
+    /// A prompt was answered on another phone, or the server stopped waiting.
+    case confirmClosed(id: String, reason: String)
+
+    /// Claude called a phone tool.
+    case action(id: String, name: String, args: [String: String])
+
     /// A well-formed frame with a type this client does not know. Ignored.
     case unknown(type: String)
 
@@ -39,6 +48,14 @@ public struct OutgoingFrame: Equatable, Hashable, Sendable, CustomStringConverti
     public var debugDescription: String { description }
 }
 
+/// The phone's assistant frames to the server (PROTOCOL.md §1.8).
+public enum PhoneFrame: Equatable, Hashable, Sendable {
+    /// Once connected: which phone tools this phone runs.
+    case hello(platform: String, actions: [String])
+    case confirmAnswer(id: String, allow: Bool)
+    case actionResult(id: String, ok: Bool, text: String)
+}
+
 /// The Channel server's frames, read and written as Android's kotlinx.serialization does: unknown fields
 /// ignored, a field of the wrong type makes the frame malformed, `image` left out when there is none.
 public enum ChannelCodec {
@@ -61,6 +78,20 @@ public enum ChannelCodec {
                     text: try requiredString(object, "text"),
                     audioPath: try optionalString(object, "audio_url")
                 )
+            case "confirm":
+                return .confirm(ConfirmPrompt(
+                    id: try requiredString(object, "id"),
+                    tool: try requiredString(object, "tool"),
+                    app: try string(object, "app", default: ""),
+                    action: try string(object, "action", default: ""),
+                    description: try optionalString(object, "description"),
+                    fields: try fields(object["fields"]),
+                    timeoutMs: try long(object, "timeout_ms", default: defaultConfirmTimeoutMs)
+                ))
+            case "confirm_closed":
+                return .confirmClosed(id: try requiredString(object, "id"), reason: try string(object, "reason", default: ""))
+            case "action":
+                return .action(id: try requiredString(object, "id"), name: try requiredString(object, "name"), args: try stringMap(object["args"]))
             default:
                 return .unknown(type: type)
             }
@@ -77,6 +108,72 @@ public enum ChannelCodec {
         json += ",\"source\":" + KxJsonWriter.quoted(frame.source.wire)
         if let image = frame.imageBase64 { json += ",\"image\":" + KxJsonWriter.quoted(image) }
         return json + "}"
+    }
+
+    /// The phone's assistant frames, field for field as Android's kotlinx.serialization writes them.
+    public static func encode(_ frame: PhoneFrame) -> String {
+        switch frame {
+        case let .hello(platform, actions):
+            return "{\"type\":\"hello\",\"platform\":" + KxJsonWriter.quoted(platform)
+                + ",\"actions\":[" + actions.map(KxJsonWriter.quoted).joined(separator: ",") + "]}"
+        case let .confirmAnswer(id, allow):
+            return "{\"type\":\"confirm_answer\",\"id\":" + KxJsonWriter.quoted(id) + ",\"allow\":" + (allow ? "true" : "false") + "}"
+        case let .actionResult(id, ok, text):
+            return "{\"type\":\"action_result\",\"id\":" + KxJsonWriter.quoted(id) + ",\"ok\":" + (ok ? "true" : "false")
+                + ",\"text\":" + KxJsonWriter.quoted(text) + "}"
+        }
+    }
+
+    /// The server's default (channel/assistant.ts `CONFIRM_TIMEOUT_MS`), for a frame without one.
+    static let defaultConfirmTimeoutMs: Int64 = 120_000
+
+    /// A `String = default` property: absent is the default; otherwise it must be a quoted string.
+    static func string(_ object: KxJsonObject, _ key: String, default value: String) throws -> String {
+        switch object[key] {
+        case nil: return value
+        case .literal(let content, true)?: return content
+        default: throw KxJsonError(message: "invalid \(key)")
+        }
+    }
+
+    /// A `Long = default` property: absent is the default; otherwise an unquoted whole number.
+    static func long(_ object: KxJsonObject, _ key: String, default value: Int64) throws -> Int64 {
+        switch object[key] {
+        case nil: return value
+        case .literal(let content, false)?:
+            guard let number = Int64(content) else { throw KxJsonError(message: "invalid \(key)") }
+            return number
+        default: throw KxJsonError(message: "invalid \(key)")
+        }
+    }
+
+    /// `List<FieldDto> = emptyList()`: each an object with quoted `name` and `value`.
+    static func fields(_ element: KxJsonElement?) throws -> [ConfirmField] {
+        switch element {
+        case nil: return []
+        case .array(let items)?:
+            return try items.map { item in
+                guard case .object(let field) = item else { throw KxJsonError(message: "invalid fields") }
+                return ConfirmField(try requiredString(field, "name"), try requiredString(field, "value"))
+            }
+        default: throw KxJsonError(message: "invalid fields")
+        }
+    }
+
+    /// `Map<String, String> = emptyMap()`: an object of quoted strings.
+    static func stringMap(_ element: KxJsonElement?) throws -> [String: String] {
+        switch element {
+        case nil: return [:]
+        case .object(let object)?:
+            var map: [String: String] = [:]
+            for units in object.keys {
+                let key = String(decoding: units, as: UTF16.self)
+                guard case .literal(let content, true)? = object[key] else { throw KxJsonError(message: "invalid args") }
+                map[key] = content
+            }
+            return map
+        default: throw KxJsonError(message: "invalid args")
+        }
     }
 
     /// A non-null `String` property of a tree-decoded class: present and a quoted string.

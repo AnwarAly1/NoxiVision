@@ -19,6 +19,7 @@
     <string name="noxi_cause_http">Server error (HTTP %1$d)</string>
     <string name="noxi_cause_handshake">The server did not confirm the connection</string>
     <string name="noxi_cause_dropped">Connection lost</string>
+    <string name="noxi_cause_not_paired">This phone isn\'t paired with the server. Run noxivision.sh pair there.</string>
     <string name="noxi_cause_token">The server rejected the channel token</string>
     <string name="noxi_cause_key">The Gateway rejected the gateway key</string>
     <string name="noxi_cause_wrong_server_gateway">The Gateway server answers here, and the mode is Channel</string>

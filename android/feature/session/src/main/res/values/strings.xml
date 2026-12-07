@@ -101,4 +101,16 @@
     <string name="session_new_conversation">New conversation</string>
     <string name="session_conversation_close">Close</string>
     <string name="session_conversation_empty">Ask about anything you point at</string>
+    <!-- Confirmations (ARCHITECTURE.md §6.8) -->
+    <string name="confirm_title_call">Call %1$s?</string>
+    <string name="confirm_title_text">Send this text?</string>
+    <string name="confirm_title_reply">Reply on %1$s?</string>
+    <string name="confirm_title_prompt">%1$s?</string>
+    <string name="confirm_call">Call</string>
+    <string name="confirm_send">Send</string>
+    <string name="confirm_allow">Allow</string>
+    <string name="confirm_always">Always allow</string>
+    <string name="confirm_cancel">Cancel</string>
+    <string name="confirm_voice">Say yes or no, or tap.</string>
+    <string name="confirm_always_footer">Always allow stops asking for this tool. Settings, Assistant asks again.</string>
 </resources>

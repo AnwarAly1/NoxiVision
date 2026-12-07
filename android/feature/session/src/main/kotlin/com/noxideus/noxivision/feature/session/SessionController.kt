@@ -2,12 +2,15 @@ package com.noxideus.noxivision.feature.session
 
 import com.noxideus.noxivision.core.model.AppPermission
 import com.noxideus.noxivision.core.model.ApplicationScope
+import com.noxideus.noxivision.core.model.Assistant
 import com.noxideus.noxivision.core.model.AudioInterruption
 import com.noxideus.noxivision.core.model.AudioRouter
 import com.noxideus.noxivision.core.model.BackgroundSession
 import com.noxideus.noxivision.core.model.BuiltInModes
 import com.noxideus.noxivision.core.model.Clock
 import com.noxideus.noxivision.core.model.CodeReader
+import com.noxideus.noxivision.core.model.ConfirmAnswer
+import com.noxideus.noxivision.core.model.Confirmation
 import com.noxideus.noxivision.core.model.ConnectionState
 import com.noxideus.noxivision.core.model.DetectedCode
 import com.noxideus.noxivision.core.model.Directions
@@ -44,6 +47,7 @@ import com.noxideus.noxivision.core.model.TranscriptEntry
 import com.noxideus.noxivision.core.model.Trip
 import com.noxideus.noxivision.core.model.TurnState
 import com.noxideus.noxivision.core.model.VisionMode
+import com.noxideus.noxivision.core.model.VoiceAnswer
 import com.noxideus.noxivision.core.model.WakeWord
 import com.noxideus.noxivision.core.model.WakeWordListener
 import com.noxideus.noxivision.core.model.WakeWordState
@@ -225,6 +229,8 @@ data class SessionState(
     val wakeWord: WakeWordState = WakeWordState.OFF,
     /** Wake mode: from the wake phrase (or a tap, or a typed message) until the session goes quiet. */
     val conversation: Boolean = false,
+    /** The confirmation read aloud, whose spoken yes or no the mic listens for (ARCHITECTURE.md §6.8). */
+    val voiceConfirm: String? = null,
 )
 
 /**
@@ -240,6 +246,8 @@ data class SessionState(
  * going on with the screen off under [BackgroundSession]'s foreground service (PARITY L7).
  * Phase 8: "Hey Claude" (ARCHITECTURE.md §6.6): in wake mode the phone's mic waits for the phrase,
  * and the camera (phone or glasses) runs only from then until the conversation goes quiet.
+ * The assistant (ARCHITECTURE.md §6.8): a confirmation from [AssistantPort] is read aloud and the
+ * mic listens for the user's yes or no, while the sheet takes a tap.
  *
  * Everything here runs on the main thread ([ApplicationScope] is `Dispatchers.Main.immediate`).
  */
@@ -268,6 +276,8 @@ class SessionController @Inject constructor(
     private val navigator: Navigator,
     private val clock: Clock,
     @param:ApplicationScope private val scope: CoroutineScope,
+    /** Confirmations to read aloud and answer by voice (ARCHITECTURE.md §6.8). */
+    private val assistant: AssistantPort,
 ) : SessionConnection {
 
     private val _state = MutableStateFlow(
@@ -374,6 +384,12 @@ class SessionController @Inject constructor(
 
     /** A wake-mode message waiting for the camera's first frame before it goes. */
     private var frameWaitJob: Job? = null
+
+    /** The confirmation read aloud: what is heard next is its answer (see [answerAloud]). */
+    private var voiceConfirm: String? = null
+
+    /** The question was asked again after an unclear answer; a second unclear one leaves it to the sheet. */
+    private var confirmAskedAgain = false
 
     init {
         scope.launch {
@@ -531,6 +547,7 @@ class SessionController @Inject constructor(
             }
         }
         scope.launch { speechOutput.notices.collect { showBanner(it.toBanner()) } }
+        scope.launch { assistant.pending.collect(::onConfirmation) }
         scope.launch { audioRouter.interruptions.collect(::onInterruption) }
         scope.launch { modes.state.collect { modes -> _state.update { it.copy(modes = modes) } } }
         scope.launch { codeReader.codes.collect(::onCodeRead) }
@@ -581,6 +598,7 @@ class SessionController @Inject constructor(
         refreshMicAccess()
         locationGranted.value = permissions.isGranted(AppPermission.LOCATION)
         uiVisible.value = true
+        assistant.setUiVisible(true)
         when (transport.connection.value) {
             ConnectionState.Connected -> maybeAskForCamera()
             is ConnectionState.Reconnecting -> transport.retryNow()
@@ -597,6 +615,7 @@ class SessionController @Inject constructor(
     fun onUiStopped() {
         startedUis = (startedUis - 1).coerceAtLeast(0)
         uiVisible.value = startedUis > 0
+        assistant.setUiVisible(uiVisible.value)
         if (!uiVisible.value && !background.active.value) stopListening()
     }
 
@@ -881,6 +900,8 @@ class SessionController @Inject constructor(
             }
             is ServerEvent.Thinking -> _state.update { it.copy(thinking = event.text) }
             is ServerEvent.RequestFailed -> onRequestFailed(event)
+            // The assistant's frames: AssistantController takes them, and [onConfirmation] reads them out.
+            is ServerEvent.ConfirmRequest, is ServerEvent.ConfirmClosed, is ServerEvent.ActionRequest -> Unit
         }
     }
 
@@ -1271,6 +1292,8 @@ class SessionController @Inject constructor(
         // The recognizer heard the mic from just before the wake phrase ended, so "… Claude" may lead.
         val text = if (afterWake) stripWakePhrase(heard) else heard
         afterWake = false
+        val confirmation = assistant.pending.value
+        if (confirmation != null && confirmation.id == voiceConfirm) return answerAloud(confirmation, text)
         cue(if (text.isBlank()) Earcon.CLOSED else Earcon.HEARD)
         if (text.isNotBlank()) sendText(text)
     }
@@ -1355,13 +1378,81 @@ class SessionController @Inject constructor(
         scheduleAudioRelease()
         // Directions start now that the reply has been heard. The mic stays closed: it would hear Maps' voice.
         pendingTrip?.let { return startTrip(it) }
-        // iOS listens again after a reply when still connected (PARITY E6). Never prompts.
+        // iOS listens again after a reply when still connected (PARITY E6). Never prompts. A confirmation
+        // read aloud waits for its answer even while Claude's reply is pending (it is what Claude waits for).
         val current = _state.value
-        if (current.connection == ConnectionState.Connected && !current.awaitingReply && sessionRunning()) {
+        val answering = voiceConfirm != null && assistant.pending.value?.id == voiceConfirm
+        if (current.connection == ConnectionState.Connected && (!current.awaitingReply || answering) && sessionRunning()) {
             if (permissions.isGranted(AppPermission.MICROPHONE)) {
                 startListening(hold = false, delayMs = listenSettleMs(), userInitiated = false)
             }
         }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Confirmations (ARCHITECTURE.md §6.8)
+    // -----------------------------------------------------------------------------------------
+
+    /**
+     * The confirmation first in line changed. A new one is read aloud, then the mic listens for the
+     * answer; while one waits, Claude's reply has no timeout (Claude waits for the user too). One
+     * answered on the sheet or a notification, or timed out, stops being read and listened for.
+     */
+    private fun onConfirmation(confirmation: Confirmation?) {
+        val asked = voiceConfirm
+        if (asked != null && asked != confirmation?.id) {
+            setVoiceConfirm(null)
+            val current = _state.value
+            if (current.listening) stopListening()
+            if (current.speaking) stopSpeaking()
+        }
+        if (confirmation == null) {
+            if (_state.value.awaitingReply) startReplyTimeout()
+            return
+        }
+        replyTimeoutJob?.cancel()
+        if (confirmation.id == asked) return
+        val current = _state.value
+        if (current.connection != ConnectionState.Connected || !sessionRunning()) return
+        Log.d(TAG, "confirmation read aloud")
+        setVoiceConfirm(confirmation.id)
+        confirmAskedAgain = false
+        say(Assistant.spokenPrompt(confirmation))
+    }
+
+    /** The user's words after a confirmation was read: a clear yes or no answers it; else it is asked once more. */
+    private fun answerAloud(confirmation: Confirmation, heard: String) {
+        val answer = VoiceAnswer.parse(heard)
+        if (answer == null) {
+            cue(Earcon.CLOSED)
+            if (confirmAskedAgain) {
+                // Twice unclear: the sheet and the notification still take a tap until it times out.
+                setVoiceConfirm(null)
+            } else {
+                confirmAskedAgain = true
+                say(Assistant.SPOKEN_ASK_AGAIN)
+            }
+            return
+        }
+        cue(Earcon.HEARD)
+        setVoiceConfirm(null)
+        // "Always" for something that is never always allowed (a send) is a plain yes.
+        val final = if (answer == ConfirmAnswer.ALWAYS && !confirmation.offerAlways) ConfirmAnswer.ALLOW else answer
+        assistant.answer(confirmation.id, final)
+    }
+
+    private fun setVoiceConfirm(id: String?) {
+        voiceConfirm = id
+        _state.update { it.copy(voiceConfirm = id) }
+    }
+
+    /** The app's own words, read in the reply voice after anything already being read. */
+    private fun say(text: String) {
+        stopListening()
+        audioReleaseJob?.cancel()
+        _state.update { it.copy(speaking = true).normalized() }
+        audioRouter.enterSpeaking()
+        speechOutput.enqueue(SpeechItem.Text(text))
     }
 
     // -----------------------------------------------------------------------------------------

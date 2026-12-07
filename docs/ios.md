@@ -64,8 +64,9 @@ Without a Mac, use Docker: `docker run --rm -v "$PWD":/src -w /src swift:6.2 swi
 
 The app asks for each permission when it first needs it, after a screen that explains why:
 camera, microphone and speech recognition, Bluetooth (for the glasses), location, notifications
-(for directions found in the background), and local network (iOS asks on its own the first time
-the app reaches your computer).
+(for directions found in the background, reminders and the assistant's questions while the app is
+away), contacts (when Claude first calls, texts or looks someone up by name), and local network
+(iOS asks on its own the first time the app reaches your computer).
 
 ## Differences from Android
 
@@ -76,6 +77,11 @@ the app reaches your computer).
 | Directions | Google Maps | Google Maps if installed, Apple Maps otherwise |
 | Background directions | Start at once with "Appear on top", else from a notification | From a notification |
 | Background page in Settings | Battery and notifications | Not needed |
+| Calls | Placed after your yes | After your yes, iOS asks once more; only with the app open |
+| Texts | Sent after your yes | After your yes, the Messages composer opens filled in and you send it; only with the app open |
+| Media control | Whatever is playing | The Music app only |
+| WhatsApp, Instagram and other messages | Read, announced and answered, with notification access | Not possible: iOS gives no app other apps' notifications |
+| The phone's key | Android Keystore | Secure Enclave (a software key in the Keychain on the simulator) |
 
 ## Code layout
 
@@ -86,11 +92,12 @@ ios/
 ├── NoxiCore/              # Swift package: the platform-neutral logic, with tests
 └── NoxiVision/
     ├── App/               # app entry, app delegate, permission screens
+    ├── Assistant/         # confirmations, phone tools (contacts, calls, texts, reminders, Music)
     ├── Session/           # the session controller and its state
     ├── Features/          # the session screen and the settings pages
     ├── Network/           # channel and Gateway transports, health checks
     ├── Media/             # camera, glasses, speech, voices, audio routing, location, maps
-    ├── Data/              # settings storage, Keychain, permissions
+    ├── Data/              # settings storage, Keychain, permissions, the phone's key
     ├── UI/                # the Graphite theme, components, icons, splash
     ├── Resources/Fonts/   # IBM Plex Sans, DM Mono (SIL Open Font License)
     └── Info.plist

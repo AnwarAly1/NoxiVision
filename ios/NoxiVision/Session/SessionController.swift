@@ -43,6 +43,8 @@ final class SessionController: ObservableObject {
     let permissions: Permissions
     let glasses: GlassesManager
     let phoneCamera: PhoneCamera
+    /** Confirmations and the phone tools (ARCHITECTURE.md §6.8). */
+    let assistant: AssistantController
 
     private let transport: RoutingConnection
     private let glassesCamera: GlassesSource
@@ -92,6 +94,10 @@ final class SessionController: ObservableObject {
     private var cameraLingerJob: Task<Void, Never>?
     private var quietJob: Task<Void, Never>?
     private var frameWaitJob: Task<Void, Never>?
+    /** The confirmation read aloud, whose spoken answer the mic waits for. */
+    private var voiceConfirm: String?
+    /** An unclear answer was asked again once already. */
+    private var confirmAskedAgain = false
 
     init(settings: SettingsStore, permissions: Permissions, glasses: GlassesManager) {
         self.settings = settings
@@ -99,6 +105,7 @@ final class SessionController: ObservableObject {
         self.glasses = glasses
         let mic = MicFeed()
         transport = RoutingConnection()
+        assistant = AssistantController(transport: transport, settings: settings, permissions: permissions)
         phoneCamera = PhoneCamera()
         glassesCamera = GlassesSource()
         speechToText = SpeechToText(mic: mic)
@@ -115,11 +122,17 @@ final class SessionController: ObservableObject {
             self?.update { $0.serverKind = kind }
         }
         transport.onConnection = { [weak self] connection in
+            self?.assistant.onConnection(connection)
             self?.onConnection(connection)
         }
         transport.onEvent = { [weak self] event in
+            self?.assistant.onEvent(event)
             self?.onServerEvent(event)
         }
+        assistant.$pending
+            .removeDuplicates()
+            .sink { [weak self] confirmation in self?.onConfirmation(confirmation) }
+            .store(in: &cancellables)
         network.onOnline = { [weak self] in self?.transport.retryNow() }
         phoneCamera.onStatusChanged = { [weak self] _ in self?.refreshFrameStatus() }
         glassesCamera.onStatusChanged = { [weak self] _ in self?.refreshFrameStatus() }
@@ -215,6 +228,7 @@ final class SessionController: ObservableObject {
         refreshCameraAccess()
         refreshMicAccess()
         uiVisible = true
+        assistant.setUiVisible(true)
         switch transport.connection {
         case .connected: maybeAskForCamera()
         case .reconnecting: transport.retryNow()
@@ -229,6 +243,7 @@ final class SessionController: ObservableObject {
      */
     func onUiStopped() {
         uiVisible = false
+        assistant.setUiVisible(false)
         if !backgroundActive { stopListening() }
         refreshAll()
     }
@@ -523,6 +538,9 @@ final class SessionController: ObservableObject {
             update { $0.thinking = text }
         case let .requestFailed(messageId, failure):
             onRequestFailed(messageId: messageId, failure: failure)
+        case .confirmRequest, .confirmClosed, .actionRequest:
+            // The assistant's (AssistantController).
+            break
         }
     }
 
@@ -945,6 +963,10 @@ final class SessionController: ObservableObject {
         // The recognizer heard the mic from just before the wake phrase ended, so "… Claude" may lead.
         let text = afterWake ? WakePhrase.strip(heard) : heard
         afterWake = false
+        if let confirmation = assistant.pending, confirmation.id == voiceConfirm {
+            answerAloud(confirmation, heard: text)
+            return
+        }
         let blank = text.trimmingCharacters(in: .whitespaces).isEmpty
         cue(blank ? .closed : .heard)
         if !blank { _ = sendText(text) }
@@ -1032,11 +1054,73 @@ final class SessionController: ObservableObject {
             startTrip(trip)
             return
         }
-        // Listen again after a reply when still connected (PARITY E6). Never prompts.
+        // Listen again after a reply when still connected (PARITY E6). Never prompts. A confirmation
+        // read aloud waits for its answer even while Claude's reply is pending (it is what Claude waits for).
         let s = state
-        if s.connection == .connected, !s.awaitingReply, sessionRunning, permissions.isGranted(.microphone) {
+        let answering = voiceConfirm != nil && assistant.pending?.id == voiceConfirm
+        if s.connection == .connected, !s.awaitingReply || answering, sessionRunning, permissions.isGranted(.microphone) {
             startListening(hold: false, delayMs: listenSettleMs(), userInitiated: false)
         }
+    }
+
+    // MARK: - Confirmations (ARCHITECTURE.md §6.8)
+
+    /**
+     * The confirmation first in line changed. A new one is read aloud, then the mic listens for the
+     * answer; while one waits, Claude's reply has no timeout (Claude waits for the user too). One
+     * answered on the sheet or a notification, or timed out, stops being read and listened for.
+     */
+    private func onConfirmation(_ confirmation: Confirmation?) {
+        let asked = voiceConfirm
+        if let asked, asked != confirmation?.id {
+            setVoiceConfirm(nil)
+            if state.listening { stopListening() }
+            if state.speaking { stopSpeaking() }
+        }
+        guard let confirmation else {
+            if state.awaitingReply { startReplyTimeout() }
+            return
+        }
+        replyTimeoutJob?.cancel()
+        if confirmation.id == asked { return }
+        guard state.connection == .connected, sessionRunning else { return }
+        NSLog("NoxiVision: confirmation read aloud")
+        setVoiceConfirm(confirmation.id)
+        confirmAskedAgain = false
+        say(Assistant.spokenPrompt(confirmation))
+    }
+
+    /** The user's words after a confirmation was read: a clear yes or no answers it; else it is asked once more. */
+    private func answerAloud(_ confirmation: Confirmation, heard: String) {
+        guard let answer = VoiceAnswer.parse(heard) else {
+            cue(.closed)
+            if confirmAskedAgain {
+                // Twice unclear: the sheet and the notification still take a tap until it times out.
+                setVoiceConfirm(nil)
+            } else {
+                confirmAskedAgain = true
+                say(Assistant.spokenAskAgain)
+            }
+            return
+        }
+        cue(.heard)
+        setVoiceConfirm(nil)
+        // "Always" for something that is never always allowed (a send) is a plain yes.
+        assistant.answer(confirmation.id, answer == .always && !confirmation.offerAlways ? .allow : answer)
+    }
+
+    private func setVoiceConfirm(_ id: String?) {
+        voiceConfirm = id
+        update { $0.voiceConfirm = id }
+    }
+
+    /** The app's own words, read in the reply voice after anything already being read. */
+    private func say(_ text: String) {
+        stopListening()
+        audioReleaseJob?.cancel()
+        update { $0.speaking = true }
+        audioRouter.enterSpeaking()
+        speechOutput.enqueue(.text(text))
     }
 
     // MARK: - "Hey Claude" (ARCHITECTURE.md §6.6)

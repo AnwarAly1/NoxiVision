@@ -86,6 +86,9 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var notificationsDenied = false
     /// Google Maps is on the phone; else directions open in Apple Maps (`Navigator`).
     @Published private(set) var googleMapsInstalled = false
+    /// The phone's key id (PROTOCOL.md §1.9); nil until read, or when it has no key.
+    @Published private(set) var deviceId: String?
+    @Published private(set) var deviceIdLoaded = false
 
     private var saved: ServerSettings
     private var savedElevenLabs: ElevenLabsSettings
@@ -394,6 +397,44 @@ final class SettingsModel: ObservableObject {
 
     func openAppSettings() {
         permissions.openAppSettings()
+    }
+
+    // MARK: - Assistant (ARCHITECTURE.md §6.8)
+
+    var contactsGranted: Bool { permissions.isGranted(.contacts) }
+    /// iOS will not ask again: only the Settings app can allow it.
+    var contactsBlocked: Bool { permissions.isDeniedForGood(.contacts) }
+
+    /// Tools allowed for good, by name.
+    var alwaysAllowed: [String] { store.settings.assistant.alwaysAllowed.sorted() }
+
+    /// The Contacts row: rationale, then the system prompt; refused for good, the Settings app.
+    func requestContacts() {
+        if contactsBlocked {
+            openAppSettings()
+            return
+        }
+        Task {
+            _ = await permissions.request(.contacts)
+            objectWillChange.send()
+        }
+    }
+
+    /// Its confirmation asks again.
+    func forgetAlwaysAllowed(_ tool: String) {
+        var next = store.settings.assistant
+        next.alwaysAllowed.remove(tool)
+        store.updateAssistant(next)
+    }
+
+    /// The phone's key id (Keychain), read off the main thread.
+    func refreshDeviceId() {
+        guard deviceId == nil else { return }
+        Task {
+            let id = await Task.detached(priority: .utility) { DeviceKey.shared.deviceId }.value
+            deviceId = id
+            deviceIdLoaded = true
+        }
     }
 
     // MARK: - Server (PARITY J1–J3, J10)

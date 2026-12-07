@@ -3,8 +3,16 @@ package com.noxideus.noxivision.di
 import android.util.Log
 import com.noxideus.noxivision.core.model.ApplicationScope
 import com.noxideus.noxivision.core.model.BackgroundSession
+import com.noxideus.noxivision.assistant.AndroidConfirmAlerts
+import com.noxideus.noxivision.assistant.AndroidMessageFeed
+import com.noxideus.noxivision.assistant.AndroidPhoneActions
+import com.noxideus.noxivision.core.model.Assistant
 import com.noxideus.noxivision.core.model.BatteryOptimization
 import com.noxideus.noxivision.core.model.Clock
+import com.noxideus.noxivision.core.model.ConfirmAlerts
+import com.noxideus.noxivision.core.model.DeviceKey
+import com.noxideus.noxivision.core.model.MessageFeed
+import com.noxideus.noxivision.core.model.PhoneActions
 import com.noxideus.noxivision.core.model.LocationSource
 import com.noxideus.noxivision.core.model.Navigator
 import com.noxideus.noxivision.core.model.NetworkMonitor
@@ -16,10 +24,13 @@ import com.noxideus.noxivision.core.network.RoutingTransport
 import com.noxideus.noxivision.core.network.ServerTester
 import com.noxideus.noxivision.core.network.SessionTransport
 import com.noxideus.noxivision.core.network.channel.ChannelTransport
+import com.noxideus.noxivision.core.network.channel.DeviceAuth
+import com.noxideus.noxivision.core.network.channel.PhoneFrame
 import com.noxideus.noxivision.core.network.gateway.GatewayTransport
 import com.noxideus.noxivision.core.network.health.HealthChecker
 import com.noxideus.noxivision.core.network.health.HealthProbe
 import com.noxideus.noxivision.platform.AndroidBatteryOptimization
+import com.noxideus.noxivision.platform.AndroidDeviceKey
 import com.noxideus.noxivision.platform.AndroidLocationSource
 import com.noxideus.noxivision.platform.AndroidNetworkMonitor
 import com.noxideus.noxivision.platform.AndroidPermissionChecker
@@ -61,11 +72,19 @@ object AppModule {
     fun sessionTransport(
         client: OkHttpClient,
         healthChecker: HealthChecker,
+        deviceAuth: DeviceAuth,
         @ApplicationScope scope: CoroutineScope,
     ): SessionTransport {
         val log: (String) -> Unit = { Log.d(LOG_TAG, it) }
         return RoutingTransport(
-            channel = ChannelTransport(client = client, scope = scope, log = log),
+            // Signed with the phone's key, and saying which phone tools it runs (PROTOCOL.md §1.8, §1.9).
+            channel = ChannelTransport(
+                client = client,
+                scope = scope,
+                log = log,
+                device = deviceAuth,
+                hello = PhoneFrame.Hello(platform = "android", actions = Assistant.ANDROID_ACTIONS),
+            ),
             gateway = GatewayTransport(client = client, health = healthChecker, scope = scope, log = log),
             health = healthChecker,
             scope = scope,
@@ -79,8 +98,13 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun serverTester(client: OkHttpClient, healthChecker: HealthChecker): ServerTester =
-        ConnectionTester(client, healthChecker)
+    fun serverTester(client: OkHttpClient, healthChecker: HealthChecker, deviceAuth: DeviceAuth): ServerTester =
+        ConnectionTester(client, healthChecker, device = deviceAuth)
+
+    /** Signs requests with the phone's key (PROTOCOL.md §1.9). */
+    @Provides
+    @Singleton
+    fun deviceAuth(key: DeviceKey, clock: Clock): DeviceAuth = DeviceAuth(key, clock)
 
     @Provides
     fun clock(): Clock = Clock(System::currentTimeMillis)
@@ -112,4 +136,16 @@ abstract class PlatformModule {
 
     @Binds
     abstract fun navigator(impl: GoogleMapsNavigator): Navigator
+
+    @Binds
+    abstract fun deviceKey(impl: AndroidDeviceKey): DeviceKey
+
+    @Binds
+    abstract fun phoneActions(impl: AndroidPhoneActions): PhoneActions
+
+    @Binds
+    abstract fun messageFeed(impl: AndroidMessageFeed): MessageFeed
+
+    @Binds
+    abstract fun confirmAlerts(impl: AndroidConfirmAlerts): ConfirmAlerts
 }

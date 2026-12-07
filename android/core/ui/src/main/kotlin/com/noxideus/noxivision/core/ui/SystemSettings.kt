@@ -31,3 +31,51 @@ fun Context.openOverlaySettings() {
         openAppSettings()
     }
 }
+
+/**
+ * Opens the system page where Noxi Vision is given notification access, so the assistant can read
+ * and answer messages from other apps (ARCHITECTURE.md §6.8). Android 11+ opens this app's own
+ * switch; older versions the list of apps.
+ */
+fun Context.openNotificationAccessSettings() {
+    val listener = android.content.ComponentName(packageName, NOTIFICATION_LISTENER).flattenToString()
+    val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+        Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listener)
+    } else {
+        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+    }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        startActivity(intent)
+    } catch (e: ActivityNotFoundException) {
+        try {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: ActivityNotFoundException) {
+            openAppSettings()
+        }
+    }
+}
+
+/** The app's message listener (`app/.../assistant/MessageListener`), named here so this module needs no app class. */
+private const val NOTIFICATION_LISTENER = "com.noxideus.noxivision.assistant.MessageListener"
+
+/** Opens "Alarms and reminders" for this app (Android 12+), so reminders ring on the minute. */
+fun Context.openExactAlarmSettings() {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return openAppSettings()
+    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", packageName, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        startActivity(intent)
+    } catch (e: ActivityNotFoundException) {
+        openAppSettings()
+    }
+}
+
+/** Opens a web page in the browser. */
+fun Context.openWebPage(url: String) {
+    try {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: ActivityNotFoundException) {
+        // No browser: nothing to open it with.
+    }
+}

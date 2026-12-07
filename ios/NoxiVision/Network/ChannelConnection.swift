@@ -9,7 +9,11 @@ import NoxiCore
  * - exponential backoff with jitter, reset on connected; no retry on 401;
  * - a ping every 30 s; a missed pong drops the socket, which reconnects;
  * - connect is idempotent (one socket at a time); callbacks from an older socket are ignored;
- * - a JPEG over 100 000 bytes goes to `POST /upload` first, and over the socket when that fails.
+ * - a JPEG over 100 000 bytes goes to `POST /upload` first, and over the socket when that fails;
+ * - the upgrade and `/upload` are signed with the phone's key (PROTOCOL.md §1.9); a 403 means the
+ *   server takes only paired phones and not this one, retried with backoff;
+ * - the assistant (PROTOCOL.md §1.8): once connected the phone says `hello` (the phone tools it runs),
+ *   and answers prompts and tool calls with `confirm_answer` and `action_result`.
  */
 @MainActor
 final class ChannelConnection: NSObject, ClaudeTransport, URLSessionWebSocketDelegate {
@@ -20,6 +24,10 @@ final class ChannelConnection: NSObject, ClaudeTransport, URLSessionWebSocketDel
     var onConnection: ((ConnectionState) -> Void)?
     var onEvent: ((ServerEvent) -> Void)?
 
+    /** The phone tools this phone runs, said in the `hello` frame once connected. */
+    var actions: [String] = []
+
+    private let device = DeviceKey.shared
     private var urlSession: URLSession!
     private let backoff = Backoff()
     private var endpoint: ServerEndpoint?
@@ -83,6 +91,9 @@ final class ChannelConnection: NSObject, ClaudeTransport, URLSessionWebSocketDel
         request.httpMethod = "POST"
         request.setValue(ChannelTransport.authorizationHeader(token: token), forHTTPHeaderField: "Authorization")
         request.setValue(body.contentType, forHTTPHeaderField: "Content-Type")
+        for (name, value) in device.headers(method: "POST", path: url.path, withKey: false) {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
         do {
             let (_, response) = try await URLSession.shared.upload(for: request, from: body.data)
             return ChannelTransport.isUploadAccepted(statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0)
@@ -93,6 +104,25 @@ final class ChannelConnection: NSObject, ClaudeTransport, URLSessionWebSocketDel
 
     /** Channel mode keeps no conversation on the client. */
     func resetConversation() {}
+
+    /** The user's answer to a `confirm` prompt. False when not connected. */
+    @discardableResult
+    func answerConfirm(id: String, allow: Bool) -> Bool {
+        sendFrame(.confirmAnswer(id: id, allow: allow))
+    }
+
+    /** What came of a phone tool; `text` goes to Claude as the tool's result. */
+    @discardableResult
+    func sendActionResult(id: String, ok: Bool, text: String) -> Bool {
+        sendFrame(.actionResult(id: id, ok: ok, text: text))
+    }
+
+    /** Over the confirmed connection only; false when there is none. */
+    private func sendFrame(_ frame: PhoneFrame) -> Bool {
+        guard let socket, connection == .connected else { return false }
+        socket.send(.string(ChannelCodec.encode(frame))) { _ in }
+        return true
+    }
 
     // MARK: - Socket
 
@@ -109,6 +139,9 @@ final class ChannelConnection: NSObject, ClaudeTransport, URLSessionWebSocketDel
         connection = .connecting(attempt: failures)
         var request = URLRequest(url: url)
         request.setValue(ChannelTransport.authorizationHeader(token: endpoint.token), forHTTPHeaderField: "Authorization")
+        for (name, value) in device.headers(method: "GET", path: url.path, withKey: true) {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
         let task = urlSession.webSocketTask(with: request)
         socket = task
         opened = false
@@ -143,6 +176,9 @@ final class ChannelConnection: NSObject, ClaudeTransport, URLSessionWebSocketDel
             failures = 0
             connection = .connected
             startPinging()
+            if let socket, !actions.isEmpty {
+                socket.send(.string(ChannelCodec.encode(PhoneFrame.hello(platform: "ios", actions: actions)))) { _ in }
+            }
         case .event(let event):
             onEvent?(event)
         case .ignored:

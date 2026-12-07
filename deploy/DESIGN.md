@@ -42,21 +42,23 @@ What it costs:
   answer, and do nothing else). A leaked token is replaced in a few minutes.
 - **It depends on Cloudflare**, and on outbound connections from the box to Cloudflare (port 7844).
 
-**D3. The box's Claude can answer the phone and do nothing else.**
+**D3. The box's Claude answers the phone, and acts only with the owner's yes.** (Until 2026-12-07
+it could answer and do nothing else; D15 and D16 say what changed and why.)
 
 - **Flags** (`bin/run-claude`): `--tools Read` leaves Read as the only built-in tool; MCP tools
-  are not affected. `--permission-mode dontAsk` refuses anything not allowed in advance, without
-  asking.
+  are not affected. `--permission-mode default` asks about anything not allowed in advance, and
+  the channel relays the question to the owner's phone (D15).
 - **Managed settings** (`/etc/claude-code/managed-settings.json` in the image) outrank every other
-  settings file. They allow only the channel's `reply` and `edit_message` tools and Read of the
-  inbox. They deny shell, edit and web tools, disable bypass mode, and turn off claude.ai
-  connectors, so the owner's mail or files never reach this session. They also approve the
-  `noxivision` server from `.mcp.json`.
+  settings file. They allow the channel's `reply` and `edit_message`, the phone's tools (which
+  confirm calls, texts and replies on the phone themselves) and Read of the inbox. They deny
+  shell, edit and web tools, whatever the phone answers, and disable bypass mode. The owner's
+  claude.ai connectors (Gmail, Google Calendar…) are on; each of their tools is asked on the
+  phone. They also approve the `noxivision` server from `.mcp.json`.
 - **Users and files:** the session runs as an unprivileged user with no capabilities. Its working
   folder is read-only, and the channel's code belongs to root.
 
-There are two reasons. Nobody is there to answer a permission prompt; and if the token leaked,
-whoever had it would get a chat with Claude, not a shell.
+If the token leaked, whoever had it would still need a paired phone (D16), and even then would get
+a chat with Claude that asks the owner's phone before it sends or changes anything: never a shell.
 
 **D4. One compose project, one folder.** The service's image holds Bun, Claude Code (both pinned in
 the `Dockerfile`), tmux, the channel and its packages. Beside it run two small containers from
@@ -143,3 +145,24 @@ compared by hash.
 **Never two boxes at once.** Two `cloudflared` with one token share the requests between them, so
 half would go to the other box. `move` stops the old box first, and turns its tunnel off in its
 `.env` once the new box answers.
+
+**D15. Permission prompts go to the phone.** (2026-12-07) The owner wanted Claude to read and send
+email, manage the calendar and act on the phone, each action confirmed "both voice and tap". The
+channel declares `claude/channel/permission`, so Claude Code (2.1.323 and later) sends it each
+prompt it would show in the terminal; the channel sends it to the phone (`confirm`), which shows
+it as a sheet or a notification and reads it out, and the first answer from the phone or the
+terminal wins. No answer in 2 minutes is no. A tool that only reads may be allowed for good from
+the phone; the phone keeps that list and answers those prompts itself. Denied tools (D3) are
+refused before any prompt, so the phone can never allow a shell. A server never approves its
+own tools, so the channel's and the phone's tools are allowed in advance; the phone confirms
+calls, texts and replies itself.
+
+**D16. Only paired phones.** (2026-12-07) With prompts answered from the phone, the token alone
+would be one secret between the internet and the owner's mail. So the channel here runs with
+`NOXIVISION_DEVICE_KEYS=required`: every request from outside the container must also be signed by
+a phone the channel has paired, with a P-256 key kept in the phone's secure hardware (Android
+Keystore, Secure Enclave). The first phone to connect pairs; later ones only while
+`noxivision.sh pair [minutes]` holds pairing open (10 minutes by default). `noxivision.sh devices`
+lists them, `noxivision.sh unpair <id|all>` forgets them. Commands run inside the container
+(`ask`, the health checks) come from 127.0.0.1 and need only the token; the gate reaches the
+channel over the compose network, so a request through the tunnel never counts as local.

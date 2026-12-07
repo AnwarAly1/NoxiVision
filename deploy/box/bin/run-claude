@@ -2,12 +2,15 @@
 # The Claude Code session the supervisor keeps in tmux (deploy/DESIGN.md D3).
 #
 #   --tools Read               the only built-in tool; MCP tools are not affected (docs: cli-reference)
-#   --permission-mode dontAsk  anything not allowed in advance is refused, never asked
+#   --permission-mode default  anything not allowed in advance is asked; the channel relays the
+#                              question to the owner's phone, which answers it (D15). Denied tools
+#                              stay denied, and no answer within 2 minutes is no
 #   --dangerously-load-development-channels server:noxivision
 #                              the channel, from .mcp.json in this folder; Claude Code asks to
 #                              confirm it on every start, and the supervisor answers (D10)
 #
-# What is allowed is in /etc/claude-code/managed-settings.json: the channel's reply and
-# edit_message tools, and Read on the inbox.
+# What is allowed, asked and denied is in /etc/claude-code/managed-settings.json: the channel's
+# tools and Read on the inbox are allowed; shell, edit and web tools are denied; everything else,
+# the owner's claude.ai connectors (Gmail, Google Calendar…) included, is asked on the phone.
 cd /opt/noxivision/work || exit 1
-exec claude --tools Read --permission-mode dontAsk --dangerously-load-development-channels server:noxivision
+exec claude --tools Read --permission-mode default --dangerously-load-development-channels server:noxivision

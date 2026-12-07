@@ -15,10 +15,13 @@ Cloudflare Tunnel ──► gate (Caddy: only the app's paths) ──► channel
 - **No open port.** The box opens the tunnel outward; nothing listens on the internet.
 - **The gate** passes only the paths the app uses (`/health`, `/ws`, `/upload`, `/message`,
   `/activity`) and answers 404 to everything else, including the dashboard and `/token`.
-- **Claude on the box can only answer.** It runs with Read as its only built-in tool and
-  `dontAsk` permissions. Managed settings allow only the channel's `reply` and `edit_message` tools
-  and reading the phone's pictures, and turn off shell, edit, web tools and claude.ai connectors.
-  If the token leaked, whoever had it would get a chat with Claude, not a shell.
+- **Claude on the box acts only with your yes.** It runs with Read as its only built-in tool.
+  Managed settings allow the channel's tools and reading the phone's pictures, and deny shell,
+  edit and web tools. Anything else, such as sending an email from your Gmail connector, is asked
+  on your phone, by voice and on screen, before it runs.
+- **Only your phones.** Besides the token, every request must be signed by a phone the box has
+  paired, with a key kept in the phone's secure hardware. If the token leaked, it would not be
+  enough.
 - **One folder** holds the whole service, so moving it to another box is one command.
 
 ## What you need
@@ -108,6 +111,27 @@ Either way, the tunnel's token ends up on the box without being shown.
 In the app, Settings → Server: address `https://noxivision.example.com` (HTTPS turns on and the
 port becomes 443), and the same token. Test connection, then Connect. It works on mobile data too.
 
+The first phone to connect is paired with the box. For another phone (or the same one after the
+app was deleted), open pairing first, then press Connect on that phone within the time given:
+
+```bash
+deploy/noxivision.sh pair          # 10 minutes; or: pair 30
+deploy/noxivision.sh devices       # the paired phones: id, name, when paired, last seen
+deploy/noxivision.sh unpair 3f9a1c # forget one, by the start of its id (or: unpair all)
+```
+
+A phone that is not paired shows "This phone isn't paired" and keeps retrying, so it connects by
+itself once pairing is open. Settings → Assistant on the phone shows the first 8 digits of its id.
+
+## Email and calendar
+
+Claude on the box uses the connectors of the Claude account it signed in with. Connect Gmail and
+Google Calendar at [claude.ai/settings/connectors](https://claude.ai/settings/connectors) with
+that account, then `deploy/noxivision.sh restart` so the session loads them. Each tool is asked
+on the phone before it runs. For a tool that only reads (searching mail, listing events), answer
+"always" and it stops asking; sending an email or creating an invite asks every time, showing
+what would go out.
+
 Server voice doesn't go through the gate, so the phone reads replies with its own voice (or
 ElevenLabs, with a key in the app).
 
@@ -118,6 +142,8 @@ ElevenLabs, with a key in the app).
 | Is it up? | `deploy/noxivision.sh status` |
 | Logs | `deploy/noxivision.sh logs [lines] [noxivision\|gate\|cloudflared]` |
 | Watch Claude work | `deploy/noxivision.sh attach` (leave with Ctrl-b d) |
+| Pair a new phone | `deploy/noxivision.sh pair [minutes]`, then Connect on the phone |
+| Paired phones | `deploy/noxivision.sh devices`; forget one with `unpair <id\|all>` |
 | Ship a change to the channel | commit, then `deploy/noxivision.sh push` |
 | Undo the last push | `deploy/noxivision.sh rollback` |
 | Restart, stop, start | `deploy/noxivision.sh restart`, `stop`, `start` |
@@ -132,7 +158,8 @@ ElevenLabs, with a key in the app).
   .env                   this box's settings (not secret): port, user ids, cleanup, tunnel
   release/               what the last push sent; release.previous/ is the one before
   state/claude/          SECRET (mode 700): Claude Code's sign-in, settings, conversations,
-                         the channel token, the phone's pictures (deleted after 7 days)
+                         the channel token, the paired phones, the phone's pictures (deleted
+                         after 7 days)
   state/cloudflared/     SECRET: the tunnel's token
 ```
 

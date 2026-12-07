@@ -2,6 +2,7 @@ package com.noxideus.noxivision.core.network.channel
 
 import com.noxideus.noxivision.core.model.ConnectionFailure
 import com.noxideus.noxivision.core.model.ConnectionState
+import com.noxideus.noxivision.core.model.Notice
 import com.noxideus.noxivision.core.model.ServerEndpoint
 import com.noxideus.noxivision.core.model.UnreachableReason
 import com.noxideus.noxivision.core.network.Backoff
@@ -42,6 +43,12 @@ import java.util.Base64
  * - exponential backoff with jitter, reset on connected; no retry on 401;
  * - connect is idempotent (one socket at a time).
  *
+ * The assistant (PROTOCOL.md §1.8): once connected the phone says [hello] (which phone tools it
+ * runs); the server's `confirm`, `confirm_closed` and `action` frames become [ServerEvent]s, and
+ * [answerConfirm], [sendActionResult] and [sendNotice] answer over the same socket. With a
+ * [device] key every request is signed (PROTOCOL.md §1.9); a server that takes only paired phones
+ * answers 403 to others, retried with backoff ([ConnectionFailure.NotPaired]).
+ *
  * Pings come from the [OkHttpClient] (`pingInterval`, 30 s in the app); a missed
  * pong fails the socket, which triggers a reconnect.
  *
@@ -54,6 +61,8 @@ class ChannelTransport(
     private val backoff: Backoff = Backoff(),
     private val handshakeTimeoutMs: Long = DEFAULT_HANDSHAKE_TIMEOUT_MS,
     private val log: (String) -> Unit = {},
+    private val device: DeviceAuth? = null,
+    private val hello: PhoneFrame.Hello? = null,
 ) : ClaudeTransport {
 
     private val lock = Any()
@@ -147,9 +156,11 @@ class ChannelTransport(
             .addFormDataPart("source", message.source.wire)
             .addFormDataPart("image", UPLOAD_FILENAME, jpeg.toRequestBody(JPEG))
             .build()
+        val url = EndpointUrls.upload(base)
         val request = Request.Builder()
-            .url(EndpointUrls.upload(base))
+            .url(url)
             .header("Authorization", "Bearer $token")
+            .signed("POST", url, withKey = false)
             .post(body)
             .build()
         return try {
@@ -171,6 +182,24 @@ class ChannelTransport(
     /** Channel mode keeps no conversation state on the client. */
     override fun resetConversation() = Unit
 
+    override fun answerConfirm(id: String, allow: Boolean): Boolean = sendFrame(PhoneFrame.ConfirmAnswer(id, allow))
+
+    override fun sendActionResult(id: String, ok: Boolean, text: String): Boolean = sendFrame(PhoneFrame.ActionResult(id, ok, text))
+
+    override fun sendNotice(notice: Notice): Boolean = sendFrame(PhoneFrame.NoticeFrame(notice))
+
+    /** Over the confirmed connection only; false when there is none. */
+    private fun sendFrame(frame: PhoneFrame): Boolean = synchronized(lock) {
+        val ws = socket
+        if (ws == null || _connection.value != ConnectionState.Connected) return false
+        ws.send(ChannelCodec.encode(frame)).also { sent -> log("sent ${frame.javaClass.simpleName.lowercase()}${if (sent) "" else " failed"}") }
+    }
+
+    /** The phone's signature for [method] [url] (PROTOCOL.md §1.9); nothing without a key. */
+    private fun Request.Builder.signed(method: String, url: HttpUrl, withKey: Boolean): Request.Builder = apply {
+        device?.headers(method, url.encodedPath, withKey)?.forEach { (name, value) -> header(name, value) }
+    }
+
     private fun openLocked() {
         val ep = endpoint ?: return
         val old = socket
@@ -185,9 +214,11 @@ class ChannelTransport(
             return
         }
         _connection.value = ConnectionState.Connecting(attempt = failures)
+        val url = EndpointUrls.webSocket(base)
         val request = Request.Builder()
-            .url(EndpointUrls.webSocket(base))
+            .url(url)
             .header("Authorization", "Bearer ${ep.token}")
+            .signed("GET", url, withKey = true)
             .build()
         socket = client.newWebSocket(request, Listener(gen))
     }
@@ -260,6 +291,7 @@ class ChannelTransport(
                         failures = 0
                         _connection.value = ConnectionState.Connected
                         log("connected")
+                        hello?.let { webSocket.send(ChannelCodec.encode(it)) }
                     }
                     is ServerFrame.Reply -> emitLocked(
                         ServerEvent.Reply(
@@ -269,6 +301,9 @@ class ChannelTransport(
                         ),
                     )
                     is ServerFrame.Thinking -> emitLocked(ServerEvent.Thinking(frame.text))
+                    is ServerFrame.Confirm -> emitLocked(ServerEvent.ConfirmRequest(frame.prompt))
+                    is ServerFrame.ConfirmClosed -> emitLocked(ServerEvent.ConfirmClosed(frame.id))
+                    is ServerFrame.Action -> emitLocked(ServerEvent.ActionRequest(frame.id, frame.name, frame.args))
                     is ServerFrame.Unknown -> log("ignored frame type '${frame.type}'")
                     is ServerFrame.Malformed -> log("ignored malformed frame: ${frame.reason}")
                 }
@@ -290,6 +325,8 @@ class ChannelTransport(
                 if (gen != generation) return
                 if (response?.code == HTTP_UNAUTHORIZED) {
                     authFailedLocked()
+                } else if (response?.code == HTTP_FORBIDDEN) {
+                    failLocked(ConnectionFailure.NotPaired)
                 } else {
                     failLocked(FailureClassifier.classify(t, response, opened))
                 }
@@ -306,6 +343,7 @@ class ChannelTransport(
         private const val STATUS_CONNECTED = "connected"
         private const val NORMAL_CLOSURE = 1000
         private const val HTTP_UNAUTHORIZED = 401
+        private const val HTTP_FORBIDDEN = 403
         private const val EVENT_BUFFER = 256
         private const val HTTP_NO_CONTENT = 204
 

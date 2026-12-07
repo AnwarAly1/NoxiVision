@@ -50,7 +50,7 @@ class SessionWakeTest {
         val controller = SessionController(
             transport, settings, FakeModesRepository(), permissions, PermissionCoordinator(), FakeNetworkMonitor(), background,
             phone, glassesFrames, FakeGlassesManager(), FakeCodeReader(), stt, output, router, wake, earcons, FakeLocationSource(), FakeNavigator(), FakeClock(now = 1_000),
-            backgroundScope,
+            backgroundScope, AssistantPort.None,
         )
         if (connected) transport.connection.value = ConnectionState.Connected
         controller.onUiStarted()

@@ -20,6 +20,8 @@ public enum ChannelTransport {
     public static let normalClosure = 1000
 
     public static let httpUnauthorized = 401
+    /// A server that takes only paired phones refused this one (PROTOCOL.md §1.9).
+    public static let httpForbidden = 403
     public static let httpNoContent = 204
 
     /// PROTOCOL.md §1.3 (old iOS `SessionViewModel.swift:356`): strictly larger JPEGs use `POST /upload`.
@@ -76,6 +78,12 @@ public enum ChannelTransport {
             return .event(.reply(id: id, text: text, audioUrl: audioUrl))
         case .thinking(let text):
             return .event(.thinking(text: text))
+        case .confirm(let prompt):
+            return .event(.confirmRequest(prompt))
+        case .confirmClosed(let id, _):
+            return .event(.confirmClosed(id: id))
+        case let .action(id, name, args):
+            return .event(.actionRequest(id: id, name: name, args: args))
         case .unknown(let type):
             return .ignored(log: "ignored frame type '\(type)'")
         case .malformed(let reason):
@@ -95,6 +103,7 @@ public enum ChannelTransport {
     /// `opened` whether the socket had opened.
     public static func onFailure(httpStatus: Int?, error: IOErrorInfo, opened: Bool) -> FailureAction {
         if httpStatus == httpUnauthorized { return .authFailed }
+        if httpStatus == httpForbidden { return .retry(.notPaired) }
         return .retry(FailureClassifier.classify(error, httpStatus: httpStatus, opened: opened))
     }
 

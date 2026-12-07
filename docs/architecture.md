@@ -47,6 +47,22 @@ The Gateway path differs from step 4 on: the phone posts `{text, images, convers
 `/chat`, the Gateway runs the Claude API's tool loop with your MCP servers, and returns the text.
 The phone reads it.
 
+## When Claude acts (the assistant)
+
+Between steps 6 and 7, Claude may act:
+
+- **A connector tool** (Gmail, Google Calendar on the Claude account): Claude Code asks permission
+  for it, and the channel sends the question to the phone (`confirm`). The phone shows it, reads it
+  out and listens; your yes or no (`confirm_answer`) goes back to Claude Code, which runs the tool
+  or not.
+- **A phone tool** (`call`, `send_text`, `find_contact`, `set_reminder`, `media`, and on Android
+  `list_messages`, `reply_message`): the channel sends it to the phone (`action`), which asks you
+  first when it reaches someone, runs it, and sends the result back (`action_result`).
+- **On Android**, new messages from the apps you chose go to Claude as they arrive (`notice`).
+
+On the hosted box, each request must also be signed by a paired phone. Details:
+[channel server → The assistant](channel-server.md#the-assistant) and PROTOCOL §1.8–1.9.
+
 The full protocol, with every frame and status code, is in
 [android/docs/PROTOCOL.md](../android/docs/PROTOCOL.md).
 

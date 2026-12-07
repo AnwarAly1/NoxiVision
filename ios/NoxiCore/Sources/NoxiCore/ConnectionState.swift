@@ -55,6 +55,10 @@ public enum ConnectionFailure: Equatable, Hashable, Codable, Sendable {
 
     /// An open connection was closed or broke.
     case dropped
+
+    /// HTTP 403 on the upgrade: the server takes only phones it paired (PROTOCOL.md §1.9), and this
+    /// one is not, or its signature did not check. Retried with backoff: pairing may open meanwhile.
+    case notPaired
 }
 
 public enum UnreachableReason: String, CaseIterable, Codable, Hashable, Sendable {

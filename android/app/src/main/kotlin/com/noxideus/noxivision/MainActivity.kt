@@ -32,6 +32,7 @@ import com.noxideus.noxivision.core.model.isActive
 import com.noxideus.noxivision.core.ui.component.NoxiSplash
 import com.noxideus.noxivision.core.ui.component.splashSteps
 import com.noxideus.noxivision.core.ui.theme.NoxiVisionTheme
+import com.noxideus.noxivision.feature.session.ConfirmationHost
 import com.noxideus.noxivision.feature.session.SessionController
 import com.noxideus.noxivision.navigation.AppNavHost
 import com.noxideus.noxivision.permission.PermissionHost
@@ -85,6 +86,8 @@ class MainActivity : ComponentActivity() {
             NoxiVisionTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     AppNavHost()
+                    // The assistant's confirmations (ARCHITECTURE.md §6.8); a permission asked for an action shows over it.
+                    ConfirmationHost()
                     PermissionHost()
                     // Over the session, which starts underneath while it plays.
                     LaunchSplash(show = splash)

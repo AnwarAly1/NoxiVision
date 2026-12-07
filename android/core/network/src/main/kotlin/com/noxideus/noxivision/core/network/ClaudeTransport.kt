@@ -1,8 +1,10 @@
 package com.noxideus.noxivision.core.network
 
 import com.noxideus.noxivision.core.model.Clock
+import com.noxideus.noxivision.core.model.ConfirmPrompt
 import com.noxideus.noxivision.core.model.ConnectionState
 import com.noxideus.noxivision.core.model.FrameSourceType
+import com.noxideus.noxivision.core.model.Notice
 import com.noxideus.noxivision.core.model.ServerEndpoint
 import com.noxideus.noxivision.core.model.UnreachableReason
 import com.noxideus.noxivision.core.network.health.ServerKind
@@ -27,6 +29,15 @@ sealed interface ServerEvent {
 
     /** Gateway: the `POST /chat` for message [messageId] got no reply (PARITY K5). */
     data class RequestFailed(val messageId: String, val failure: RequestFailure) : ServerEvent
+
+    /** Channel: Claude Code asks whether a tool may run (PROTOCOL.md §1.8). */
+    data class ConfirmRequest(val prompt: ConfirmPrompt) : ServerEvent
+
+    /** Channel: the prompt [id] was answered (here or on another phone) or timed out. */
+    data class ConfirmClosed(val id: String) : ServerEvent
+
+    /** Channel: Claude asks the phone to run one of its tools (PROTOCOL.md §1.8). */
+    data class ActionRequest(val id: String, val name: String, val args: Map<String, String>) : ServerEvent
 }
 
 /** Why a Gateway request got no reply (PROTOCOL.md §2.3, PARITY K5). */
@@ -116,6 +127,15 @@ interface ClaudeTransport {
      * session, so there is nothing to reset.
      */
     fun resetConversation()
+
+    /** Channel: the user's answer to a [ServerEvent.ConfirmRequest]. False when it could not be sent. */
+    fun answerConfirm(id: String, allow: Boolean): Boolean = false
+
+    /** Channel: what came of a [ServerEvent.ActionRequest]; [text] goes to Claude as the tool's result. */
+    fun sendActionResult(id: String, ok: Boolean, text: String): Boolean = false
+
+    /** Channel: a message that arrived on the phone, for Claude to read out. */
+    fun sendNotice(notice: Notice): Boolean = false
 }
 
 /**

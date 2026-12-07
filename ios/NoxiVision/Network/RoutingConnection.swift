@@ -90,6 +90,24 @@ final class RoutingConnection: ClaudeTransport {
         }
     }
 
+    /** The phone tools this phone runs (the Channel server's `hello`, PROTOCOL.md §1.8). */
+    var actions: [String] {
+        get { channel.actions }
+        set { channel.actions = newValue }
+    }
+
+    /** Channel only: the user's answer to Claude Code's prompt. */
+    @discardableResult
+    func answerConfirm(id: String, allow: Bool) -> Bool {
+        route == .channel && channel.answerConfirm(id: id, allow: allow)
+    }
+
+    /** Channel only: what came of a phone tool. */
+    @discardableResult
+    func sendActionResult(id: String, ok: Bool, text: String) -> Bool {
+        route == .channel && channel.sendActionResult(id: id, ok: ok, text: text)
+    }
+
     /** Both: a later Gateway session must not pick up a conversation the user reset. */
     func resetConversation() {
         channel.resetConversation()
