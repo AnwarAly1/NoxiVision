@@ -1,83 +1,74 @@
 # Contributing to Noxi Vision
 
-Thanks for your interest in contributing to Noxi Vision! This guide will help you get started.
+Thanks for your interest. This guide covers how to set up, what to check before a pull request,
+and the conventions the code follows.
 
-## Getting Started
-
-1. **Fork** the repository on GitHub
-2. **Clone** your fork locally:
-   ```bash
-   git clone https://github.com/YOUR-USERNAME/noxivision.git
-   cd noxivision/NoxiVision
-   ```
-3. **Run the setup** to install dependencies:
-   ```bash
-   ./setup.sh
-   ```
-4. **Create a branch** for your changes:
-   ```bash
-   git checkout -b feature/your-feature-name
-   ```
-
-## Project Structure
-
-```
-NoxiVision/
-├── server/           # Node.js gateway server
-│   ├── src/          # TypeScript source
-│   ├── skills/       # Built-in SKILL.md files
-│   └── .env          # API keys (never commit this)
-├── ios/              # Swift iOS app
-│   ├── NoxiVision/ # App source code
-│   └── project.yml   # XcodeGen project definition
-└── setup.sh          # Interactive installer
-```
-
-## Development Workflow
-
-### Gateway Server
+## Getting started
 
 ```bash
-cd server
-npm install
-npm run build    # Compile TypeScript
-npm start        # Start the server
+git clone https://github.com/YOUR-USERNAME/noxivision.git
+cd noxivision
+./setup.sh            # installs the channel server; the Gateway, Android and iOS steps are optional
+git checkout -b feature/your-change
 ```
 
-The server auto-discovers MCP servers from your Claude Desktop config and skills from `SKILL.md` files.
+Read [docs/getting-started.md](docs/getting-started.md) for the full setup, and
+[docs/architecture.md](docs/architecture.md) for how the parts fit together.
 
-### iOS App
+## Repository layout
 
-```bash
-cd ios
-xcodegen generate    # Regenerate Xcode project after changing project.yml
-open NoxiVision.xcodeproj
-# Build with ⌘R (must use physical iPhone, not Simulator)
+```text
+android/    Kotlin + Jetpack Compose app (modules: app, core/*, feature/*, media, wearables, design)
+ios/        Swift + SwiftUI app (NoxiCore package + app target, generated with XcodeGen)
+channel/    Bun channel server: the bridge into a running Claude Code session
+server/     Node.js Gateway: a standalone server that calls the Claude API
+deploy/     Scripts to run the channel server on another machine, with an HTTPS tunnel
+brand/      Logo, icons and splash sources
+docs/       All documentation
 ```
 
-## What to Contribute
+## Checks to run before a pull request
 
-### Good First Issues
+The same checks run in CI (`.github/workflows/ci.yml`).
 
-- Add new built-in skills to `server/skills/`
-- Improve the system prompt for better vision analysis
-- Add new ElevenLabs voice options
-- UI/UX improvements to the iOS app
-- Documentation improvements
+| Part | Command |
+| --- | --- |
+| Android | `cd android && ./gradlew assembleDebug testDebugUnitTest lintDebug :app:compileReleaseKotlin` |
+| iOS core logic | `cd ios/NoxiCore && swift test` (or `docker run --rm -v "$PWD":/src -w /src swift:6.2 swift test`) |
+| iOS app | `cd ios && xcodegen generate && xcodebuild -scheme NoxiVision -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build` |
+| Channel server | `cd channel && bun install && bun build server.ts --target=bun --outdir /tmp/channel-build` |
+| Gateway | `cd server && npm install && npm run build` |
 
-### Feature Ideas
+Android needs JDK 21 and the Android SDK (see [docs/android.md](docs/android.md)); the iOS app
+needs a Mac with Xcode 26 (see [docs/ios.md](docs/ios.md)).
 
-- Android app
-- Additional TTS providers (OpenAI, Google)
-- WebRTC streaming for lower latency
-- Multi-language speech recognition
-- Photo capture mode (high-res snapshots for Claude)
-- Widget for quick access
+## Keeping the two apps aligned
 
-### Adding a Skill
+The Android and iOS apps have the same screens, settings and behavior. A change to one should
+come with the same change to the other, or a note in the pull request saying why not.
 
-1. Create a directory in `server/skills/your-skill-name/`
-2. Add a `SKILL.md` file:
+- Platform-neutral logic lives in `android/core/*` on Android and in `ios/NoxiCore` on iOS. Its
+  unit tests are ported one to one; keep them in step.
+- User-facing text is in `android/app/src/main/res/values/strings.xml` and
+  `ios/NoxiVision/UI/Components/NoxiStrings.swift`. Use the same wording on both.
+- The Meta Wearables Device Access Toolkit (DAT) is new and changes between releases. Don't guess
+  method names: check them in Meta's documentation for the version in use (1.1).
+
+## Code style
+
+**Kotlin.** Follow the official Kotlin style. State flows down from view models as `StateFlow`;
+UI is stateless Compose. New logic that doesn't need Android goes in a `core` module, with tests.
+
+**Swift.** Swift naming conventions. `@MainActor` observable classes for state, SwiftUI views kept
+small. Logic that doesn't need Apple frameworks goes in `NoxiCore`, with tests.
+
+**TypeScript.** ES modules, `const` over `let`, typed code (avoid `any`). In the Gateway, console
+output uses the `c` theme from `console-theme.ts`.
+
+## Adding a Gateway skill
+
+1. Create `server/skills/your-skill-name/SKILL.md`:
+
    ```markdown
    ---
    description: What this skill does
@@ -86,55 +77,32 @@ open NoxiVision.xcodeproj
 
    # Your Skill Name
 
-   Instructions for Claude when this skill is activated...
+   Instructions for Claude when this skill is active...
    ```
-3. Restart the server or call `POST /skills/reload`
-4. The skill appears in Claude's system prompt automatically
 
-## Pull Request Process
+2. Restart the Gateway or call `POST /skills/reload`.
 
-1. **Test your changes** — make sure the server builds cleanly (`npm run build`) and the iOS app compiles
-2. **Update documentation** if you changed behavior or added features
-3. **Keep commits focused** — one logical change per commit
-4. **Write clear commit messages** describing what and why
-5. **Open a PR** against the `main` branch with:
-   - A clear title describing the change
-   - A description of what was changed and why
-   - Screenshots if you changed the UI
+See [docs/gateway-server.md](docs/gateway-server.md) for where else the Gateway looks for skills.
 
-## Code Style
+## Pull requests
 
-### TypeScript (Server)
-
-- Use ES module imports (`import/export`)
-- Prefer `const` over `let`
-- Use TypeScript types — avoid `any` where possible
-- Console output should use the `c` theme from `console-theme.ts`
-
-### Swift (iOS)
-
-- Follow Swift naming conventions (camelCase for variables, PascalCase for types)
-- Use `@Published` for observable state
-- Keep views small — extract subviews when they get long
-- Use the `FrameSource` protocol for new camera sources
-
-## Reporting Issues
-
-- Use GitHub Issues for bug reports and feature requests
-- Include your macOS version, Xcode version, and Node.js version
-- For crashes, include the Xcode console output
-- For server issues, include the terminal output
+1. Run the checks above.
+2. Update the documentation in `docs/` when behavior changes.
+3. Keep commits focused, one logical change each, with a message that says what and why.
+4. Open the pull request against `main` with a clear title, a description, and screenshots for UI
+   changes (both apps when both change).
 
 ## Security
 
-- **Never commit API keys** — they belong in `.env` (git-ignored)
-- **Never commit** `node_modules/`, `DerivedData/`, or `.xcuserstate`
-- Report security vulnerabilities privately via GitHub
+- Never commit API keys, tokens or personal addresses. They belong in git-ignored files:
+  `server/.env`, `~/.claude/channels/noxivision/.env`, `deploy/local.env`,
+  `ios/Config/Local.xcconfig`, `android/local.properties`.
+- Never commit `.mcp.json` (it holds a path on your machine); `.mcp.json.example` is the template.
+- Report security issues privately, through GitHub's private vulnerability reporting, not in a
+  public issue.
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the MIT License.
-
----
-
-Questions? Open an issue or reach out to [@mrdulasolutions](https://github.com/mrdulasolutions).
+By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).
+Noxi Vision is built on [VisionClaude](https://github.com/mrdulasolutions/visionclaude) by MR Dula
+Solutions; the license keeps the original copyright notice.

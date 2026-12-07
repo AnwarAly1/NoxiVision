@@ -1,0 +1,114 @@
+# Builds and tests every part of Noxi Vision on each push and pull request.
+# No secrets are used: the apps build in Meta's Developer Mode (ids "0"), unsigned.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android (build, unit tests, lint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK path
+        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
+      - name: Build, test, lint
+        run: ./gradlew assembleDebug testDebugUnitTest lintDebug :app:compileReleaseKotlin --continue
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-reports
+          path: |
+            android/**/build/reports/tests/
+            android/**/build/reports/lint-results-*.html
+          if-no-files-found: ignore
+
+  noxicore:
+    name: iOS core logic (swift test on Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: swift:6.2
+    defaults:
+      run:
+        working-directory: ios/NoxiCore
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+
+  ios:
+    name: iOS app (xcodebuild, unsigned)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate the Xcode project
+        run: xcodegen generate
+      - name: NoxiCore tests (macOS)
+        working-directory: ios/NoxiCore
+        run: swift test
+      - name: Build for a device, without signing
+        run: |
+          xcodebuild \
+            -project NoxiVision.xcodeproj \
+            -scheme NoxiVision \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+  channel:
+    name: Channel server (Bun type check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: channel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Bundle (fails on syntax and import errors)
+        run: bun build server.ts --target=bun --outdir "$RUNNER_TEMP/channel-build"
+
+  gateway:
+    name: Gateway server (TypeScript build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-audit --no-fund
+      - run: npm run build

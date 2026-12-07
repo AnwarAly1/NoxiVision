@@ -1,589 +1,317 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # ═══════════════════════════════════════════════════════════════════════
-# Noxi Vision Setup — Interactive installer for the Noxi Vision system
+# Noxi Vision setup: checks the tools, sets up the channel server for
+# Claude Code, and optionally the Gateway, the Android app and the iOS app.
+#
+#   ./setup.sh            interactive
+#   ./setup.sh --help
+#
+# Runs on macOS and Linux (bash 3.2 or later). It never prints a secret:
+# keys are read without echo and written to git-ignored files only.
 # ═══════════════════════════════════════════════════════════════════════
 
-set -e
+set -euo pipefail
 
-# ── Colors ──────────────────────────────────────────────────────────────
-# Anthropic orange palette
-ACCENT='\033[38;2;210;218;229m'   # Graphite: the pale steel accent
-ACCENT_DIM='\033[38;2;172;173;175m'  # the ink at .70
-INK='\033[38;2;233;233;235m'
-ACCENT_TEXT='\033[38;2;194;207;224m'
-WHITE='\033[1;37m'
-GRAY='\033[0;90m'
-GREEN='\033[0;32m'
-RED='\033[0;31m'
-YELLOW='\033[1;33m'
-CYAN='\033[0;36m'
-BOLD='\033[1m'
-DIM='\033[2m'
-RESET='\033[0m'
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+STATE_DIR="$HOME/.claude/channels/noxivision"
+PORT=18790
+OS="$(uname -s)"
 
-# ── Helpers ─────────────────────────────────────────────────────────────
-print_accent() { echo -e "${ACCENT}$1${RESET}"; }
-print_step() { echo -e "\n${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"; echo -e "${WHITE}  $1${RESET}"; echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"; }
-print_ok() { echo -e "  ${GREEN}✓${RESET} $1"; }
-print_fail() { echo -e "  ${RED}✗${RESET} $1"; }
-print_warn() { echo -e "  ${YELLOW}⚠${RESET} $1"; }
-print_info() { echo -e "  ${CYAN}→${RESET} $1"; }
-print_dim() { echo -e "  ${DIM}$1${RESET}"; }
+# ── Colors (Graphite) ───────────────────────────────────────────────────
+if [ -t 1 ]; then
+    ACCENT='\033[38;2;210;218;229m'
+    ACCENT_DIM='\033[38;2;172;173;175m'
+    ACCENT_TEXT='\033[38;2;194;207;224m'
+    INK='\033[38;2;233;233;235m'
+    WHITE='\033[1;37m'
+    GRAY='\033[0;90m'
+    GREEN='\033[0;32m'
+    RED='\033[0;31m'
+    YELLOW='\033[1;33m'
+    CYAN='\033[0;36m'
+    DIM='\033[2m'
+    RESET='\033[0m'
+else
+    ACCENT='' ACCENT_DIM='' ACCENT_TEXT='' INK='' WHITE='' GRAY='' GREEN='' RED='' YELLOW='' CYAN='' DIM='' RESET=''
+fi
 
-prompt_input() {
-    echo -ne "  ${ACCENT_TEXT}▸${RESET} $1 "
-    read -r REPLY
-    echo "$REPLY"
+step() {
+    printf '\n%b%s%b\n' "$ACCENT" "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" "$RESET"
+    printf '%b  %s%b\n' "$WHITE" "$1" "$RESET"
+    printf '%b%s%b\n' "$ACCENT" "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" "$RESET"
 }
+ok()   { printf '  %b✓%b %b\n' "$GREEN" "$RESET" "$1"; }
+fail() { printf '  %b✗%b %b\n' "$RED" "$RESET" "$1"; }
+warn() { printf '  %b!%b %b\n' "$YELLOW" "$RESET" "$1"; }
+info() { printf '  %b→%b %b\n' "$CYAN" "$RESET" "$1"; }
+dim()  { printf '  %b%b%b\n' "$DIM" "$1" "$RESET"; }
+have() { command -v "$1" >/dev/null 2>&1; }
 
-prompt_confirm() {
-    echo -ne "  ${ACCENT_TEXT}▸${RESET} $1 ${DIM}[Y/n]${RESET} "
-    read -r REPLY
-    case "$REPLY" in
-        [nN][oO]|[nN]) return 1 ;;
-        *) return 0 ;;
+# Yes unless the answer starts with n. Without a terminal, the default.
+confirm() {
+    local answer default=${2:-y}
+    if [ ! -t 0 ]; then [ "$default" = y ]; return; fi
+    if [ "$default" = y ]; then
+        printf '  %b▸%b %s %b[Y/n]%b ' "$ACCENT_TEXT" "$RESET" "$1" "$DIM" "$RESET"
+    else
+        printf '  %b▸%b %s %b[y/N]%b ' "$ACCENT_TEXT" "$RESET" "$1" "$DIM" "$RESET"
+    fi
+    read -r answer || answer=
+    case "$answer" in
+        [nN]*) return 1 ;;
+        [yY]*) return 0 ;;
+        *) [ "$default" = y ] ;;
     esac
 }
 
-prompt_secret() {
-    echo -ne "  ${ACCENT_TEXT}▸${RESET} $1 "
-    read -rs REPLY
-    echo ""
-    echo "$REPLY"
+# Reads a line into the variable named $1, with prompt $2.
+ask() {
+    local __value
+    printf '  %b▸%b %s ' "$ACCENT_TEXT" "$RESET" "$2"
+    read -r __value || __value=
+    printf -v "$1" '%s' "$__value"
 }
 
-spin() {
-    local pid=$1
-    local msg=$2
-    local spinstr='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
-    local i=0
-    while kill -0 "$pid" 2>/dev/null; do
-        local c=${spinstr:i%${#spinstr}:1}
-        echo -ne "\r  ${ACCENT}${c}${RESET} ${msg}"
-        i=$((i + 1))
-        sleep 0.1
-    done
-    wait "$pid"
-    return $?
+# Reads a secret into the variable named $1, without echo.
+ask_secret() {
+    local __value
+    printf '  %b▸%b %s %b(nothing shows as you type)%b ' "$ACCENT_TEXT" "$RESET" "$2" "$DIM" "$RESET"
+    read -rs __value || __value=
+    echo
+    printf -v "$1" '%s' "$__value"
 }
 
-# ── ASCII Logo ──────────────────────────────────────────────────────────
-show_logo() {
-    echo ""
-    echo -e "${INK}       ███╗   ██╗ ██████╗ ██╗  ██╗██╗${RESET} ${ACCENT}✦${RESET}"
-    echo -e "${INK}       ████╗  ██║██╔═══██╗╚██╗██╔╝██║${RESET}"
-    echo -e "${INK}       ██╔██╗ ██║██║   ██║ ╚███╔╝ ██║${RESET}"
-    echo -e "${INK}       ██║╚██╗██║██║   ██║ ██╔██╗ ██║${RESET}"
-    echo -e "${INK}       ██║ ╚████║╚██████╔╝██╔╝ ██╗██║${RESET}"
-    echo -e "${INK}       ╚═╝  ╚═══╝ ╚═════╝ ╚═╝  ╚═╝╚═╝${RESET}"
-    echo ""
-    echo -e "${ACCENT_DIM}       ██╗   ██╗██╗███████╗██╗ ██████╗ ███╗   ██╗${RESET}"
-    echo -e "${ACCENT_DIM}       ██║   ██║██║██╔════╝██║██╔═══██╗████╗  ██║${RESET}"
-    echo -e "${ACCENT_DIM}       ██║   ██║██║███████╗██║██║   ██║██╔██╗ ██║${RESET}"
-    echo -e "${ACCENT_DIM}       ╚██╗ ██╔╝██║╚════██║██║██║   ██║██║╚██╗██║${RESET}"
-    echo -e "${ACCENT_DIM}        ╚████╔╝ ██║███████║██║╚██████╔╝██║ ╚████║${RESET}"
-    echo -e "${ACCENT_DIM}         ╚═══╝  ╚═╝╚══════╝╚═╝ ╚═════╝ ╚═╝  ╚═══╝${RESET}"
-    echo ""
-    echo -e "${GRAY}        ───────────────────────────────────────────${RESET}"
-    echo -e "${WHITE}       Let Claude see the world through your eyes${RESET}"
-    echo -e "${GRAY}        ───────────────────────────────────────────${RESET}"
-    echo ""
-    echo -e "${DIM}       Based on VisionClaude by MR Dula Solutions (MIT)${RESET}"
-    echo -e "${DIM}       ${CYAN}github.com/mrdulasolutions/visionclaude${RESET}"
-    echo ""
-    echo -e "${DIM}        This project is not affiliated with, endorsed${RESET}"
-    echo -e "${DIM}        by, or officially connected to Anthropic, PBC${RESET}"
-    echo -e "${DIM}        or Meta Platforms, Inc. Claude is a trademark${RESET}"
-    echo -e "${DIM}        of Anthropic. Meta and Ray-Ban are trademarks${RESET}"
-    echo -e "${DIM}        of Meta Platforms, Inc.${RESET}"
-    echo ""
+# Sets KEY=value in the env file $1 (created owner-only), replacing an existing KEY line.
+set_env_value() {
+    local file=$1 key=$2 value=$3 tmp
+    (umask 077 && touch "$file")
+    tmp="$(mktemp "${file}.XXXXXX")"
+    grep -v "^${key}=" "$file" >"$tmp" 2>/dev/null || true
+    printf '%s=%s\n' "$key" "$value" >>"$tmp"
+    chmod 600 "$tmp"
+    mv "$tmp" "$file"
 }
 
-# ── Welcome ─────────────────────────────────────────────────────────────
-show_welcome() {
-    echo -e "${ACCENT}  This installer will set up:${RESET}"
-    echo ""
-    echo -e "  ${WHITE}1.${RESET} ${ACCENT_TEXT}Claude Gateway Server${RESET} ${DIM}(Node.js — runs on your Mac)${RESET}"
-    echo -e "     ${DIM}Connects Claude API + your MCP tools (email, calendar, etc.)${RESET}"
-    echo ""
-    echo -e "  ${WHITE}2.${RESET} ${ACCENT_TEXT}Noxi Vision iOS app${RESET} ${DIM}(Swift — runs on your iPhone)${RESET}"
-    echo -e "     ${DIM}Camera + voice → Claude sees & speaks back${RESET}"
-    echo ""
-    echo -e "${GRAY}  ─────────────────────────────────────────────────────────${RESET}"
-    echo ""
-}
-
-# ═══════════════════════════════════════════════════════════════════════
-# STEP 1: Check System Dependencies
-# ═══════════════════════════════════════════════════════════════════════
-check_dependencies() {
-    print_step "Step 1/5 — Checking Dependencies"
-    echo ""
-
-    local all_good=true
-
-    # macOS
-    if [[ "$(uname)" == "Darwin" ]]; then
-        print_ok "macOS detected ($(sw_vers -productVersion))"
+lan_ip() {
+    local ip=""
+    if [ "$OS" = Darwin ]; then
+        ip="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)"
     else
-        print_fail "macOS required — this setup is for Mac only"
-        exit 1
+        ip="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+        [ -n "$ip" ] || ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}' || true)"
     fi
+    printf '%s' "${ip:-your-computer-ip}"
+}
 
-    # Node.js
-    if command -v node &>/dev/null; then
-        local node_version
-        node_version=$(node -v)
-        local major
-        major=$(echo "$node_version" | sed 's/v//' | cut -d. -f1)
-        if (( major >= 18 )); then
-            print_ok "Node.js ${node_version}"
+usage() {
+    sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+logo() {
+    echo
+    printf '%b       ███╗   ██╗ ██████╗ ██╗  ██╗██╗%b\n' "$INK" "$RESET"
+    printf '%b       ████╗  ██║██╔═══██╗╚██╗██╔╝██║%b\n' "$INK" "$RESET"
+    printf '%b       ██╔██╗ ██║██║   ██║ ╚███╔╝ ██║%b\n' "$INK" "$RESET"
+    printf '%b       ██║╚██╗██║██║   ██║ ██╔██╗ ██║%b\n' "$INK" "$RESET"
+    printf '%b       ██║ ╚████║╚██████╔╝██╔╝ ██╗██║%b\n' "$INK" "$RESET"
+    printf '%b       ╚═╝  ╚═══╝ ╚═════╝ ╚═╝  ╚═╝╚═╝%b\n' "$INK" "$RESET"
+    printf '%b                 V I S I O N%b\n' "$ACCENT_DIM" "$RESET"
+    echo
+    printf '%b       Let Claude see the world through your eyes%b\n' "$WHITE" "$RESET"
+    printf '%b       Built on VisionClaude by MR Dula Solutions (MIT)%b\n' "$DIM" "$RESET"
+    printf '%b       github.com/mrdulasolutions/visionclaude%b\n' "$GRAY" "$RESET"
+    echo
+}
+
+# ── 1. Tools ────────────────────────────────────────────────────────────
+check_tools() {
+    step "1. Tools"
+    if have bun; then ok "Bun $(bun --version 2>/dev/null)"; else
+        fail "Bun is missing: the channel server needs it"
+        info "Install: ${CYAN}curl -fsSL https://bun.sh/install | bash${RESET}, then open a new terminal"
+    fi
+    if have claude; then ok "Claude Code"; else
+        fail "Claude Code is missing"
+        info "Install: ${CYAN}npm install -g @anthropic-ai/claude-code${RESET}, then run ${CYAN}claude${RESET} once to sign in"
+    fi
+    if have node; then ok "Node.js $(node --version) (for the Gateway)"; else
+        dim "Node.js not found: only the Gateway needs it"
+    fi
+    if have java && java -version 2>&1 | grep -q 'version "21'; then ok "JDK 21 (for the Android app)"; else
+        dim "JDK 21 not found on PATH: only building the Android app needs it (or set JAVA_HOME)"
+    fi
+    if [ "$OS" = Darwin ]; then
+        if have xcodebuild; then ok "$(xcodebuild -version 2>/dev/null | head -n 1) (for the iOS app)"; else
+            dim "Xcode not found: only building the iOS app needs it"
+        fi
+        if have xcodegen; then ok "XcodeGen"; else
+            dim "XcodeGen not found: ${CYAN}brew install xcodegen${RESET} (iOS app only)"
+        fi
+    fi
+}
+
+# ── 2. Channel server ───────────────────────────────────────────────────
+setup_channel() {
+    step "2. Channel server (Claude Code)"
+    if ! have bun; then
+        warn "Skipped: install Bun first, then run ./setup.sh again"
+        return
+    fi
+    (cd "$ROOT/channel" && bun install --no-summary >/dev/null) && ok "Channel dependencies installed"
+
+    local server="$ROOT/channel/server.ts" mcp="$ROOT/.mcp.json"
+    # Adds or updates the "noxivision" entry, keeping any other servers in the file.
+    MCP_FILE="$mcp" SERVER_PATH="$server" bun -e '
+        const fs = require("fs");
+        const file = process.env.MCP_FILE;
+        let config = {};
+        try { config = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
+        config.mcpServers = config.mcpServers ?? {};
+        config.mcpServers.noxivision = { command: "bun", args: ["run", process.env.SERVER_PATH] };
+        fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
+    '
+    ok ".mcp.json points Claude Code at ${DIM}channel/server.ts${RESET}"
+
+    mkdir -p "$STATE_DIR"
+    chmod 700 "$STATE_DIR" 2>/dev/null || true
+    if [ -f "$STATE_DIR/.env" ] && grep -q '^ELEVENLABS_API_KEY=.' "$STATE_DIR/.env"; then
+        ok "Server voice: an ElevenLabs key is already saved"
+    elif confirm "Add an ElevenLabs key, so the server reads replies in a natural voice? (optional)" n; then
+        local key
+        ask_secret key "ElevenLabs API key:"
+        if [ -n "$key" ]; then
+            set_env_value "$STATE_DIR/.env" ELEVENLABS_API_KEY "$key"
+            ok "Saved in ${DIM}~/.claude/channels/noxivision/.env${RESET}"
+        fi
+        key=
+    else
+        dim "No server voice: the phone reads replies (add a key later on the dashboard or in the app)"
+    fi
+}
+
+# ── 3. Gateway (optional) ───────────────────────────────────────────────
+setup_gateway() {
+    step "3. Gateway (optional: the Claude API instead of Claude Code)"
+    if ! confirm "Set up the Gateway?" n; then
+        dim "Skipped. See docs/gateway-server.md to set it up later"
+        return
+    fi
+    if ! have node || ! have npm; then
+        warn "Skipped: the Gateway needs Node.js 20 or later"
+        return
+    fi
+    local env="$ROOT/server/.env"
+    if [ ! -f "$env" ]; then
+        (umask 077 && cp "$ROOT/server/.env.example" "$env")
+        ok "Created server/.env from .env.example"
+    fi
+    if grep -q '^ANTHROPIC_API_KEY=sk-ant-\.\.\.$' "$env" || ! grep -q '^ANTHROPIC_API_KEY=.' "$env"; then
+        local key
+        ask_secret key "Claude API key (from console.anthropic.com):"
+        if [ -n "$key" ]; then set_env_value "$env" ANTHROPIC_API_KEY "$key"; ok "API key saved in server/.env"; fi
+        key=
+    else
+        ok "An API key is already in server/.env"
+    fi
+    if ! grep -q '^GATEWAY_API_KEY=.' "$env" && confirm "Protect the Gateway with a key the app must send? (recommended)" y; then
+        set_env_value "$env" GATEWAY_API_KEY "$(LC_ALL=C tr -dc 'a-f0-9' </dev/urandom | head -c 32)"
+        ok "GATEWAY_API_KEY generated in server/.env: enter it in the app (Settings → Server → Gateway key)"
+    fi
+    (cd "$ROOT/server" && npm install --no-audit --no-fund >/dev/null && npm run build >/dev/null) \
+        && ok "Gateway built: ${CYAN}cd server && npm start${RESET}" \
+        || fail "The Gateway build failed: run ${CYAN}cd server && npm install && npm run build${RESET} to see why"
+}
+
+# ── 4. Android app (optional) ───────────────────────────────────────────
+setup_android() {
+    step "4. Android app (optional)"
+    if ! confirm "Build the Android app now?" n; then
+        dim "Skipped. See docs/android.md"
+        return
+    fi
+    local props="$ROOT/android/local.properties" sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+    if [ -z "$sdk" ]; then
+        if [ -d "$HOME/Android/Sdk" ]; then sdk="$HOME/Android/Sdk"; elif [ -d "$HOME/Library/Android/sdk" ]; then sdk="$HOME/Library/Android/sdk"; fi
+    fi
+    if [ ! -f "$props" ] || ! grep -q '^sdk.dir=' "$props"; then
+        if [ -z "$sdk" ]; then
+            ask sdk "Path of your Android SDK:"
+        fi
+        if [ -z "$sdk" ] || [ ! -d "$sdk" ]; then
+            fail "No Android SDK found: install Android Studio, or set ANDROID_HOME"
+            return
+        fi
+        printf 'sdk.dir=%s\n' "$sdk" >>"$props"
+        ok "android/local.properties points at the SDK"
+    fi
+    info "Building (the first build downloads Gradle, the SDK parts and ~330 MB of voice model)…"
+    if (cd "$ROOT/android" && ./gradlew assembleDebug -q); then
+        ok "APK: ${DIM}android/app/build/outputs/apk/debug/app-debug.apk${RESET}"
+        if have adb && adb get-state >/dev/null 2>&1 && confirm "A phone is connected over USB. Install the app on it?" y; then
+            (cd "$ROOT/android" && ./gradlew installDebug -q) && ok "Installed on the phone"
+        fi
+    else
+        fail "The build failed: see the output above, and docs/android.md"
+    fi
+}
+
+# ── 5. iOS app (optional, macOS) ────────────────────────────────────────
+setup_ios() {
+    [ "$OS" = Darwin ] || return 0
+    step "5. iOS app (optional)"
+    if ! confirm "Prepare the Xcode project now?" n; then
+        dim "Skipped. See docs/ios.md"
+        return
+    fi
+    if ! have xcodegen; then
+        if have brew && confirm "Install XcodeGen with Homebrew?" y; then brew install xcodegen; else
+            fail "XcodeGen is needed: ${CYAN}brew install xcodegen${RESET}"
+            return
+        fi
+    fi
+    local local_cfg="$ROOT/ios/Config/Local.xcconfig" team
+    if [ ! -f "$local_cfg" ]; then
+        cp "$ROOT/ios/Config/Local.example.xcconfig" "$local_cfg"
+        ask team "Your Apple team ID (Xcode → Settings → Accounts; Enter to set it later in Xcode):"
+        if [ -n "$team" ]; then
+            sed -e "s/^DEVELOPMENT_TEAM = .*/DEVELOPMENT_TEAM = $team/" "$local_cfg" >"$local_cfg.tmp" && mv "$local_cfg.tmp" "$local_cfg"
         else
-            print_fail "Node.js ${node_version} — version 18+ required"
-            all_good=false
+            sed -e 's/^DEVELOPMENT_TEAM = .*/DEVELOPMENT_TEAM =/' "$local_cfg" >"$local_cfg.tmp" && mv "$local_cfg.tmp" "$local_cfg"
         fi
-    else
-        print_fail "Node.js not found"
-        print_info "Install: ${CYAN}brew install node${RESET}"
-        all_good=false
+        ok "ios/Config/Local.xcconfig created"
     fi
-
-    # npm
-    if command -v npm &>/dev/null; then
-        print_ok "npm $(npm -v)"
-    else
-        print_fail "npm not found (comes with Node.js)"
-        all_good=false
-    fi
-
-    # Xcode
-    if command -v xcodebuild &>/dev/null; then
-        local xcode_version
-        xcode_version=$(xcodebuild -version 2>/dev/null | head -1 || echo "Unknown")
-        print_ok "Xcode: ${xcode_version}"
-    else
-        print_warn "Xcode not found — needed only for iOS app"
-        print_info "Install from the Mac App Store"
-    fi
-
-    # Xcode CLI tools
-    if xcode-select -p &>/dev/null; then
-        print_ok "Xcode Command Line Tools"
-    else
-        print_warn "Xcode CLI tools not installed"
-        print_info "Install: ${CYAN}xcode-select --install${RESET}"
-    fi
-
-    # XcodeGen
-    if command -v xcodegen &>/dev/null; then
-        print_ok "XcodeGen $(xcodegen --version 2>/dev/null || echo "")"
-    else
-        print_warn "XcodeGen not found — needed only for iOS app"
-        print_info "Install: ${CYAN}brew install xcodegen${RESET}"
-    fi
-
-    # Check for Anthropic API key in environment
-    if [[ -n "$ANTHROPIC_API_KEY" ]]; then
-        print_ok "ANTHROPIC_API_KEY found in environment"
-    else
-        print_dim "ANTHROPIC_API_KEY not in environment (will prompt later)"
-    fi
-
-    echo ""
-
-    if [[ "$all_good" == false ]]; then
-        print_fail "Missing required dependencies. Please install them and re-run."
-        echo ""
-
-        if ! command -v node &>/dev/null; then
-            echo -e "  ${ACCENT}Install Node.js:${RESET}"
-            echo -e "    ${CYAN}brew install node${RESET}"
-            echo -e "    ${DIM}— or download from https://nodejs.org${RESET}"
-            echo ""
-        fi
-
-        if prompt_confirm "Install missing dependencies with Homebrew?"; then
-            echo ""
-            if ! command -v brew &>/dev/null; then
-                print_fail "Homebrew not found. Install it first:"
-                echo -e "    ${CYAN}/bin/bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\"${RESET}"
-                exit 1
-            fi
-
-            if ! command -v node &>/dev/null; then
-                print_info "Installing Node.js..."
-                brew install node 2>&1 | tail -1
-                print_ok "Node.js installed"
-            fi
-        else
-            exit 1
-        fi
-    fi
+    (cd "$ROOT/ios" && xcodegen generate --quiet) && ok "Generated ios/NoxiVision.xcodeproj"
+    if confirm "Open it in Xcode?" y; then open "$ROOT/ios/NoxiVision.xcodeproj"; fi
 }
 
-# ═══════════════════════════════════════════════════════════════════════
-# STEP 2: Configure API Key
-# ═══════════════════════════════════════════════════════════════════════
-configure_api_key() {
-    print_step "Step 2/5 — Anthropic API Key"
-    echo ""
-
-    local api_key=""
-
-    # Check existing .env
-    if [[ -f "$SCRIPT_DIR/server/.env" ]]; then
-        local existing_key
-        existing_key=$(grep "^ANTHROPIC_API_KEY=" "$SCRIPT_DIR/server/.env" 2>/dev/null | cut -d= -f2-)
-        if [[ -n "$existing_key" && "$existing_key" != "sk-ant-..." ]]; then
-            local masked="${existing_key:0:12}...${existing_key: -4}"
-            print_ok "API key found in .env: ${DIM}${masked}${RESET}"
-            if prompt_confirm "Keep this API key?"; then
-                return 0
-            fi
-        fi
-    fi
-
-    # Check environment
-    if [[ -n "$ANTHROPIC_API_KEY" ]]; then
-        local masked="${ANTHROPIC_API_KEY:0:12}...${ANTHROPIC_API_KEY: -4}"
-        print_ok "API key found in environment: ${DIM}${masked}${RESET}"
-        if prompt_confirm "Use this API key?"; then
-            api_key="$ANTHROPIC_API_KEY"
-        fi
-    fi
-
-    # Prompt for key
-    if [[ -z "$api_key" ]]; then
-        echo -e "  ${WHITE}You need an Anthropic API key to use Noxi Vision.${RESET}"
-        echo -e "  ${DIM}Get one at: ${CYAN}https://console.anthropic.com/settings/keys${RESET}"
-        echo ""
-        api_key=$(prompt_secret "Enter your Anthropic API key:")
-
-        if [[ -z "$api_key" ]]; then
-            print_fail "No API key provided. You can add it later in server/.env"
-            api_key="sk-ant-..."
-        fi
-    fi
-
-    # Validate key format
-    if [[ "$api_key" == sk-ant-* ]]; then
-        print_ok "API key format looks valid"
-    elif [[ "$api_key" != "sk-ant-..." ]]; then
-        print_warn "API key doesn't start with 'sk-ant-' — double-check it"
-    fi
-
-    # Write .env
-    cat > "$SCRIPT_DIR/server/.env" << EOF
-ANTHROPIC_API_KEY=${api_key}
-PORT=18790
-EOF
-
-    print_ok "API key saved to server/.env"
-
-    # ElevenLabs TTS (optional)
-    echo ""
-    echo -e "  ${ACCENT}Optional: ElevenLabs TTS${RESET}"
-    echo -e "  ${DIM}For natural-sounding voice responses (much better than Apple TTS)${RESET}"
-    echo -e "  ${DIM}Get a key at: ${CYAN}https://elevenlabs.io/app/settings/api-keys${RESET}"
-    echo ""
-
-    if prompt_confirm "Add an ElevenLabs API key for premium voice?"; then
-        local eleven_key
-        eleven_key=$(prompt_secret "Enter your ElevenLabs API key:")
-        if [[ -n "$eleven_key" ]]; then
-            print_ok "ElevenLabs key saved — enter it in the iOS app Settings → Voice"
-            print_dim "Default voice: Rachel (21m00Tcm4TlvDq8ikWAM)"
-            echo ""
-            echo -e "  ${DIM}To change the voice, browse voices at:${RESET}"
-            echo -e "  ${CYAN}https://elevenlabs.io/app/voice-library${RESET}"
-        fi
-    else
-        print_dim "Skipped — the app will use Apple's built-in TTS (can upgrade later in Settings)"
-    fi
+# ── Summary ─────────────────────────────────────────────────────────────
+summary() {
+    step "Ready"
+    echo
+    printf '  %bStart Claude Code with the channel, from this folder:%b\n\n' "$WHITE" "$RESET"
+    printf '    %bcd "%s"%b\n' "$CYAN" "$ROOT" "$RESET"
+    printf '    %bclaude --dangerously-load-development-channels "server:noxivision"%b\n\n' "$CYAN" "$RESET"
+    printf '  %bThen, in the app → Settings → Server:%b\n\n' "$WHITE" "$RESET"
+    printf '    Address   %b%s%b\n' "$ACCENT_TEXT" "$(lan_ip)" "$RESET"
+    printf '    Port      %b%s%b\n' "$ACCENT_TEXT" "$PORT" "$RESET"
+    printf '    Token     %bon the dashboard: http://localhost:%s%b\n\n' "$ACCENT_TEXT" "$PORT" "$RESET"
+    dim "Docs: docs/getting-started.md · Problems: docs/troubleshooting.md"
+    echo
 }
 
-# ═══════════════════════════════════════════════════════════════════════
-# STEP 3: Build Gateway Server
-# ═══════════════════════════════════════════════════════════════════════
-build_server() {
-    print_step "Step 3/5 — Building Gateway Server"
-    echo ""
-
-    cd "$SCRIPT_DIR/server"
-
-    # Install dependencies
-    print_info "Installing npm dependencies..."
-    npm install --silent 2>&1 | tail -1 &
-    spin $! "Installing dependencies..."
-    echo -e "\r  ${GREEN}✓${RESET} Dependencies installed              "
-
-    # Build TypeScript
-    print_info "Compiling TypeScript..."
-    npx tsc 2>&1 &
-    spin $! "Compiling TypeScript..."
-    local exit_code=$?
-    if [[ $exit_code -eq 0 ]]; then
-        echo -e "\r  ${GREEN}✓${RESET} TypeScript compiled successfully    "
-    else
-        echo -e "\r  ${RED}✗${RESET} TypeScript compilation failed       "
-        echo ""
-        print_fail "Build failed. Run manually to see errors:"
-        echo -e "    ${CYAN}cd server && npx tsc${RESET}"
-        exit 1
-    fi
-
-    # Check MCP config
-    local mcp_config="$HOME/Library/Application Support/Claude/claude_desktop_config.json"
-    if [[ -f "$mcp_config" ]]; then
-        local server_count
-        server_count=$(python3 -c "import json; d=json.load(open('$mcp_config')); print(len(d.get('mcpServers',{})))" 2>/dev/null || echo "0")
-        print_ok "Found Claude Desktop config with ${server_count} MCP server(s)"
-    else
-        print_warn "No Claude Desktop config found — gateway will work without MCP tools"
-        print_dim "MCP servers can be added later via Claude Desktop settings"
-    fi
-
-    echo ""
-    print_ok "Gateway server built successfully"
-
-    cd "$SCRIPT_DIR"
-}
-
-# ═══════════════════════════════════════════════════════════════════════
-# STEP 4: Build iOS App (Optional)
-# ═══════════════════════════════════════════════════════════════════════
-build_ios() {
-    print_step "Step 4/5 — iOS App Setup"
-    echo ""
-
-    if ! command -v xcodebuild &>/dev/null; then
-        print_warn "Xcode not installed — skipping iOS build"
-        print_info "Install Xcode from the App Store to build the iOS app"
-        return 0
-    fi
-
-    if ! prompt_confirm "Set up the iOS app? (requires Xcode)"; then
-        print_dim "Skipping iOS setup. You can build it later in Xcode."
-        return 0
-    fi
-
-    echo ""
-
-    # Check XcodeGen
-    if ! command -v xcodegen &>/dev/null; then
-        print_info "XcodeGen needed to generate the Xcode project"
-        if prompt_confirm "Install XcodeGen via Homebrew?"; then
-            brew install xcodegen 2>&1 | tail -1 &
-            spin $! "Installing XcodeGen..."
-            echo -e "\r  ${GREEN}✓${RESET} XcodeGen installed                  "
-        else
-            print_warn "Skipping — run 'brew install xcodegen' later"
-            return 0
-        fi
-    else
-        print_ok "XcodeGen found"
-    fi
-
-    # Generate Xcode project
-    cd "$SCRIPT_DIR/ios"
-    print_info "Generating Xcode project..."
-    xcodegen generate 2>&1 | tail -1
-    print_ok "Xcode project generated"
-
-    # Get hostname for default config
-    local hostname
-    hostname=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
-    print_ok "Your Mac hostname: ${WHITE}${hostname}.local${RESET}"
-    print_dim "The iOS app will connect to this hostname by default"
-
-    # Update the default hostname in ClaudeConfig.swift
-    if [[ -f "$SCRIPT_DIR/ios/NoxiVision/Models/ClaudeConfig.swift" ]]; then
-        sed -i '' "s/MR-DULA-SOLUTIONS.local/${hostname}.local/g" "$SCRIPT_DIR/ios/NoxiVision/Models/ClaudeConfig.swift" 2>/dev/null || true
-        print_ok "Updated default gateway host in ClaudeConfig.swift"
-    fi
-
-    echo ""
-    echo -e "  ${ACCENT}iOS App — Next Steps:${RESET}"
-    echo ""
-    echo -e "  ${WHITE}1.${RESET} Open the project in Xcode:"
-    echo -e "     ${CYAN}open \"$SCRIPT_DIR/ios/NoxiVision.xcodeproj\"${RESET}"
-    echo ""
-    echo -e "  ${WHITE}2.${RESET} Select your Apple Developer Team:"
-    echo -e "     ${DIM}Xcode → left sidebar → click the Noxi Vision project${RESET}"
-    echo -e "     ${DIM}→ \"Signing & Capabilities\" tab → pick your Team${RESET}"
-    echo ""
-    echo -e "  ${WHITE}3.${RESET} Connect your iPhone via USB cable:"
-    echo -e "     ${DIM}Plug in your iPhone → tap \"Trust\" if prompted on the phone${RESET}"
-    echo -e "     ${DIM}In Xcode's top toolbar, click the device dropdown (next to ▶)${RESET}"
-    echo -e "     ${DIM}→ Select your iPhone under \"Connected Devices\"${RESET}"
-    echo -e "     ${DIM}   (do NOT use a Simulator — camera/mic won't work)${RESET}"
-    echo ""
-    echo -e "  ${WHITE}4.${RESET} Build and run:"
-    echo -e "     ${DIM}Press ⌘R or click the ▶ Play button${RESET}"
-    echo -e "     ${DIM}First time: Xcode may take a moment to prepare your device${RESET}"
-    echo ""
-    echo -e "  ${WHITE}5.${RESET} Trust the app on your iPhone:"
-    echo -e "     ${DIM}If you see \"Untrusted Developer\" — go to:${RESET}"
-    echo -e "     ${DIM}iPhone Settings → General → VPN & Device Management${RESET}"
-    echo -e "     ${DIM}→ Tap your developer profile → \"Trust\"${RESET}"
-    echo ""
-    echo -e "  ${WHITE}6.${RESET} Grant permissions when prompted:"
-    echo -e "     ${DIM}Camera, Microphone, Speech Recognition, Local Network${RESET}"
-    echo -e "     ${DIM}(tap \"Allow\" for each — all are required)${RESET}"
-    echo ""
-
-    # Ray-Ban setup
-    if prompt_confirm "Do you have Meta Ray-Ban Smart Glasses?"; then
-        echo ""
-        echo -e "  ${ACCENT}╔═══════════════════════════════════════════════════════╗${RESET}"
-        echo -e "  ${ACCENT}║${RESET}  ${WHITE}Meta Ray-Ban — Developer Mode Setup${RESET}               ${ACCENT}║${RESET}"
-        echo -e "  ${ACCENT}╚═══════════════════════════════════════════════════════╝${RESET}"
-        echo ""
-        echo -e "  ${WHITE}Prerequisites:${RESET}"
-        echo -e "     ${DIM}• Meta Ray-Ban Smart Glasses (any model)${RESET}"
-        echo -e "     ${DIM}• Meta View app on your iPhone${RESET}"
-        echo -e "     ${DIM}• Meta Developer Account${RESET}"
-        echo -e "       ${CYAN}https://developers.meta.com${RESET}"
-        echo ""
-        echo -e "  ${WHITE}Step 1:${RESET} Open the ${ACCENT_TEXT}Meta View${RESET} app on your iPhone"
-        echo -e "  ${WHITE}Step 2:${RESET} Sign in with your Meta account"
-        echo -e "  ${WHITE}Step 3:${RESET} Pair your glasses via Bluetooth (if not already)"
-        echo -e "  ${WHITE}Step 4:${RESET} Go to ${ACCENT_TEXT}Settings → your glasses → Developer Mode${RESET}"
-        echo -e "  ${WHITE}Step 5:${RESET} Toggle ${ACCENT_TEXT}Developer Mode ON${RESET}"
-        echo -e "  ${WHITE}Step 6:${RESET} Restart your glasses:"
-        echo -e "         ${DIM}• Hold the button for 15 seconds to power off${RESET}"
-        echo -e "         ${DIM}• Press the button to power back on${RESET}"
-        echo -e "  ${WHITE}Step 7:${RESET} In Noxi Vision app, tap the ${ACCENT_TEXT}eyeglasses icon${RESET}"
-        echo -e "         ${DIM}or go to Settings → Camera Source → Meta Ray-Ban${RESET}"
-        echo ""
-        echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
-        echo ""
-        echo -e "  ${YELLOW}⚠${RESET}  ${WHITE}Meta Wearables Developer Terms${RESET}"
-        echo ""
-        echo -e "     ${DIM}By using the Wearables Device Access Toolkit, you agree to:${RESET}"
-        echo ""
-        echo -e "     ${DIM}• Meta Wearables Developer Terms${RESET}"
-        echo -e "       ${CYAN}https://wearables.developer.meta.com/terms${RESET}"
-        echo ""
-        echo -e "     ${DIM}• Acceptable Use Policy${RESET}"
-        echo -e "       ${CYAN}https://wearables.developer.meta.com/acceptable-use-policy${RESET}"
-        echo ""
-        echo -e "     ${DIM}By enabling Meta integrations, including through this SDK,${RESET}"
-        echo -e "     ${DIM}Meta may collect information about how users' Meta devices${RESET}"
-        echo -e "     ${DIM}communicate with your app. Noxi Vision opts out of analytics${RESET}"
-        echo -e "     ${DIM}by default via Info.plist (MWDAT → Analytics → OptOut = YES).${RESET}"
-        echo ""
-    fi
-
-    cd "$SCRIPT_DIR"
-}
-
-# ═══════════════════════════════════════════════════════════════════════
-# STEP 5: Final Summary
-# ═══════════════════════════════════════════════════════════════════════
-show_summary() {
-    print_step "Step 5/5 — Setup Complete!"
-    echo ""
-
-    local hostname
-    hostname=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
-
-    echo -e "  ${GREEN}╔═══════════════════════════════════════════════════════╗${RESET}"
-    echo -e "  ${GREEN}║${RESET}  ${WHITE}Noxi Vision is ready to go! ${RESET}                         ${GREEN}║${RESET}"
-    echo -e "  ${GREEN}╚═══════════════════════════════════════════════════════╝${RESET}"
-    echo ""
-    echo -e "  ${ACCENT}Start the gateway server:${RESET}"
-    echo ""
-    echo -e "    ${CYAN}cd \"$(pwd)/server\" && npm start${RESET}"
-    echo ""
-    echo -e "  ${ACCENT}Or use the quick-start command:${RESET}"
-    echo ""
-    echo -e "    ${CYAN}./start.sh${RESET}"
-    echo ""
-    echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
-    echo ""
-    echo -e "  ${ACCENT}Endpoints:${RESET}"
-    echo -e "    ${WHITE}Health${RESET}  ${CYAN}http://${hostname}.local:18790/health${RESET}"
-    echo -e "    ${WHITE}Tools${RESET}   ${CYAN}http://${hostname}.local:18790/tools${RESET}"
-    echo -e "    ${WHITE}Chat${RESET}    ${CYAN}POST http://${hostname}.local:18790/chat${RESET}"
-    echo ""
-    echo -e "  ${ACCENT}Test it:${RESET}"
-    echo -e "    ${CYAN}curl -s http://localhost:18790/health | python3 -m json.tool${RESET}"
-    echo ""
-    echo -e "    ${CYAN}curl -s -X POST http://localhost:18790/chat \\${RESET}"
-    echo -e "    ${CYAN}  -H 'Content-Type: application/json' \\${RESET}"
-    echo -e "    ${CYAN}  -d '{\"text\":\"Hello! What can you do?\"}' | python3 -m json.tool${RESET}"
-    echo ""
-    echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
-    echo ""
-    echo -e "  ${ACCENT}How it works:${RESET}"
-    echo ""
-    echo -e "    ${DIM}Phone Camera${RESET}  ${ACCENT}→${RESET}  ${DIM}Gateway Server${RESET}  ${ACCENT}→${RESET}  ${DIM}Claude API${RESET}"
-    echo -e "    ${DIM}Your Voice${RESET}    ${ACCENT}→${RESET}  ${DIM}  (on your Mac)${RESET} ${ACCENT}→${RESET}  ${DIM}MCP Tools${RESET}"
-    echo -e "    ${DIM}Claude Reply${RESET}  ${ACCENT}←${RESET}  ${DIM}               ${RESET} ${ACCENT}←${RESET}  ${DIM}(email, etc.)${RESET}"
-    echo ""
-    echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
-    echo -e "  ${DIM}  Built by ${ACCENT_TEXT}@mrdulasolutions${RESET}  ${DIM}•${RESET}  ${DIM}${CYAN}github.com/mrdulasolutions${RESET}"
-    echo -e "  ${DIM}  Not affiliated with or endorsed by Anthropic or Meta.${RESET}"
-    echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
-    echo ""
-}
-
-# ═══════════════════════════════════════════════════════════════════════
-# Create quick-start script
-# ═══════════════════════════════════════════════════════════════════════
-create_start_script() {
-    cat > "$SCRIPT_DIR/start.sh" << 'STARTEOF'
-#!/bin/bash
-ACCENT='\033[38;2;210;218;229m'
-WHITE='\033[1;37m'
-RESET='\033[0m'
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-
-echo ""
-echo -e "${ACCENT}  ▸ Starting Noxi Vision Gateway...${RESET}"
-echo ""
-
-cd "$SCRIPT_DIR/server"
-
-if [[ ! -d "node_modules" ]]; then
-    echo -e "${WHITE}  Installing dependencies...${RESET}"
-    npm install --silent
-fi
-
-if [[ ! -d "dist" ]]; then
-    echo -e "${WHITE}  Building...${RESET}"
-    npx tsc
-fi
-
-npm start
-STARTEOF
-    chmod +x "$SCRIPT_DIR/start.sh"
-}
-
-# ═══════════════════════════════════════════════════════════════════════
-# Main
-# ═══════════════════════════════════════════════════════════════════════
 main() {
-    SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-
-    clear
-    show_logo
-    show_welcome
-
-    if ! prompt_confirm "Ready to begin setup?"; then
-        echo ""
-        print_dim "Setup cancelled. Run again when ready."
-        echo ""
-        exit 0
-    fi
-
-    check_dependencies
-    configure_api_key
-    build_server
-    build_ios
-    create_start_script
-    show_summary
+    case "${1:-}" in
+        -h|--help) usage; exit 0 ;;
+        '') ;;
+        *) usage; exit 1 ;;
+    esac
+    logo
+    check_tools
+    setup_channel
+    setup_gateway
+    setup_android
+    setup_ios
+    summary
 }
 
 main "$@"

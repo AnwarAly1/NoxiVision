@@ -1,298 +1,244 @@
 <p align="center">
-<img src="NoxiVision/brand/noxi-icon.svg" alt="Noxi Vision" width="128" />
+<img src="brand/noxi-icon.svg" alt="Noxi Vision" width="128" />
 </p>
 
 <h1 align="center">Noxi Vision</h1>
 
 <p align="center">
 <b>Let Claude see the world through your eyes</b><br>
-<sub>Based on <a href="https://github.com/mrdulasolutions/visionclaude">VisionClaude</a> by MR Dula Solutions</sub>
+<sub>Built on <a href="https://github.com/mrdulasolutions/visionclaude">VisionClaude</a> by MR Dula Solutions</sub>
 </p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/Channel_Mode-Claude_Code_Direct-37393F?style=flat-square&logo=anthropic&logoColor=white" />
-<img src="https://img.shields.io/badge/Android-native_Kotlin-37393F?style=flat-square&logo=android&logoColor=white" />
-<img src="https://img.shields.io/badge/iPhone-1080p_@_30fps-37393F?style=flat-square&logo=apple&logoColor=white" />
-<img src="https://img.shields.io/badge/Meta_glasses-720p_@_30fps-37393F?style=flat-square" />
-<img src="https://img.shields.io/badge/TTS-ElevenLabs_Flash-37393F?style=flat-square" />
+<img src="https://img.shields.io/badge/Claude_Code-channel-37393F?style=flat-square&logo=anthropic&logoColor=white" alt="Claude Code channel" />
+<img src="https://img.shields.io/badge/Android-Kotlin-37393F?style=flat-square&logo=android&logoColor=white" alt="Android, Kotlin" />
+<img src="https://img.shields.io/badge/iOS-Swift-37393F?style=flat-square&logo=apple&logoColor=white" alt="iOS, Swift" />
+<img src="https://img.shields.io/badge/Meta_glasses-DAT_1.1-37393F?style=flat-square" alt="Meta glasses, DAT 1.1" />
+<img src="https://img.shields.io/badge/license-MIT-37393F?style=flat-square" alt="MIT license" />
 </p>
 
 ---
 
-**Noxi Vision** turns your Android phone, iPhone or Meta glasses into Claude's eyes and ears. Your phone connects directly to your Claude Code session — speak naturally, and Claude sees what you see, responds with voice, and uses ALL your MCP tools and skills.
+**Noxi Vision** turns your phone, or Meta glasses, into Claude's eyes and ears. Point the camera
+at something and ask out loud. Claude sees the picture, answers in a voice, and can use every MCP
+tool and skill of your Claude Code session: "What is this part?", "Read me this label", "Email
+this receipt to my accountant", "Take me to the nearest pharmacy".
 
-```
-Phone/Glasses   ──→  Channel Plugin  ──→  Claude Code (Opus)
-  (camera+voice)     (WebSocket)          ALL your MCP tools
-                                          ALL your skills
-                                          Full Cowork session
-```
-
-> The Android app is native Kotlin: see [NoxiVision/android](NoxiVision/android/README.md). The iOS app (Swift) is being brought in line with it: the same look, name and features.
-
-## Quick Start (5 minutes)
-
-### What You Need
-
-| Requirement | How to Get It |
-|---|---|
-| macOS 13+ | You probably have this |
-| Node.js 18+ | `brew install node` |
-| Bun | `curl -fsSL https://bun.sh/install \| bash` |
-| Xcode 15+ | Mac App Store |
-| iPhone (iOS 17+) | Physical device, USB cable |
-| Claude Code CLI | `npm install -g @anthropic-ai/claude-code` |
-
-### Step 1: Clone and Setup
-
-```bash
-git clone https://github.com/mrdulasolutions/visionclaude.git
-cd noxivision/NoxiVision
-./setup.sh
+```text
+ Phone or Meta glasses ──► channel server (on your computer) ──► Claude Code
+   camera, voice, location      WebSocket, port 18790              your tools and skills
 ```
 
-The interactive installer handles dependencies, API keys, and Xcode project generation:
+## Contents
 
-<p align="center">
-<img src="NoxiVision/docs/images/setup-screenshot.png" alt="Noxi Vision setup" width="500" />
-</p>
-
-### Step 2: Start the Channel
-
-Add the Noxi Vision channel as an MCP server in your project's `.mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "noxivision": {
-      "command": "bun",
-      "args": ["run", "/path/to/noxivision/NoxiVision/channel/server.ts"]
-    }
-  }
-}
-```
-
-Then launch Claude Code with the channel enabled:
-
-```bash
-claude --dangerously-load-development-channels "server:noxivision"
-```
-
-### Step 3: Get Your Token
-
-Open the dashboard in your browser:
-
-```
-http://localhost:18790
-```
-
-You'll see your **Channel Token**, your **computer's IP address**, and copy buttons for both. The dashboard also lets you set up ElevenLabs TTS, see connected phones and, on a Mac, send the setup to an iPhone via iMessage.
-
-### Step 4: Connect Your Phone
-
-Open Noxi Vision on your phone (Android or iPhone), go to **Settings**, and enter:
-
-| Setting | Value |
-|---|---|
-| **Host** | Your computer's IP (shown on dashboard) |
-| **Port** | `18790` |
-| **Channel Token** | Copy from dashboard |
-
-Tap **Connect**. You should see a green status indicator — you're now talking directly to your Claude Code session.
-
-### Step 5: Start Talking
-
-Point your camera at something and say *"What am I looking at?"* — Claude describes it. Say *"Email this to my team"* — Claude uses your email MCP tool. Every tool and skill in your Cowork session is available through voice.
-
----
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Quick start](#quick-start)
+- [The apps](#the-apps)
+- [The servers](#the-servers)
+- [Settings at a glance](#settings-at-a-glance)
+- [Repository layout](#repository-layout)
+- [Documentation](#documentation)
+- [Development](#development)
+- [Credits and license](#credits-and-license)
 
 ## Features
 
-### Vision
-- **iPhone camera** — 1920x1080 (1080p) @ 30fps, continuous autofocus
-- **Meta Ray-Ban glasses** — 1280x720 (720p) @ 30fps via DAT SDK
-- High-performance `CADisplayLink` renderer (smooth video, not snapshots)
-- 85% JPEG quality for accurate text/brand/object identification
+### See
 
-### Voice
-- **STT**: Apple Speech Recognition (on-device, privacy-first)
-- **TTS**: ElevenLabs Flash v2.5 with 10 selectable voices, or Apple TTS fallback
-- Tap-to-interrupt: stop Claude mid-sentence
-- Bluetooth mic routing for hands-free glasses operation
-- Configurable from the web dashboard or iOS app settings
+- The phone's camera, or the camera of Ray-Ban Meta / Oakley Meta glasses through Meta's Wearables
+  Device Access Toolkit.
+- The latest frame goes with each message, at the interval and JPEG quality you choose.
+- Reads QR codes and barcodes (QR, EAN, UPC, Code 128/39, PDF417, Aztec, Data Matrix): copy them,
+  send them, or let QR Scanner mode send each one to Claude.
 
-### Channel Dashboard (http://localhost:18790)
+### Talk
 
-<p align="center">
-<img src="NoxiVision/docs/images/dashboard-screenshot.png" alt="Noxi Vision dashboard" width="500" />
-</p>
+- Tap to talk, or hold to talk as long as you like. Interrupt Claude by tapping while it speaks.
+- Hands-free conversation: after each reply the microphone opens again.
+- **"Hey Claude"**: start talking without touching the phone. On Android it keeps listening with
+  the screen off, and the camera runs only during a conversation.
+- Speech recognition on the phone, in English, French or Arabic.
+- Replies read aloud by ElevenLabs (10 voices), the channel server's voice, or the phone's own
+  offline voice: Kokoro on Android, Apple's voices on iOS.
+- With glasses: their microphone and speakers, the phone stays in your pocket.
+- Type instead of talking whenever you want.
 
-- Graphite look, the same as the Android app's, with live status
-- Auto-detects and displays your computer's IP
-- One-click copy for token, IP, and all settings
-- Configure ElevenLabs API key directly
-- Live count of connected phones
-- On a Mac: send the setup to an iPhone via iMessage
+### Do
 
-### Security
-- **Shared secret token** — auto-generated, required for all connections
-- Token stored at `~/.claude/channels/noxivision/.channel-token` (owner-only permissions)
-- Health endpoint is public; everything else requires auth
-- Override with `NOXIVISION_TOKEN=your-custom-token` env var
+- **Claude Code's full power:** every MCP server, skill and project file of the session the channel
+  runs in.
+- **Modes:** nine built-in (General, Mechanic, HVAC, Plumber, Electrician, QR Scanner, Inventory,
+  Safety, Documents), and your own, with icon, color and instructions.
+- **Location:** each message can tell Claude where you are, how fast you move and where you head.
+- **Directions:** "Take me to …" starts turn-by-turn navigation in Google Maps (or Apple Maps on
+  iOS) once Claude has answered.
 
-### Auto-Approve Permissions
+### Connect
 
-By default, Claude Code prompts for approval on every action from the phone. Choose your comfort level:
+- **Channel mode:** the phone talks to your Claude Code session.
+- **Gateway mode:** a standalone server on the Claude API with your API key, MCP servers and
+  skills, for when Claude Code isn't running.
+- **Auto** finds out which server answers. Reconnects by itself, with clear banners when something
+  needs you.
+- **Anywhere:** run Claude Code and the channel on an always-on box behind a Cloudflare Tunnel, and
+  use the app on mobile data.
+- **Background sessions:** keep talking with the screen off (Android) or the app in the background.
 
-**Replies only** (safest) — add to `.claude/settings.local.json`:
-```json
-{
-  "permissions": {
-    "allow": [
-      "mcp__noxivision__reply",
-      "mcp__noxivision__edit_message",
-      "Read(~/.claude/channels/noxivision/**)"
-    ]
-  }
-}
-```
+### Look and feel
 
-**All Noxi Vision tools** (convenient):
-```bash
-claude --dangerously-load-development-channels "server:noxivision" \
-  --allowedTools "mcp__noxivision__*"
-```
+- The same Graphite design on Android, iOS and the server's dashboard.
+- Every permission asked when first needed, after a screen that says why.
+- Secrets stored encrypted on the phone. No accounts, no analytics.
 
-**Full hands-free** (use with care — skips ALL prompts):
-```bash
-claude --dangerously-load-development-channels "server:noxivision" \
-  --permission-mode bypassPermissions
-```
+## How it works
 
----
+1. **The phone** turns your speech into text on the device, adds the mode's instructions, the
+   latest camera frame and your location, and sends the message.
+2. **The channel server**, which Claude Code runs as an MCP channel, hands the message and the
+   picture to your Claude Code session.
+3. **Claude** looks at the picture, uses whatever tools it needs, and answers with the channel's
+   `reply` tool.
+4. **The phone** reads the reply aloud, starts directions if Claude gave some, and listens again.
 
-## Gateway Mode (Alternative)
+The [Gateway](docs/gateway-server.md) replaces steps 2 and 3 with its own call to the Claude API.
+More in [Architecture](docs/architecture.md).
 
-If you don't use Claude Code, the standalone gateway server works with just an Anthropic API key:
+## Quick start
+
+You need [Claude Code](https://claude.com/claude-code), [Bun](https://bun.sh), and the tools to
+build one of the apps (see [The apps](#the-apps)).
 
 ```bash
-cd NoxiVision/server
-cp .env.example .env        # Add your ANTHROPIC_API_KEY
-npm install && npm run build && npm start
+git clone <your clone URL> noxivision
+cd noxivision
+./setup.sh                 # checks tools, installs the channel, writes .mcp.json
+claude --dangerously-load-development-channels "server:noxivision"
 ```
 
-Gateway Mode auto-discovers MCP servers from your Claude Desktop config and skills from your local repos. It uses the Claude API directly instead of going through Claude Code.
+Open <http://localhost:18790> on the computer for the address and the **channel token**. Then
+in the app: Settings → Server → address, port `18790`, token → **Test connection** → **Connect**.
 
-### Adding MCP Servers (Gateway Mode)
+The full walkthrough, with the manual steps: **[Getting started](docs/getting-started.md)**.
 
-Edit `~/Library/Application Support/Claude/claude_desktop_config.json`:
+## The apps
 
-**Local server:**
-```json
-{
-  "mcpServers": {
-    "slack": {
-      "command": "npx",
-      "args": ["-y", "@anthropic/mcp-slack"],
-      "env": { "SLACK_BOT_TOKEN": "xoxb-your-token" }
-    }
-  }
-}
+There are no store releases: build the app for your phone.
+
+| | Android | iOS |
+| --- | --- | --- |
+| Phone | Android 10 or later | iPhone, iOS 17 or later |
+| Build on | Linux, macOS or Windows: JDK 21, Android SDK | A Mac with Xcode 26 and XcodeGen |
+| Build and install | `cd android && ./gradlew installDebug` | `cd ios && xcodegen generate`, then Run in Xcode |
+| Guide | [docs/android.md](docs/android.md) | [docs/ios.md](docs/ios.md) |
+
+Both apps have the same screens, settings and behavior. The iOS app was rebuilt to match the
+Android one; it is built and its logic tested by CI, but it has not yet been run on an iPhone (see
+[iOS](docs/ios.md)).
+
+For the glasses, turn on Developer Mode in the Meta AI app and connect them from Settings →
+Glasses: [Meta glasses](docs/glasses.md).
+
+## The servers
+
+| | [Channel server](docs/channel-server.md) | [Gateway](docs/gateway-server.md) |
+| --- | --- | --- |
+| Folder | `channel/` | `server/` |
+| Runs | Inside Claude Code, as its `noxivision` MCP server | On its own: `npm start` |
+| Claude | Your Claude Code session (your subscription) | The Claude API (your API key, billed per use) |
+| Tools | Everything in the session | MCP servers from a config file, `SKILL.md` skills |
+| Needs | Bun | Node.js 20+, `ANTHROPIC_API_KEY` |
+
+Both listen on port **18790**, so run one at a time. To reach Claude from anywhere, see
+[Hosting](docs/hosting.md).
+
+## Settings at a glance
+
+| In the app | |
+| --- | --- |
+| Server | Address, port, HTTPS, channel token, server type (Auto / Channel / Gateway), Gateway key |
+| Modes | Active mode, built-in modes shown, your own modes |
+| Camera | Phone or glasses, frame interval, JPEG quality |
+| Glasses | Connect via Meta AI, status, setup help |
+| Voice | Language, pause before sending, "Hey Claude", phone voice, ElevenLabs key and voice |
+| Location | Share location, directions |
+| Background | Battery and notifications (Android) |
+
+| On the computer | |
+| --- | --- |
+| `.mcp.json` | Where Claude Code finds the channel server (copy `.mcp.json.example`) |
+| `~/.claude/channels/noxivision/` | The channel token, the dashboard's settings, the phone's pictures |
+| `NOXIVISION_PORT`, `NOXIVISION_TOKEN`, `ELEVENLABS_API_KEY` | Channel server environment ([all of them](docs/channel-server.md#settings)) |
+| `server/.env` | The Gateway's API key, model, gateway key ([all of them](docs/gateway-server.md#settings-serverenv)) |
+
+Details of every setting: [Using the app](docs/using-the-app.md#settings).
+
+## Repository layout
+
+```text
+noxivision/
+├── android/          # the Android app (Kotlin, Compose)          → docs/android.md
+├── ios/              # the iOS app (Swift, SwiftUI) and NoxiCore  → docs/ios.md
+├── channel/          # the channel server for Claude Code (Bun)   → docs/channel-server.md
+├── server/           # the Gateway (Node.js, Claude API)          → docs/gateway-server.md
+├── deploy/           # hosting on an always-on box                → docs/hosting.md
+├── brand/            # logo, icons, splash design, generator scripts
+├── docs/             # the documentation (docs/history: VisionClaude's original plan)
+├── setup.sh          # interactive installer
+├── .mcp.json.example # Claude Code's MCP config for the channel
+└── .github/workflows # CI: Android, iOS, NoxiCore, channel, Gateway
 ```
 
-**Remote server:**
-```json
-{
-  "mcpServers": {
-    "paysponge": {
-      "url": "https://api.wallet.paysponge.com/mcp",
-      "headers": { "Authorization": "Bearer your-api-key" }
-    }
-  }
-}
+## Documentation
+
+| | |
+| --- | --- |
+| [Getting started](docs/getting-started.md) | From clone to first conversation |
+| [Using the app](docs/using-the-app.md) | Every screen and setting |
+| [Android](docs/android.md) · [iOS](docs/ios.md) | Building, installing, platform notes |
+| [Meta glasses](docs/glasses.md) | Pairing, Developer Mode, registration |
+| [Channel server](docs/channel-server.md) · [Gateway](docs/gateway-server.md) | Server reference |
+| [Hosting](docs/hosting.md) | An always-on box with HTTPS |
+| [Troubleshooting](docs/troubleshooting.md) | Banners, errors, fixes |
+| [Architecture](docs/architecture.md) | How it fits together |
+
+## Development
+
+```bash
+# Android: build, unit tests, lint
+cd android && ./gradlew assembleDebug testDebugUnitTest lintDebug
+
+# iOS logic (macOS or Linux, or `docker run --rm -v "$PWD":/src -w /src swift:6.2 swift test`)
+cd ios/NoxiCore && swift test
+
+# iOS app (macOS)
+cd ios && xcodegen generate && xcodebuild -scheme NoxiVision -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+
+# Gateway
+cd server && npm install && npm run build
 ```
 
-Restart the gateway after changes: `lsof -ti:18790 | xargs kill -9 && npm start`
+CI runs all of these on every push ([.github/workflows/ci.yml](.github/workflows/ci.yml)). See
+[CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
----
+## Credits and license
 
-## Meta Ray-Ban Glasses
+Noxi Vision is built on **[VisionClaude](https://github.com/mrdulasolutions/visionclaude)** by
+**[MR Dula Solutions](https://github.com/mrdulasolutions)**, released under the MIT license.
+VisionClaude connected Meta glasses and the iPhone camera to Claude, with the Gateway and the
+Claude Code channel. Noxi Vision adds the native Android app, the Graphite design, "Hey Claude",
+on-device voices, location and directions, hosting, and an iOS app rebuilt to match Android.
 
-1. Install **Meta AI** app → pair glasses via Bluetooth
-2. **Developer Mode**: Meta AI → Settings → your glasses → Developer Mode → ON
-3. Restart glasses (hold button 15s to power off, press to power on)
-4. Register at [developers.meta.com](https://developers.meta.com): Create app → Wearables → iOS config (Team ID + Bundle ID `com.noxideus.noxivision`) → create version → assign to release channel
-5. In Noxi Vision: Settings → **Connect Glasses via Meta AI** → Approve. On Android, Developer Mode in Meta AI is enough: see [the Android README](NoxiVision/android/README.md)
-6. Switch camera source to **Meta Ray-Ban**
+MIT, as VisionClaude: see [LICENSE](LICENSE), which keeps the original copyright notice.
 
-The DAT SDK is included via SPM from [facebook/meta-wearables-dat-ios](https://github.com/facebook/meta-wearables-dat-ios).
-
-By using the Wearables Device Access Toolkit, you agree to the [Meta Wearables Developer Terms](https://wearables.developer.meta.com/terms) and [Acceptable Use Policy](https://wearables.developer.meta.com/acceptable-use-policy).
-
----
-
-## ElevenLabs Voices
-
-Configure via the web dashboard (http://localhost:18790) or iOS app Settings.
-
-| Voice | Style | Gender |
-|---|---|---|
-| Rachel | Calm & warm | Female |
-| Drew | Well-rounded | Male |
-| Clyde | Deep & strong | Male |
-| Paul | Ground news | Male |
-| Domi | Assertive | Female |
-| Dave | British conversational | Male |
-| Fin | Irish | Male |
-| Sarah | Soft & young | Female |
-| Antoni | Well-rounded | Male |
-| Elli | Young & emotional | Female |
-
-Uses `eleven_flash_v2_5` model for lowest latency.
-
----
-
-## Architecture
-
-```
-NoxiVision/
-├── channel/                    # Channel Mode (recommended)
-│   ├── server.ts               # MCP channel + WebSocket + dashboard
-│   ├── status.html             # Web dashboard (Graphite)
-│   └── package.json
-├── server/                     # Gateway Mode (standalone alternative)
-│   ├── src/
-│   │   ├── index.ts            # Express + branded ASCII console
-│   │   ├── claude-client.ts    # Claude API + vision + tool loop
-│   │   ├── mcp-manager.ts      # MCP server lifecycle (stdio + remote)
-│   │   ├── skill-loader.ts     # SKILL.md auto-discovery
-│   │   └── routes/             # REST endpoints
-│   └── skills/                 # Built-in skills
-├── android/                    # Noxi Vision for Android (Kotlin/Compose)
-├── brand/                      # Logos: the noxi SVGs (trace.py), the Noxi Vision logo (noxivision.py)
-├── ios/                        # Noxi Vision for iOS (Swift/SwiftUI)
-│   ├── Models/                 # Config, API types
-│   ├── Services/               # Camera, speech, Ray-Ban, bridge
-│   ├── ViewModels/             # Session orchestrator
-│   └── Views/                  # UI (Apple HIG design)
-├── setup.sh                    # Interactive installer
-├── LICENSE                     # MIT
-├── CONTRIBUTING.md
-└── CODE_OF_CONDUCT.md
-```
-
----
-
-## License
-
-MIT, as upstream VisionClaude (© 2026 MR Dula Solutions): see [LICENSE](LICENSE).
+Fonts: IBM Plex Sans and DM Mono, under the SIL Open Font License. On-device models:
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) and Kokoro.
 
 ## Disclaimer
 
-This project is not affiliated with, endorsed by, or officially connected to Anthropic, PBC, Meta Platforms, Inc., or ElevenLabs, Inc. Claude is a trademark of Anthropic. Meta, Ray-Ban, and the Meta Wearables Device Access Toolkit are trademarks of Meta Platforms, Inc. ElevenLabs is a trademark of ElevenLabs, Inc.
-
----
-
-<p align="center">
-Noxi Vision · based on <a href="https://github.com/mrdulasolutions/visionclaude">VisionClaude</a> by <a href="https://github.com/mrdulasolutions">MR Dula Solutions</a>
-</p>
+This project is not affiliated with, endorsed by, or officially connected to Anthropic, PBC, Meta
+Platforms, Inc., or ElevenLabs, Inc. Claude is a trademark of Anthropic. Meta, Ray-Ban, Oakley and
+the Meta Wearables Device Access Toolkit are trademarks of their owners. ElevenLabs is a trademark of
+ElevenLabs, Inc. Using the Device Access Toolkit means accepting the
+[Meta Wearables Developer Terms](https://wearables.developer.meta.com/terms) and
+[Acceptable Use Policy](https://wearables.developer.meta.com/acceptable-use-policy).
