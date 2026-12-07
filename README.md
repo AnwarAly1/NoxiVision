@@ -1,11 +1,8 @@
 <p align="center">
-<img src="brand/noxi-icon.svg" alt="Noxi Vision" width="128" />
+<img src="docs/images/readme/hero.png" alt="Noxi Vision: let Claude see the world through your eyes. Three phones show an answer about a heat pump, a call waiting for a yes, and a photo taken with the glasses." width="100%" />
 </p>
 
-<h1 align="center">Noxi Vision</h1>
-
 <p align="center">
-<b>Let Claude see the world through your eyes</b><br>
 <sub>Built on <a href="https://github.com/mrdulasolutions/visionclaude">VisionClaude</a> by MR Dula Solutions</sub>
 </p>
 
@@ -24,6 +21,10 @@ at something and ask out loud. Claude sees the picture, answers in a voice, and 
 tool and skill of your Claude Code session: "What is this part?", "Read me this label", "Email
 this receipt to my accountant", "Take me to the nearest pharmacy".
 
+<p align="center">
+<img src="docs/images/readme/demo.gif" alt="A conversation step by step: point and ask, talk, Claude looks, the answer is read aloud, a call waits for your yes, and a photo taken with the glasses goes to the gallery." width="820" />
+</p>
+
 ```text
  Phone or Meta glasses ──► channel server (on your computer) ──► Claude Code
    camera, voice, location      WebSocket, port 18790              your tools and skills
@@ -33,6 +34,7 @@ this receipt to my accountant", "Take me to the nearest pharmacy".
 
 - [What's new](#whats-new)
 - [Features](#features)
+- [Screenshots](#screenshots)
 - [How it works](#how-it-works)
 - [Quick start](#quick-start)
 - [The apps](#the-apps)
@@ -140,7 +142,50 @@ December 2026: Noxi Vision becomes an assistant that does things for you, not on
 - Every permission asked when first needed, after a screen that says why.
 - Secrets stored encrypted on the phone. No accounts, no analytics.
 
+## Screenshots
+
+The app's own screens, drawn from its code with sample data
+([how they are made](brand/readme_images.py)).
+
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/images/readme/screen-ready.png" alt="The camera view, ready, with quick questions above the controls" width="250" /><br><sub><b>Point</b> the phone or the glasses</sub></td>
+<td align="center" width="33%"><img src="docs/images/readme/screen-listening.png" alt="Listening: the words appear as they are spoken" width="250" /><br><sub><b>Ask</b>: your words appear as you speak</sub></td>
+<td align="center" width="33%"><img src="docs/images/readme/screen-answer.png" alt="Claude's answer about the heat pump's model number" width="250" /><br><sub><b>The answer</b>, read aloud and shown</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/readme/screen-confirm-email.png" alt="An email to send, waiting for a yes" width="250" /><br><sub><b>Email</b>: exactly what goes out, before it does</sub></td>
+<td align="center"><img src="docs/images/readme/screen-confirm-call.png" alt="Call Sara Martin: phone call or WhatsApp" width="250" /><br><sub><b>Calls</b> by name: phone or WhatsApp?</sub></td>
+<td align="center"><img src="docs/images/readme/screen-confirm-text.png" alt="A text message to send, waiting for a yes" width="250" /><br><sub><b>Texts</b>: say yes, or tap</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/readme/screen-glasses-photo.png" alt="A photo taken with the glasses and saved in the gallery" width="250" /><br><sub><b>Glasses</b>: photos and videos to your gallery</sub></td>
+<td align="center"><img src="docs/images/readme/screen-wake.png" alt="Resting: the app waits to be called" width="250" /><br><sub><b>Resting</b> until you call it</sub></td>
+<td align="center"><img src="docs/images/readme/settings-voice.png" alt="Voice settings: Hey Meta, Listen when opened, Hey Claude" width="250" /><br><sub><b>Hands-free</b>: Hey Meta, Bixby, Hey Claude</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/readme/settings-index.png" alt="Settings: server, modes, camera, glasses, voice, location, assistant, background" width="250" /><br><sub><b>Settings</b>, one page each</sub></td>
+<td align="center"><img src="docs/images/readme/settings-assistant.png" alt="Assistant settings: contacts, calls, texts, reminders, messages" width="250" /><br><sub><b>Assistant</b>: what Claude may do</sub></td>
+<td align="center"><img src="docs/images/readme/settings-modes.png" alt="Modes: General, Mechanic, HVAC, Plumber, Electrician and more" width="250" /><br><sub><b>Modes</b> for the job, and your own</sub></td>
+</tr>
+</table>
+
 ## How it works
+
+```mermaid
+flowchart LR
+    subgraph You["You"]
+        G["Meta glasses<br/>camera, mic, speakers"]
+        P["Phone app<br/>speech, camera, location, actions"]
+    end
+    subgraph Computer["Your computer, or an always-on box"]
+        C["Channel server<br/>port 18790"]
+        CC["Claude Code<br/>your MCP tools and skills"]
+    end
+    G <--> P
+    P <-->|"WebSocket: words, picture, place"| C
+    C <--> CC
+```
 
 1. **The phone** turns your speech into text on the device, adds the mode's instructions, the
    latest camera frame and your location, and sends the message.
@@ -203,6 +248,11 @@ Glasses: [Meta glasses](docs/glasses.md).
 Both listen on port **18790**, so run one at a time. To reach Claude from anywhere, see
 [Hosting](docs/hosting.md).
 
+<p align="center">
+<img src="docs/images/dashboard-screenshot.png" alt="The channel server's dashboard: status, the channel token (hidden), and how to connect the phone" width="420" /><br>
+<sub>The channel server's dashboard at <code>http://localhost:18790</code>: the address and token the app needs.</sub>
+</p>
+
 ## Settings at a glance
 
 | In the app | |
@@ -234,7 +284,7 @@ noxivision/
 ├── channel/          # the channel server for Claude Code (Bun)   → docs/channel-server.md
 ├── server/           # the Gateway (Node.js, Claude API)          → docs/gateway-server.md
 ├── deploy/           # hosting on an always-on box                → docs/hosting.md
-├── brand/            # logo, icons, splash design, generator scripts
+├── brand/            # logo, icons, splash design, the README's pictures, generator scripts
 ├── docs/             # the documentation (docs/history: VisionClaude's original plan)
 ├── setup.sh          # interactive installer
 ├── .mcp.json.example # Claude Code's MCP config for the channel
