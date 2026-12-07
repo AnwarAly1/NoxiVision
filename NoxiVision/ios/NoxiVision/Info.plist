@@ -17,23 +17,63 @@
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<string>en</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
+	<key>UIRequiresFullScreen</key>
+	<true/>
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleLightContent</string>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>SplashGround</string>
+	</dict>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UIAppFonts</key>
+	<array>
+		<string>IBMPlexSans-Regular.ttf</string>
+		<string>IBMPlexSans-Medium.ttf</string>
+		<string>IBMPlexSans-SemiBold.ttf</string>
+		<string>DMMono-Regular.ttf</string>
+	</array>
+
+	<!-- Permissions: asked at the moment of use, after the app's own rationale. -->
 	<key>NSCameraUsageDescription</key>
-	<string>Noxi Vision needs camera access to capture frames for Claude's visual analysis.</string>
+	<string>Noxi Vision sends a picture from your back camera with each message, so Claude can see what you see. Pictures go only to your Noxi Vision server.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Noxi Vision needs microphone access for voice conversations with Claude.</string>
+	<string>Noxi Vision listens while the mic button is on, or for "Hey Claude" when you turn it on, and sends the words you say to Claude.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Noxi Vision uses speech recognition to transcribe your voice for Claude.</string>
+	<string>Apple's speech recognition turns your words into text, on the iPhone when your language is installed there.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Noxi Vision connects to the Claude Gateway server on your local network.</string>
+	<string>Noxi Vision connects to the Noxi Vision server on your computer over your Wi-Fi, and streams from your Meta glasses.</string>
 	<key>NSBonjourServices</key>
 	<array>
+		<string>_bonjour._tcp</string>
 		<string>_http._tcp</string>
 	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Noxi Vision uses Bluetooth to connect to Meta Ray-Ban Smart Glasses.</string>
+	<string>Your Meta glasses connect to the iPhone over Bluetooth. Noxi Vision needs it to reach them and to use their microphone.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>While sharing your location is on, each message tells Claude where your iPhone is, so it can answer about what is around you and give directions.</string>
+
+	<!-- Directions: Google Maps when it is installed, Apple Maps otherwise. Meta AI for the glasses. -->
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>comgooglemaps</string>
+		<string>fb-viewapp</string>
+	</array>
+
+	<!-- Meta AI calls back here after registration and permission requests (Developer Mode). -->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -47,41 +87,34 @@
 			</array>
 		</dict>
 	</array>
-	<key>LSApplicationQueriesSchemes</key>
-	<array>
-		<string>fb-viewapp</string>
-	</array>
 	<key>UISupportedExternalAccessoryProtocols</key>
 	<array>
 		<string>com.meta.ar.wearable</string>
 	</array>
+	<!-- Audio: the session goes on with the screen locked; Bluetooth: the glasses. -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>bluetooth-central</string>
 		<string>bluetooth-peripheral</string>
 		<string>external-accessory</string>
 	</array>
-	<key>UILaunchScreen</key>
-	<dict/>
-	<key>UISupportedInterfaceOrientations</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-	</array>
-	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>Noxi Vision uses Bluetooth to receive audio from Meta Ray-Ban Smart Glasses.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
+		<!-- A server on the LAN speaks plain http/ws; a public address (a tunnel) uses https/wss. -->
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+
+	<!-- Meta Wearables Device Access Toolkit. The ids come from Config/*.xcconfig: "0" in Developer Mode. -->
 	<key>MWDAT</key>
 	<dict>
 		<key>AppLinkURLScheme</key>
 		<string>noxivision://</string>
 		<key>MetaAppID</key>
-		<string>925481547016740</string>
+		<string>$(META_APP_ID)</string>
 		<key>ClientToken</key>
-		<string>AR|925481547016740|1308aa9551a5f26ffb9763a60110d88a</string>
+		<string>$(CLIENT_TOKEN)</string>
 		<key>TeamID</key>
 		<string>$(DEVELOPMENT_TEAM)</string>
 		<key>Analytics</key>

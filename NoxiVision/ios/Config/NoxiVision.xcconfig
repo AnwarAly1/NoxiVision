@@ -1,0 +1,13 @@
+// Build settings shared by every configuration.
+//
+// Meta's Device Access Toolkit reads META_APP_ID, CLIENT_TOKEN and the team from Info.plist.
+// With Developer Mode on in the Meta AI app (the usual way to try the glasses), "0" is right for
+// both. For a build registered in Meta's Wearables Developer Center, and for your Apple team, copy
+// Local.example.xcconfig to Local.xcconfig (git-ignored) and fill it in.
+
+PRODUCT_BUNDLE_IDENTIFIER = com.noxideus.noxivision
+META_APP_ID = 0
+CLIENT_TOKEN = 0
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

@@ -1,22 +1,30 @@
 name: NoxiVision
 options:
-  bundleIdPrefix: com.noxideus
   deploymentTarget:
     iOS: "17.0"
   xcodeVersion: "26.0"
 
 packages:
+  # The app's platform-neutral logic, shared with nothing else but tested on its own (swift test).
+  NoxiCore:
+    path: NoxiCore
+  # Meta Wearables Device Access Toolkit (https://wearables.developer.meta.com/docs/develop/dat/build-integration-ios).
   meta-wearables-dat-ios:
-    url: https://github.com/facebook/meta-wearables-dat-ios
-    from: "0.5.0"
+    url: https://github.com/meta/meta-wearables-dat-ios
+    from: "1.1.0"
 
 targets:
   NoxiVision:
     type: application
     platform: iOS
+    # The bundle id, the team and Meta's ids come from here, so Config/Local.xcconfig can change them.
+    configFiles:
+      Debug: Config/NoxiVision.xcconfig
+      Release: Config/NoxiVision.xcconfig
     sources:
       - NoxiVision
     dependencies:
+      - package: NoxiCore
       - package: meta-wearables-dat-ios
         product: MWDATCore
       - package: meta-wearables-dat-ios
@@ -25,13 +33,14 @@ targets:
       base:
         INFOPLIST_FILE: NoxiVision/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        PRODUCT_BUNDLE_IDENTIFIER: com.noxideus.noxivision
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
-        DEVELOPMENT_TEAM: ""
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        # The callback URL in the DAT block of Info.plist has "//" in it: no preprocessing.
+        INFOPLIST_PREPROCESS: NO
 
 schemes:
   NoxiVision:
