@@ -81,6 +81,9 @@ enum class NoticeAction {
 
     /** Register the glasses in Settings. */
     OPEN_SETTINGS,
+
+    /** Open the Meta AI page that updates the glasses' software or this app's part on them. */
+    UPDATE_IN_META_AI,
 }
 
 data class SessionUiState(
@@ -172,6 +175,8 @@ class SessionViewModel @Inject constructor(
 
     fun retryFrameSource() = controller.retryFrameSource()
 
+    fun openGlassesUpdate(error: FrameError) = controller.openGlassesUpdate(error)
+
     fun onMicTap() = controller.onMicTap()
 
     fun startHoldToTalk() = controller.startHoldToTalk()
@@ -194,10 +199,18 @@ class SessionViewModel @Inject constructor(
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
 
-        /** Unregistered glasses are fixed in Settings; any other glasses problem can be retried. */
+        /**
+         * Unregistered glasses are fixed in Settings, updates in Meta AI; an outdated Noxi Vision
+         * only by a newer build. Any other glasses problem can be retried.
+         */
         fun glassesNotice(error: FrameError) = CameraNotice.Unavailable(
             error = error,
-            action = if (error == FrameError.GLASSES_NOT_REGISTERED) NoticeAction.OPEN_SETTINGS else NoticeAction.RETRY,
+            action = when (error) {
+                FrameError.GLASSES_NOT_REGISTERED -> NoticeAction.OPEN_SETTINGS
+                FrameError.GLASSES_UPDATE_REQUIRED, FrameError.GLASSES_APP_UPDATE_REQUIRED -> NoticeAction.UPDATE_IN_META_AI
+                FrameError.GLASSES_SDK_OUTDATED -> null
+                else -> NoticeAction.RETRY
+            },
         )
 
         fun toUiState(state: SessionState): SessionUiState {

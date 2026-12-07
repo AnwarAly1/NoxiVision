@@ -149,6 +149,7 @@ class SettingsViewModelTest {
             return true
         }
         override fun allowPermissionPrompt() = Unit
+        override fun openUpdate(error: FrameError) = false
     }
 
     private class FakeSimulatedGlasses(override val available: Boolean = true) : SimulatedGlasses {

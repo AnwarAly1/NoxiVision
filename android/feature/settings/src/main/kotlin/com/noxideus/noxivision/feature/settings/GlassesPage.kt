@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.noxideus.noxivision.core.model.FrameError
 import com.noxideus.noxivision.core.model.FrameSourceStatus
 import com.noxideus.noxivision.core.model.FrameSourceType
 import com.noxideus.noxivision.core.model.GlassesRegistration
@@ -34,6 +35,8 @@ internal class GlassesActions(
     val onDisconnect: () -> Unit,
     val onOpenSetup: () -> Unit,
     val onSimulatedChange: (Boolean) -> Unit,
+    /** Opens Meta AI's page for an update error (firmware, or App connections). */
+    val onOpenUpdate: (FrameError) -> Unit,
 )
 
 /** Links shared by the glasses section and the setup screen (verified 2026-12-04). */
@@ -68,6 +71,18 @@ internal fun GlassesContent(state: SettingsUiState, actions: GlassesActions) {
                     }
                 },
             )
+            val update = (stream as? FrameSourceStatus.Error)?.error
+                ?.takeIf { it == FrameError.GLASSES_UPDATE_REQUIRED || it == FrameError.GLASSES_APP_UPDATE_REQUIRED }
+            if (update != null) {
+                RowDivider(RowInsetGlyph)
+                ListRow(
+                    title = stringResource(com.noxideus.noxivision.core.ui.R.string.noxi_update_in_meta_ai),
+                    icon = NoxiIcons.Download,
+                    chevron = true,
+                    chevronIcon = NoxiIcons.OpenInNew,
+                    onClick = { actions.onOpenUpdate(update) },
+                )
+            }
             RowDivider(RowInsetGlyph)
             ListRow(
                 title = stringResource(R.string.settings_glasses_registration),

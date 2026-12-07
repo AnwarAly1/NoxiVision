@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.noxideus.noxivision.core.model.ConnectionState
+import com.noxideus.noxivision.core.model.FrameError
 import com.noxideus.noxivision.core.model.ServerType
 import com.noxideus.noxivision.core.model.SttError
 import com.noxideus.noxivision.core.ui.component.ButtonStyle
@@ -103,6 +104,7 @@ fun SessionScreen(
                 onDismissCode = viewModel::dismissCodeToast,
                 onToggleSource = viewModel::toggleSource,
                 onRetrySource = viewModel::retryFrameSource,
+                onOpenGlassesUpdate = viewModel::openGlassesUpdate,
             ),
         )
     }
@@ -128,6 +130,7 @@ internal class SessionActions(
     val onDismissCode: () -> Unit,
     val onToggleSource: () -> Unit,
     val onRetrySource: () -> Unit,
+    val onOpenGlassesUpdate: (FrameError) -> Unit,
 )
 
 @Composable
@@ -396,6 +399,12 @@ private fun CameraNoticeContent(notice: CameraNotice, actions: SessionActions) {
                 NoticeAction.OPEN_SETTINGS -> NoxiButton(
                     stringResource(R.string.session_action_open_settings),
                     onClick = actions.onOpenSettings,
+                    style = ButtonStyle.PRIMARY,
+                    small = true,
+                )
+                NoticeAction.UPDATE_IN_META_AI -> NoxiButton(
+                    stringResource(com.noxideus.noxivision.core.ui.R.string.noxi_update_in_meta_ai),
+                    onClick = { actions.onOpenGlassesUpdate(notice.error) },
                     style = ButtonStyle.PRIMARY,
                     small = true,
                 )

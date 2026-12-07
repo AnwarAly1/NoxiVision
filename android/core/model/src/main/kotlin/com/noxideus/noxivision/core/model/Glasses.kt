@@ -55,6 +55,14 @@ interface GlassesManager {
      * AI may be asked for once more. Otherwise a refusal is not asked again in this process.
      */
     fun allowPermissionPrompt()
+
+    /**
+     * Opens the Meta AI page that fixes [error]: the firmware update for
+     * [FrameError.GLASSES_UPDATE_REQUIRED], App connections for
+     * [FrameError.GLASSES_APP_UPDATE_REQUIRED]. False for any other error, when no screen is there
+     * to open it from, or when Meta AI can't open it (not installed, this app not registered).
+     */
+    fun openUpdate(error: FrameError): Boolean
 }
 
 /**

@@ -5,6 +5,7 @@ import com.meta.wearable.dat.core.Wearables
 import com.meta.wearable.dat.core.types.Device
 import com.meta.wearable.dat.core.types.LinkState
 import com.noxideus.noxivision.core.model.ApplicationScope
+import com.noxideus.noxivision.core.model.FrameError
 import com.noxideus.noxivision.core.model.GlassesInfo
 import com.noxideus.noxivision.core.model.GlassesManager
 import kotlinx.coroutines.CoroutineScope
@@ -72,6 +73,26 @@ class DatGlassesManager @Inject constructor(
     }
 
     override fun allowPermissionPrompt() = bridge.allowPermissionPrompts()
+
+    /**
+     * Meta's version guide: firmware and this app's part on the glasses are updated on different
+     * Meta AI pages. After either, the next session is a new one (leaving the app stops the
+     * glasses; coming back starts them).
+     */
+    override fun openUpdate(error: FrameError): Boolean {
+        if (!GlassesSdk.ready) return false
+        val opened = bridge.withActivity { activity ->
+            when (error) {
+                FrameError.GLASSES_UPDATE_REQUIRED -> Wearables.openFirmwareUpdate(activity)
+                FrameError.GLASSES_APP_UPDATE_REQUIRED -> Wearables.openDATGlassesAppUpdate(activity)
+                else -> null
+            }
+        } ?: return false
+        return opened.fold(
+            { Log.d(TAG, "Meta AI opened for the update ($error)"); true },
+            { navigationError, _ -> Log.w(TAG, "Meta AI did not open the update: ${navigationError.description}"); false },
+        )
+    }
 
     private fun List<Device>.pickShown(): Device? = firstOrNull { it.linkState == LinkState.CONNECTED } ?: firstOrNull()
 

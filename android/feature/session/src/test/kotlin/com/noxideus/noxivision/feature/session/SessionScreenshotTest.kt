@@ -197,7 +197,7 @@ class SessionScreenshotTest {
             onOpenSettings = {}, onConnect = {}, onRetryNow = {}, onDismissBanner = {}, onDraftChange = {}, onSend = {},
             onCancelReply = {}, onReset = {}, onRequestCamera = {}, onMicTap = {}, onHoldStart = {}, onHoldEnd = {},
             onSelectMode = {}, onQuickAction = {}, onSendCode = {}, onCodeCopied = {}, onDismissCode = {},
-            onToggleSource = {}, onRetrySource = {},
+            onToggleSource = {}, onRetrySource = {}, onOpenGlassesUpdate = {},
         )
     }
 }

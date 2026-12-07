@@ -5,6 +5,7 @@ import com.noxideus.noxivision.core.model.ActionOutcome
 import com.noxideus.noxivision.core.model.AppPermission
 import com.noxideus.noxivision.core.model.ApplicationScope
 import com.noxideus.noxivision.core.model.CameraCapture
+import com.noxideus.noxivision.core.model.FrameError
 import com.noxideus.noxivision.core.model.FrameSource
 import com.noxideus.noxivision.core.model.FrameSourceStatus
 import com.noxideus.noxivision.core.model.Gallery
@@ -173,14 +174,25 @@ class CaptureController @Inject constructor(
         withTimeoutOrNull(GLASSES_WAIT_MS) { glassesFrames.status.first { it == FrameSourceStatus.Connected } } != null
 
     private fun glassesNotReady(): ActionOutcome {
-        val status = glassesFrames.status.value
-        val why = (status as? FrameSourceStatus.Error)?.error?.name?.lowercase()?.replace('_', ' ')
-        return ActionOutcome(false, "The glasses' camera did not start${why?.let { " ($it)" }.orEmpty()}.")
+        val error = (glassesFrames.status.value as? FrameSourceStatus.Error)?.error
+        val why = error?.let { UPDATE_ADVICE[it] ?: "(${it.name.lowercase().replace('_', ' ')})" }
+        return ActionOutcome(false, "The glasses' camera did not start${why?.let { " $it" }.orEmpty()}.")
     }
 
     private companion object {
         const val TAG = "NoxiVision"
         const val GLASSES_WAIT_MS = 20_000L
         const val PHOTO_RETRY_MS = 1_000L
+
+        /** Meta's version guide: each update is done somewhere else, so the assistant says where. */
+        val UPDATE_ADVICE = mapOf(
+            FrameError.GLASSES_APP_UPDATE_REQUIRED to
+                "because Noxi Vision's part on the glasses needs an update. This is not the glasses' software update: " +
+                "in the Meta AI app, App connections, update Noxi Vision; the Update in Meta AI button on Noxi Vision's screen opens it",
+            FrameError.GLASSES_UPDATE_REQUIRED to
+                "because the glasses' software needs an update in the Meta AI app; the Update in Meta AI button on Noxi Vision's screen opens it",
+            FrameError.GLASSES_SDK_OUTDATED to
+                "because this version of Noxi Vision is too old for the glasses; a newer Noxi Vision has to be installed",
+        )
     }
 }

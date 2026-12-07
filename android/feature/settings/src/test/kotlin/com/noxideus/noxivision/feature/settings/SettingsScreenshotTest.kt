@@ -115,7 +115,7 @@ class SettingsScreenshotTest {
 
     @Test
     fun glasses() = page("settings_glasses", SettingsPage.GLASSES) {
-        GlassesContent(state, GlassesActions({}, {}, {}, {}))
+        GlassesContent(state, GlassesActions({}, {}, {}, {}, {}))
     }
 
     @Test

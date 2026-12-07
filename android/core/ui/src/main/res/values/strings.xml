@@ -53,7 +53,10 @@
     <string name="noxi_frame_error_glasses_battery">the glasses battery is too low to stream</string>
     <string name="noxi_frame_error_glasses_timeout">connection to the glasses timed out</string>
     <string name="noxi_frame_error_glasses_stream">the glasses video failed</string>
-    <string name="noxi_frame_error_glasses_update">the glasses need an update in the Meta AI app</string>
+    <string name="noxi_frame_error_glasses_update">the glasses\' software needs an update in the Meta AI app</string>
+    <string name="noxi_frame_error_glasses_app_update">Noxi Vision on the glasses needs an update. In Meta AI, open App connections, not the glasses\' software update</string>
+    <string name="noxi_frame_error_glasses_sdk_outdated">this version of Noxi Vision is too old for the glasses. Install a newer one</string>
+    <string name="noxi_update_in_meta_ai">Update in Meta AI</string>
     <string name="noxi_frame_error_glasses_meta_ai">the Meta AI app is not installed</string>
     <string name="noxi_frame_error_glasses_bluetooth">Nearby devices access is off for Noxi Vision</string>
     <string name="noxi_frame_error_glasses_sdk">the glasses SDK failed</string>

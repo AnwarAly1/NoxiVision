@@ -35,6 +35,7 @@ class SessionViewModelTest {
     private val requester = PermissionCoordinator()
     private val frames = FakeFrameSource()
     private val glassesFrames = FakeFrameSource(FrameSourceType.GLASSES)
+    private val glasses = FakeGlassesManager()
 
     private val wake = FakeWakeWordListener()
     private lateinit var controller: SessionController
@@ -48,7 +49,7 @@ class SessionViewModelTest {
     private fun TestScope.viewModel(settings: AppSettings = CONFIGURED, heyMeta: HeyMeta = HeyMeta.None): SessionViewModel {
         val controller = SessionController(
             transport, FakeSettingsRepository(settings), FakeModesRepository(), permissions, requester,
-            FakeNetworkMonitor(), FakeBackgroundSession(), frames, glassesFrames, FakeGlassesManager(), FakeCodeReader(),
+            FakeNetworkMonitor(), FakeBackgroundSession(), frames, glassesFrames, glasses, FakeCodeReader(),
             FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(),
             wake, FakeEarcons(), FakeLocationSource(), FakeNavigator(), FakeClock(), backgroundScope, AssistantPort.None,
             CameraHold.None, heyMeta,
@@ -237,7 +238,7 @@ class SessionViewModelTest {
     }
 
     @Test
-    fun `glasses problems offer Try again, an unregistered app offers Settings`() = runTest(dispatcher) {
+    fun `glasses problems offer Try again, an unregistered app Settings, an update Meta AI`() = runTest(dispatcher) {
         val vm = viewModel()
         controller.onUiStarted()
         transport.connection.value = ConnectionState.Connected
@@ -251,6 +252,17 @@ class SessionViewModelTest {
         glassesFrames.status.value = FrameSourceStatus.Error(FrameError.GLASSES_NOT_REGISTERED)
         assertThat(vm.uiState.value.cameraNotice)
             .isEqualTo(CameraNotice.Unavailable(FrameError.GLASSES_NOT_REGISTERED, NoticeAction.OPEN_SETTINGS))
+
+        // Meta's version guide: each update opens its own Meta AI page; an outdated build can't be retried.
+        glassesFrames.status.value = FrameSourceStatus.Error(FrameError.GLASSES_APP_UPDATE_REQUIRED)
+        assertThat(vm.uiState.value.cameraNotice)
+            .isEqualTo(CameraNotice.Unavailable(FrameError.GLASSES_APP_UPDATE_REQUIRED, NoticeAction.UPDATE_IN_META_AI))
+        vm.openGlassesUpdate(FrameError.GLASSES_APP_UPDATE_REQUIRED)
+        assertThat(glasses.updatesOpened).containsExactly(FrameError.GLASSES_APP_UPDATE_REQUIRED)
+        glassesFrames.status.value = FrameSourceStatus.Error(FrameError.GLASSES_UPDATE_REQUIRED)
+        assertThat((vm.uiState.value.cameraNotice as CameraNotice.Unavailable).action).isEqualTo(NoticeAction.UPDATE_IN_META_AI)
+        glassesFrames.status.value = FrameSourceStatus.Error(FrameError.GLASSES_SDK_OUTDATED)
+        assertThat((vm.uiState.value.cameraNotice as CameraNotice.Unavailable).action).isNull()
 
         // The phone camera's permission does not matter while the glasses are the source.
         permissions.cameraGranted = false

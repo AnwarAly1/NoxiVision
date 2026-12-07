@@ -132,6 +132,7 @@ fun SettingsPageScreen(
                     onDisconnect = viewModel::disconnectGlasses,
                     onOpenSetup = onOpenGlassesSetup,
                     onSimulatedChange = viewModel::onSimulatedGlassesChange,
+                    onOpenUpdate = viewModel::openGlassesUpdate,
                 ),
             )
             SettingsPage.VOICE -> VoiceContent(

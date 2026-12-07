@@ -104,7 +104,9 @@ projects only; it doesn't say whether Developer Mode alone is enough.
 | Registered, but the stream doesn't start | Put the glasses on, open the hinges, check they are connected in Meta AI |
 | "Glasses camera access denied" | Allow the camera for Noxi Vision in Meta AI |
 | "Hey Meta, start Noxi Vision" finds nothing | Check the release channel uses the version with Voice Invocation, and the app name is "Noxi Vision" (above) |
-| "Glasses need an update" | Update the glasses in Meta AI |
+| "Noxi Vision on the glasses needs an update" | Not the glasses' software: in Meta AI, open the glasses' **App connections** and update Noxi Vision. **Update in Meta AI** on Noxi Vision's screen opens it |
+| "The glasses' software needs an update" | Update the glasses in Meta AI (**Update in Meta AI** opens it) |
+| "This version of Noxi Vision is too old for the glasses" | Install a newer Noxi Vision |
 | "Nearby devices access is off" (Android) | Allow Nearby devices for Noxi Vision in Android Settings |
 
 ## Developing without glasses

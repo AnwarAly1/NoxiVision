@@ -10,6 +10,7 @@ import com.noxideus.noxivision.core.model.ConnectionState
 import com.noxideus.noxivision.core.model.ElevenLabsSettings
 import com.noxideus.noxivision.core.model.ElevenLabsVoices
 import com.noxideus.noxivision.core.model.FrameConfig
+import com.noxideus.noxivision.core.model.FrameError
 import com.noxideus.noxivision.core.model.FrameSourceStatus
 import com.noxideus.noxivision.core.model.FrameSourceType
 import com.noxideus.noxivision.core.model.GlassesInfo
@@ -242,6 +243,11 @@ class SettingsViewModel @Inject constructor(
     /** Opens Meta AI to remove Noxi Vision's registration (Meta AI keeps one app at a time). */
     fun disconnectGlasses() {
         if (_state.value.glasses.registration == GlassesRegistration.REGISTERED) glasses.startUnregistration()
+    }
+
+    /** Opens Meta AI where the glasses' update error is fixed (firmware, or App connections). */
+    fun openGlassesUpdate(error: FrameError) {
+        glasses.openUpdate(error)
     }
 
     fun onSimulatedGlassesChange(enabled: Boolean) = simulatedGlasses.setEnabled(enabled)

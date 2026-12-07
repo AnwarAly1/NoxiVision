@@ -17,6 +17,7 @@ import com.noxideus.noxivision.core.model.FrameSource
 import com.noxideus.noxivision.core.model.FrameSourceStatus
 import com.noxideus.noxivision.core.model.FrameSourceType
 import com.noxideus.noxivision.core.model.GlassesInfo
+import com.noxideus.noxivision.core.model.FrameError
 import com.noxideus.noxivision.core.model.GlassesManager
 import com.noxideus.noxivision.core.model.GlassesRegistration
 import com.noxideus.noxivision.core.model.HeyMeta
@@ -408,6 +409,13 @@ class FakeGlassesManager : GlassesManager {
 
     override fun allowPermissionPrompt() {
         promptsAllowed++
+    }
+
+    val updatesOpened = mutableListOf<FrameError>()
+
+    override fun openUpdate(error: FrameError): Boolean {
+        updatesOpened += error
+        return true
     }
 }
 

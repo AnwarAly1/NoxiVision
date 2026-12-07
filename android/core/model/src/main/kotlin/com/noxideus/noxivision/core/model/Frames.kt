@@ -40,8 +40,17 @@ enum class FrameError {
     /** The video stream broke and could not be decoded or restarted. */
     GLASSES_STREAM_FAILED,
 
-    /** The glasses or their DAT app need an update in Meta AI. */
+    /** The glasses' firmware is too old for this app: Meta AI's firmware update fixes it. */
     GLASSES_UPDATE_REQUIRED,
+
+    /**
+     * This app's part on the glasses (DAT's integration, set up per app version in Meta AI)
+     * needs an update: Meta AI's App connections page, not the firmware update.
+     */
+    GLASSES_APP_UPDATE_REQUIRED,
+
+    /** The glasses no longer support this build's SDK: only a newer Noxi Vision fixes it. */
+    GLASSES_SDK_OUTDATED,
 
     /** Meta AI is not installed on this phone. */
     GLASSES_META_AI_MISSING,

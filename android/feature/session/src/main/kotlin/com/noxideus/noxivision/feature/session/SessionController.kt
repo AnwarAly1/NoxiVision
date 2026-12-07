@@ -17,6 +17,7 @@ import com.noxideus.noxivision.core.model.Directions
 import com.noxideus.noxivision.core.model.Earcon
 import com.noxideus.noxivision.core.model.Earcons
 import com.noxideus.noxivision.core.model.FrameConfig
+import com.noxideus.noxivision.core.model.FrameError
 import com.noxideus.noxivision.core.model.FrameSource
 import com.noxideus.noxivision.core.model.FrameSourceStatus
 import com.noxideus.noxivision.core.model.FrameSourceType
@@ -813,6 +814,11 @@ class SessionController @Inject constructor(
     }
 
     /** The glasses failed and the user asked to try again (PARITY H11). */
+    /** Opens Meta AI where [error] is fixed; the glasses start again when the app comes back. */
+    fun openGlassesUpdate(error: FrameError) {
+        if (!glasses.openUpdate(error)) Log.w(TAG, "the update page for $error did not open")
+    }
+
     fun retryFrameSource() {
         if (_frameSource.value != FrameSourceType.GLASSES || sourceJob?.isActive == true) return
         sourceJob = scope.launch {

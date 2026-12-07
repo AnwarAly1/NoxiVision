@@ -60,7 +60,10 @@ class GlassesMappingTest {
         assertThat(DeviceSessionError.NO_ELIGIBLE_DEVICE.toFrameError()).isEqualTo(FrameError.GLASSES_NOT_FOUND)
         assertThat(DeviceSessionError.SESSION_ENDED_BY_DEVICE.toFrameError()).isEqualTo(FrameError.GLASSES_DISCONNECTED)
         assertThat(DeviceSessionError.NOT_REGISTERED.toFrameError()).isEqualTo(FrameError.GLASSES_NOT_REGISTERED)
-        assertThat(DeviceSessionError.INSUFFICIENT_SDK_VERSION.toFrameError()).isEqualTo(FrameError.GLASSES_UPDATE_REQUIRED)
+        // Meta's version guide: not one "update" state, since each is fixed somewhere else.
+        assertThat(DeviceSessionError.DAT_APP_ON_THE_GLASSES_UPDATE_REQUIRED.toFrameError())
+            .isEqualTo(FrameError.GLASSES_APP_UPDATE_REQUIRED)
+        assertThat(DeviceSessionError.INSUFFICIENT_SDK_VERSION.toFrameError()).isEqualTo(FrameError.GLASSES_SDK_OUTDATED)
         assertThat(DeviceSessionError.CAPABILITY_ALREADY_ADDED.toFrameError()).isNull()
         assertThat(DeviceSessionError.SESSION_IDLE.toFrameError()).isNull()
         DeviceSessionError.entries.mapNotNull { it.toFrameError() }.forEach { assertThat(it.name).startsWith("GLASSES_") }
@@ -83,6 +86,8 @@ class GlassesMappingTest {
         // Retried: the retry waits until they are open again.
         assertThat(FrameError.GLASSES_HINGES_CLOSED.retryable()).isTrue()
         assertThat(FrameError.GLASSES_UPDATE_REQUIRED.retryable()).isFalse()
+        assertThat(FrameError.GLASSES_APP_UPDATE_REQUIRED.retryable()).isFalse()
+        assertThat(FrameError.GLASSES_SDK_OUTDATED.retryable()).isFalse()
         assertThat(FrameError.GLASSES_BATTERY_LOW.retryable()).isFalse()
     }
 
@@ -114,8 +119,11 @@ class GlassesMappingTest {
     fun `connected glasses that need an update say so, unless another pair is ready`() {
         val outdated = glasses(LinkState.CONNECTED, DeviceCompatibility.DEVICE_UPDATE_REQUIRED)
         assertThat(listOf(outdated).availability()).isEqualTo(GlassesAvailability.UPDATE_REQUIRED)
+        assertThat(listOf(outdated).availability().updateError()).isEqualTo(FrameError.GLASSES_UPDATE_REQUIRED)
         assertThat(listOf(glasses(LinkState.CONNECTED, DeviceCompatibility.SDK_UPDATE_REQUIRED)).availability())
-            .isEqualTo(GlassesAvailability.UPDATE_REQUIRED)
+            .isEqualTo(GlassesAvailability.SDK_OUTDATED)
+        assertThat(GlassesAvailability.SDK_OUTDATED.updateError()).isEqualTo(FrameError.GLASSES_SDK_OUTDATED)
+        assertThat(GlassesAvailability.READY.updateError()).isNull()
         assertThat(listOf(outdated, glasses(LinkState.CONNECTED)).availability()).isEqualTo(GlassesAvailability.READY)
         // Not connected: nothing is known until they are.
         assertThat(listOf(glasses(LinkState.DISCONNECTED, DeviceCompatibility.DEVICE_UPDATE_REQUIRED)).availability())

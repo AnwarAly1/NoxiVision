@@ -318,7 +318,7 @@ class GlassesSource @Inject constructor(
         val availability = GlassesSdk.knownGlasses()
             .onEach { glasses ->
                 val now = glasses.availability()
-                if (now == GlassesAvailability.READY || now == GlassesAvailability.UPDATE_REQUIRED) return@onEach
+                if (now == GlassesAvailability.READY || now.updateError() != null) return@onEach
                 if (!waited) Log.d(TAG, "waiting for the glasses (${glasses.describe()})")
                 waited = true
                 val shown = (_status.value as? FrameSourceStatus.Error)?.error
@@ -331,9 +331,9 @@ class GlassesSource @Inject constructor(
                 )
             }
             .map { it.availability() }
-            .first { it == GlassesAvailability.READY || it == GlassesAvailability.UPDATE_REQUIRED }
+            .first { it == GlassesAvailability.READY || it.updateError() != null }
         if (waited) Log.d(TAG, "glasses available: $availability")
-        return if (availability == GlassesAvailability.UPDATE_REQUIRED) FrameError.GLASSES_UPDATE_REQUIRED else null
+        return availability.updateError()
     }
 
     /** DAT refuses a new session while the last one has not reached STOPPED. */

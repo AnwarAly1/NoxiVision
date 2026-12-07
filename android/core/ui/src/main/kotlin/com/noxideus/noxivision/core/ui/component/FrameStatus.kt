@@ -43,6 +43,8 @@ fun frameErrorText(error: FrameError): Int = when (error) {
     FrameError.GLASSES_TIMEOUT -> R.string.noxi_frame_error_glasses_timeout
     FrameError.GLASSES_STREAM_FAILED -> R.string.noxi_frame_error_glasses_stream
     FrameError.GLASSES_UPDATE_REQUIRED -> R.string.noxi_frame_error_glasses_update
+    FrameError.GLASSES_APP_UPDATE_REQUIRED -> R.string.noxi_frame_error_glasses_app_update
+    FrameError.GLASSES_SDK_OUTDATED -> R.string.noxi_frame_error_glasses_sdk_outdated
     FrameError.GLASSES_META_AI_MISSING -> R.string.noxi_frame_error_glasses_meta_ai
     FrameError.GLASSES_BLUETOOTH_DENIED -> R.string.noxi_frame_error_glasses_bluetooth
     FrameError.GLASSES_SDK_ERROR -> R.string.noxi_frame_error_glasses_sdk

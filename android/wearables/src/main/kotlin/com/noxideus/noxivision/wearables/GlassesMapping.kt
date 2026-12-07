@@ -66,9 +66,9 @@ internal fun DeviceSessionError.toFrameError(): FrameError? = when (this) {
     DeviceSessionError.CAPABILITY_DENIED -> FrameError.GLASSES_PERMISSION_DENIED
     DeviceSessionError.THERMAL_CRITICAL, DeviceSessionError.THERMAL_EMERGENCY -> FrameError.GLASSES_HOT
     DeviceSessionError.PEAK_POWER_SHUTDOWN, DeviceSessionError.BATTERY_CRITICAL -> FrameError.GLASSES_BATTERY_LOW
-    DeviceSessionError.DAT_APP_ON_THE_GLASSES_UPDATE_REQUIRED,
-    DeviceSessionError.INSUFFICIENT_SDK_VERSION,
-    -> FrameError.GLASSES_UPDATE_REQUIRED
+    // Meta's version guide: kept apart, since each is fixed somewhere else.
+    DeviceSessionError.DAT_APP_ON_THE_GLASSES_UPDATE_REQUIRED -> FrameError.GLASSES_APP_UPDATE_REQUIRED
+    DeviceSessionError.INSUFFICIENT_SDK_VERSION -> FrameError.GLASSES_SDK_OUTDATED
     DeviceSessionError.DWA_UNAVAILABLE,
     DeviceSessionError.DWA_OUT_OF_STU_RANGE,
     DeviceSessionError.UNEXPECTED_ERROR,
@@ -97,8 +97,11 @@ internal enum class GlassesAvailability {
     /** Connected and compatible, but folded: unfolding them brings them back (Meta's lifecycle guide). */
     FOLDED,
 
-    /** Connected, but the glasses or this app need an update first. */
+    /** Connected, but the glasses' firmware needs an update first. */
     UPDATE_REQUIRED,
+
+    /** Connected, but the glasses no longer support this build's SDK: Noxi Vision needs an update. */
+    SDK_OUTDATED,
 
     /** None connected yet; compatibility can also still be unknown while the glasses report it. */
     ABSENT,
@@ -110,7 +113,8 @@ internal fun List<Device>.availability(): GlassesAvailability {
     return when {
         usable.any { it.hingeState != HingeState.CLOSED } -> GlassesAvailability.READY
         usable.isNotEmpty() -> GlassesAvailability.FOLDED
-        connected.any { it.compatibility.needsUpdate() } -> GlassesAvailability.UPDATE_REQUIRED
+        connected.any { it.compatibility == DeviceCompatibility.DEVICE_UPDATE_REQUIRED } -> GlassesAvailability.UPDATE_REQUIRED
+        connected.any { it.compatibility == DeviceCompatibility.SDK_UPDATE_REQUIRED } -> GlassesAvailability.SDK_OUTDATED
         else -> GlassesAvailability.ABSENT
     }
 }
@@ -120,11 +124,15 @@ internal fun GlassesAvailability.lossError(): FrameError = when (this) {
     GlassesAvailability.READY -> FrameError.GLASSES_STREAM_FAILED
     GlassesAvailability.FOLDED -> FrameError.GLASSES_HINGES_CLOSED
     GlassesAvailability.UPDATE_REQUIRED -> FrameError.GLASSES_UPDATE_REQUIRED
+    GlassesAvailability.SDK_OUTDATED -> FrameError.GLASSES_SDK_OUTDATED
     GlassesAvailability.ABSENT -> FrameError.GLASSES_DISCONNECTED
 }
 
-private fun DeviceCompatibility.needsUpdate() =
-    this == DeviceCompatibility.DEVICE_UPDATE_REQUIRED || this == DeviceCompatibility.SDK_UPDATE_REQUIRED
+/** The glasses are there, but no session can start until something is updated; null otherwise. */
+internal fun GlassesAvailability.updateError(): FrameError? = when (this) {
+    GlassesAvailability.UPDATE_REQUIRED, GlassesAvailability.SDK_OUTDATED -> lossError()
+    GlassesAvailability.READY, GlassesAvailability.FOLDED, GlassesAvailability.ABSENT -> null
+}
 
 /** For the log: what DAT believes about each pair of glasses. */
 internal fun List<Device>.describe(): String =
