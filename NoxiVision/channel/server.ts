@@ -535,5 +535,15 @@ log(`   🔐 Channel Token: ${CHANNEL_TOKEN}`)
 log(`   Dashboard:  http://localhost:${PORT}`)
 log(`   Enter the token in the app → Settings → Channel Token`)
 
-// Auto-open dashboard in default browser
-Bun.spawn(['open', `http://localhost:${PORT}`], { stdout: 'ignore', stderr: 'ignore' })
+// Opens the dashboard in the default browser, unless NOXIVISION_NO_BROWSER is set (a server on a
+// box with no screen). `open` on macOS, `xdg-open` elsewhere; a missing opener changes nothing.
+if (!process.env.NOXIVISION_NO_BROWSER) {
+  const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? null : 'xdg-open'
+  if (opener && Bun.which(opener)) {
+    try {
+      Bun.spawn([opener, `http://localhost:${PORT}`], { stdout: 'ignore', stderr: 'ignore' })
+    } catch {
+      // No browser to open: the dashboard is still at the address logged above.
+    }
+  }
+}

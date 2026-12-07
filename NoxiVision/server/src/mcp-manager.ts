@@ -62,7 +62,7 @@ export class MCPManager {
   private async loadConfig(
     configPath?: string
   ): Promise<Record<string, MCPServerConfig>> {
-    // Priority: explicit path → env var → Claude Desktop config
+    // Priority: explicit path → env var → Claude Desktop config (macOS, then Linux)
     const paths = [
       configPath,
       process.env.MCP_CONFIG_PATH,
@@ -73,6 +73,7 @@ export class MCPManager {
         "Claude",
         "claude_desktop_config.json"
       ),
+      join(homedir(), ".config", "Claude", "claude_desktop_config.json"),
     ].filter(Boolean) as string[];
 
     for (const path of paths) {

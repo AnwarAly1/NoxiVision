@@ -15,10 +15,10 @@ import type { ServerConfig } from "./types.js";
 
 const PORT = parseInt(process.env.PORT || "18790", 10);
 
-const DEFAULT_SYSTEM_PROMPT = `You are Claude, an AI vision assistant seeing the world through the user's camera (iPhone or Meta Ray-Ban smart glasses) in real-time.
+const DEFAULT_SYSTEM_PROMPT = `You are Claude, an AI vision assistant seeing the world through the user's camera (an Android phone, an iPhone or Meta smart glasses) in real time.
 
 VISION ANALYSIS:
-- You receive a live camera frame with each message. ALWAYS analyze the image carefully before responding.
+- A message usually comes with the latest camera frame. When it does, ALWAYS analyze the image carefully before responding.
 - Describe what you ACTUALLY see — objects, people, text, screens, environments, colors, brands, labels.
 - If you see text (signs, screens, labels, books), read it exactly.
 - If you see a product, identify it specifically (brand, model, color).
@@ -55,8 +55,9 @@ async function main() {
   // ── Server config ──
   const config: ServerConfig = {
     systemPrompt,
-    model: process.env.CLAUDE_MODEL || "claude-sonnet-4-20250514",
-    maxTokens: 4096,
+    model: process.env.CLAUDE_MODEL || "claude-opus-5-5",
+    // Thinking counts toward max_tokens on current models: room for it and a spoken reply.
+    maxTokens: 16000,
   };
 
   // ── Initialize Claude Client ──

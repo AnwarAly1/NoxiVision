@@ -17,18 +17,20 @@ const SKILL_SEARCH_PATHS = [
   path.join(process.cwd(), "..", "skills"),
   path.join(process.cwd(), "skills"),
 
-  // ── Claude Code / Desktop plugins ──
+  // ── Claude Code: your own skills, and installed plugins ──
+  path.join(HOME, ".claude", "skills"),
   path.join(HOME, ".claude", "plugins", "marketplaces", "claude-plugins-official", "plugins"),
   path.join(HOME, ".claude", "plugins", "marketplaces", "claude-plugins-official", "external_plugins"),
 
   // ── Claude scheduled tasks ──
   path.join(HOME, ".claude", "scheduled-tasks"),
 
-  // ── User's Desktop repos (where custom skills live) ──
-  path.join(HOME, "Desktop", "Claude Repo"),
-  path.join(HOME, "Desktop", "Cursor Repo"),
-  path.join(HOME, "Desktop", "ExChek Client Repos"),
-  path.join(HOME, "Desktop", "Agentpaytest"),
+  // ── More folders, from SKILL_PATHS in .env (separated by ":") ──
+  ...(process.env.SKILL_PATHS ?? "")
+    .split(":")
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => (p.startsWith("~/") ? path.join(HOME, p.slice(2)) : p)),
 ];
 
 /**
