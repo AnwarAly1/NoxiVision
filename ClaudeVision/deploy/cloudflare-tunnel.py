@@ -33,16 +33,18 @@ def say(*parts):
     print(*parts, file=sys.stderr, flush=True)
 
 
+# The questions go to the terminal itself: stdout is the tunnel token, and stdin may be anything.
+# (A terminal opened "r+" in text mode fails: it cannot seek. So one handle each way.)
 def ask(prompt):
-    with open("/dev/tty", "r+") as tty:
-        tty.write(prompt)
-        tty.flush()
-        return tty.readline().strip()
+    with open("/dev/tty", "w") as out, open("/dev/tty") as inp:
+        out.write(prompt)
+        out.flush()
+        return inp.readline().strip()
 
 
 def ask_secret(prompt):
-    with open("/dev/tty", "r+") as tty:
-        return getpass.getpass(prompt, stream=tty).strip()
+    # getpass reads from /dev/tty without echo, and writes its prompt there.
+    return getpass.getpass(prompt).strip()
 
 
 class Cloudflare:
