@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "noxivision": {
+      "command": "bun",
+      "args": ["run", "../channel/server.ts"]
+    }
+  }
+}

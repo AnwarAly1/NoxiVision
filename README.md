@@ -1,5 +1,5 @@
 <p align="center">
-<img src="ClaudeVision/brand/noxi-icon.svg" alt="Noxi Vision" width="128" />
+<img src="NoxiVision/brand/noxi-icon.svg" alt="Noxi Vision" width="128" />
 </p>
 
 <h1 align="center">Noxi Vision</h1>
@@ -28,7 +28,7 @@ Phone/Glasses   ──→  Channel Plugin  ──→  Claude Code (Opus)
                                           Full Cowork session
 ```
 
-> The Android app is native Kotlin: see [ClaudeVision/android](ClaudeVision/android/README.md). The iOS app is upstream VisionClaude's and keeps that name.
+> The Android app is native Kotlin: see [NoxiVision/android](NoxiVision/android/README.md). The iOS app (Swift) is being brought in line with it: the same look, name and features.
 
 ## Quick Start (5 minutes)
 
@@ -47,14 +47,14 @@ Phone/Glasses   ──→  Channel Plugin  ──→  Claude Code (Opus)
 
 ```bash
 git clone https://github.com/mrdulasolutions/visionclaude.git
-cd visionclaude/ClaudeVision
+cd noxivision/NoxiVision
 ./setup.sh
 ```
 
 The interactive installer handles dependencies, API keys, and Xcode project generation:
 
 <p align="center">
-<img src="ClaudeVision/docs/images/setup-screenshot.png" alt="Noxi Vision setup" width="500" />
+<img src="NoxiVision/docs/images/setup-screenshot.png" alt="Noxi Vision setup" width="500" />
 </p>
 
 ### Step 2: Start the Channel
@@ -66,7 +66,7 @@ Add the Noxi Vision channel as an MCP server in your project's `.mcp.json`:
   "mcpServers": {
     "noxivision": {
       "command": "bun",
-      "args": ["run", "/path/to/visionclaude/ClaudeVision/channel/server.ts"]
+      "args": ["run", "/path/to/noxivision/NoxiVision/channel/server.ts"]
     }
   }
 }
@@ -90,7 +90,7 @@ You'll see your **Channel Token**, your **computer's IP address**, and copy butt
 
 ### Step 4: Connect Your Phone
 
-Open Noxi Vision on your Android phone (or the VisionClaude app on your iPhone), go to **Settings**, and enter:
+Open Noxi Vision on your phone (Android or iPhone), go to **Settings**, and enter:
 
 | Setting | Value |
 |---|---|
@@ -124,7 +124,7 @@ Point your camera at something and say *"What am I looking at?"* — Claude desc
 ### Channel Dashboard (http://localhost:18790)
 
 <p align="center">
-<img src="ClaudeVision/docs/images/dashboard-screenshot.png" alt="Noxi Vision dashboard" width="500" />
+<img src="NoxiVision/docs/images/dashboard-screenshot.png" alt="Noxi Vision dashboard" width="500" />
 </p>
 
 - Graphite look, the same as the Android app's, with live status
@@ -136,9 +136,9 @@ Point your camera at something and say *"What am I looking at?"* — Claude desc
 
 ### Security
 - **Shared secret token** — auto-generated, required for all connections
-- Token stored at `~/.claude/channels/noxivision/.channel-token` (owner-only permissions); an install from before the rename keeps using `~/.claude/channels/visionclaude/`, so its token stays valid
+- Token stored at `~/.claude/channels/noxivision/.channel-token` (owner-only permissions)
 - Health endpoint is public; everything else requires auth
-- Override with `NOXIVISION_TOKEN=your-custom-token` env var (`VISIONCLAUDE_TOKEN` still works)
+- Override with `NOXIVISION_TOKEN=your-custom-token` env var
 
 ### Auto-Approve Permissions
 
@@ -176,7 +176,7 @@ claude --dangerously-load-development-channels "server:noxivision" \
 If you don't use Claude Code, the standalone gateway server works with just an Anthropic API key:
 
 ```bash
-cd ClaudeVision/server
+cd NoxiVision/server
 cp .env.example .env        # Add your ANTHROPIC_API_KEY
 npm install && npm run build && npm start
 ```
@@ -221,8 +221,8 @@ Restart the gateway after changes: `lsof -ti:18790 | xargs kill -9 && npm start`
 1. Install **Meta AI** app → pair glasses via Bluetooth
 2. **Developer Mode**: Meta AI → Settings → your glasses → Developer Mode → ON
 3. Restart glasses (hold button 15s to power off, press to power on)
-4. Register at [developers.meta.com](https://developers.meta.com): Create app → Wearables → iOS config (Team ID + Bundle ID `com.claudevision.app`) → create version → assign to release channel
-5. In the app (Noxi Vision on Android, VisionClaude on iOS): Settings → **Connect Glasses via Meta AI** → Approve. On Android, Developer Mode in Meta AI is enough: see [the Android README](ClaudeVision/android/README.md)
+4. Register at [developers.meta.com](https://developers.meta.com): Create app → Wearables → iOS config (Team ID + Bundle ID `com.noxideus.noxivision`) → create version → assign to release channel
+5. In Noxi Vision: Settings → **Connect Glasses via Meta AI** → Approve. On Android, Developer Mode in Meta AI is enough: see [the Android README](NoxiVision/android/README.md)
 6. Switch camera source to **Meta Ray-Ban**
 
 The DAT SDK is included via SPM from [facebook/meta-wearables-dat-ios](https://github.com/facebook/meta-wearables-dat-ios).
@@ -255,7 +255,7 @@ Uses `eleven_flash_v2_5` model for lowest latency.
 ## Architecture
 
 ```
-ClaudeVision/
+NoxiVision/
 ├── channel/                    # Channel Mode (recommended)
 │   ├── server.ts               # MCP channel + WebSocket + dashboard
 │   ├── status.html             # Web dashboard (Graphite)
@@ -270,7 +270,7 @@ ClaudeVision/
 │   └── skills/                 # Built-in skills
 ├── android/                    # Noxi Vision for Android (Kotlin/Compose)
 ├── brand/                      # Logos: the noxi SVGs (trace.py), the Noxi Vision logo (noxivision.py)
-├── ios/                        # iOS app, upstream VisionClaude (Swift/SwiftUI)
+├── ios/                        # Noxi Vision for iOS (Swift/SwiftUI)
 │   ├── Models/                 # Config, API types
 │   ├── Services/               # Camera, speech, Ray-Ban, bridge
 │   ├── ViewModels/             # Session orchestrator

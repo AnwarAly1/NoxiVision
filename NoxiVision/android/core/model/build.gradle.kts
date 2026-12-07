@@ -1,0 +1,18 @@
+plugins {
+    alias(libs.plugins.noxivision.jvm.library)
+}
+
+dependencies {
+    api(libs.kotlinx.coroutines.core)
+    api(libs.javax.inject)
+}
+
+// VisionModeTest and SpeechTest read the iOS sources to check modes and voices are copied verbatim.
+tasks.withType<Test>().configureEach {
+    inputs.file(layout.projectDirectory.file("../../../ios/NoxiVision/Models/VisionMode.swift"))
+        .withPathSensitivity(PathSensitivity.NONE)
+        .withPropertyName("iosVisionModes")
+    inputs.file(layout.projectDirectory.file("../../../ios/NoxiVision/Services/SpeechManager.swift"))
+        .withPathSensitivity(PathSensitivity.NONE)
+        .withPropertyName("iosSpeechManager")
+}

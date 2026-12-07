@@ -7,8 +7,8 @@ Thanks for your interest in contributing to Noxi Vision! This guide will help yo
 1. **Fork** the repository on GitHub
 2. **Clone** your fork locally:
    ```bash
-   git clone https://github.com/YOUR-USERNAME/visionclaude.git
-   cd visionclaude/ClaudeVision
+   git clone https://github.com/YOUR-USERNAME/noxivision.git
+   cd noxivision/NoxiVision
    ```
 3. **Run the setup** to install dependencies:
    ```bash
@@ -22,13 +22,13 @@ Thanks for your interest in contributing to Noxi Vision! This guide will help yo
 ## Project Structure
 
 ```
-ClaudeVision/
+NoxiVision/
 ├── server/           # Node.js gateway server
 │   ├── src/          # TypeScript source
 │   ├── skills/       # Built-in SKILL.md files
 │   └── .env          # API keys (never commit this)
 ├── ios/              # Swift iOS app
-│   ├── ClaudeVision/ # App source code
+│   ├── NoxiVision/ # App source code
 │   └── project.yml   # XcodeGen project definition
 └── setup.sh          # Interactive installer
 ```
@@ -51,7 +51,7 @@ The server auto-discovers MCP servers from your Claude Desktop config and skills
 ```bash
 cd ios
 xcodegen generate    # Regenerate Xcode project after changing project.yml
-open ClaudeVision.xcodeproj
+open NoxiVision.xcodeproj
 # Build with ⌘R (must use physical iPhone, not Simulator)
 ```
 

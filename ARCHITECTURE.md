@@ -1,4 +1,9 @@
-# VisionClaw → VisionClaude Architecture Plan
+# The original architecture plan
+
+> This is the plan the project started from, kept for its history. It was written for
+> VisionClaude by MR Dula Solutions (<https://github.com/mrdulasolutions/visionclaude>), which
+> Noxi Vision is built on. Noxi Vision's current design is in
+> [NoxiVision/android/docs/ARCHITECTURE.md](NoxiVision/android/docs/ARCHITECTURE.md).
 
 ## Overview
 
@@ -9,7 +14,7 @@ Meta Ray-Ban Glasses (or phone camera)
        |
        | video frames + mic audio
        v
-iOS App (VisionClaude)
+iOS App
        |
        | Local STT (Apple Speech) converts audio → text
        | JPEG frames (~1fps) captured from camera

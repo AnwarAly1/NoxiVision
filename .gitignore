@@ -23,13 +23,12 @@ server/.env
 .Trashes
 
 # Xcode
-ClaudeVision/ios/ClaudeVision.xcodeproj/project.xcworkspace/xcuserdata/
-ClaudeVision/ios/ClaudeVision.xcodeproj/xcuserdata/
-ClaudeVision/ios/ClaudeVision.xcodeproj/xcshareddata/
-ClaudeVision/ios/build/
-ios/ClaudeVision.xcodeproj/project.xcworkspace/
-ios/ClaudeVision.xcodeproj/xcuserdata/
-ios/ClaudeVision.xcodeproj/xcshareddata/
+# The Xcode project is generated from NoxiVision/ios/project.yml (xcodegen generate)
+NoxiVision/ios/NoxiVision.xcodeproj/
+NoxiVision/ios/build/
+ios/NoxiVision.xcodeproj/project.xcworkspace/
+ios/NoxiVision.xcodeproj/xcuserdata/
+ios/NoxiVision.xcodeproj/xcshareddata/
 DerivedData/
 *.xcuserstate
 *.xcscmblueprint
@@ -42,7 +41,6 @@ DerivedData/
 
 # Swift Package Manager
 .build/
-ClaudeVision/ios/ClaudeVision.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
 # Logs
 *.log

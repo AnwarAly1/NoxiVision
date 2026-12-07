@@ -106,7 +106,7 @@ show_welcome() {
     echo -e "  ${WHITE}1.${RESET} ${ACCENT_TEXT}Claude Gateway Server${RESET} ${DIM}(Node.js — runs on your Mac)${RESET}"
     echo -e "     ${DIM}Connects Claude API + your MCP tools (email, calendar, etc.)${RESET}"
     echo ""
-    echo -e "  ${WHITE}2.${RESET} ${ACCENT_TEXT}VisionClaude iOS App${RESET} ${DIM}(Swift — runs on your iPhone)${RESET}"
+    echo -e "  ${WHITE}2.${RESET} ${ACCENT_TEXT}Noxi Vision iOS app${RESET} ${DIM}(Swift — runs on your iPhone)${RESET}"
     echo -e "     ${DIM}Camera + voice → Claude sees & speaks back${RESET}"
     echo ""
     echo -e "${GRAY}  ─────────────────────────────────────────────────────────${RESET}"
@@ -397,8 +397,8 @@ build_ios() {
     print_dim "The iOS app will connect to this hostname by default"
 
     # Update the default hostname in ClaudeConfig.swift
-    if [[ -f "$SCRIPT_DIR/ios/ClaudeVision/Models/ClaudeConfig.swift" ]]; then
-        sed -i '' "s/MR-DULA-SOLUTIONS.local/${hostname}.local/g" "$SCRIPT_DIR/ios/ClaudeVision/Models/ClaudeConfig.swift" 2>/dev/null || true
+    if [[ -f "$SCRIPT_DIR/ios/NoxiVision/Models/ClaudeConfig.swift" ]]; then
+        sed -i '' "s/MR-DULA-SOLUTIONS.local/${hostname}.local/g" "$SCRIPT_DIR/ios/NoxiVision/Models/ClaudeConfig.swift" 2>/dev/null || true
         print_ok "Updated default gateway host in ClaudeConfig.swift"
     fi
 
@@ -406,10 +406,10 @@ build_ios() {
     echo -e "  ${ACCENT}iOS App — Next Steps:${RESET}"
     echo ""
     echo -e "  ${WHITE}1.${RESET} Open the project in Xcode:"
-    echo -e "     ${CYAN}open \"$SCRIPT_DIR/ios/ClaudeVision.xcodeproj\"${RESET}"
+    echo -e "     ${CYAN}open \"$SCRIPT_DIR/ios/NoxiVision.xcodeproj\"${RESET}"
     echo ""
     echo -e "  ${WHITE}2.${RESET} Select your Apple Developer Team:"
-    echo -e "     ${DIM}Xcode → left sidebar → click the VisionClaude project${RESET}"
+    echo -e "     ${DIM}Xcode → left sidebar → click the Noxi Vision project${RESET}"
     echo -e "     ${DIM}→ \"Signing & Capabilities\" tab → pick your Team${RESET}"
     echo ""
     echo -e "  ${WHITE}3.${RESET} Connect your iPhone via USB cable:"
@@ -453,7 +453,7 @@ build_ios() {
         echo -e "  ${WHITE}Step 6:${RESET} Restart your glasses:"
         echo -e "         ${DIM}• Hold the button for 15 seconds to power off${RESET}"
         echo -e "         ${DIM}• Press the button to power back on${RESET}"
-        echo -e "  ${WHITE}Step 7:${RESET} In VisionClaude app, tap the ${ACCENT_TEXT}eyeglasses icon${RESET}"
+        echo -e "  ${WHITE}Step 7:${RESET} In Noxi Vision app, tap the ${ACCENT_TEXT}eyeglasses icon${RESET}"
         echo -e "         ${DIM}or go to Settings → Camera Source → Meta Ray-Ban${RESET}"
         echo ""
         echo -e "  ${GRAY}─────────────────────────────────────────────────────────${RESET}"
@@ -470,7 +470,7 @@ build_ios() {
         echo ""
         echo -e "     ${DIM}By enabling Meta integrations, including through this SDK,${RESET}"
         echo -e "     ${DIM}Meta may collect information about how users' Meta devices${RESET}"
-        echo -e "     ${DIM}communicate with your app. VisionClaude opts out of analytics${RESET}"
+        echo -e "     ${DIM}communicate with your app. Noxi Vision opts out of analytics${RESET}"
         echo -e "     ${DIM}by default via Info.plist (MWDAT → Analytics → OptOut = YES).${RESET}"
         echo ""
     fi

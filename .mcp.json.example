@@ -2,7 +2,7 @@
   "mcpServers": {
     "noxivision": {
       "command": "bun",
-      "args": ["run", "/absolute/path/to/visionclaude/ClaudeVision/channel/server.ts"]
+      "args": ["run", "/absolute/path/to/noxivision/NoxiVision/channel/server.ts"]
     }
   }
 }
