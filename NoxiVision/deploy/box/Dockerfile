@@ -1,5 +1,5 @@
 # Noxi Vision's server side in one image: the channel server (Bun) and the Claude Code session
-# that answers through it, kept running in tmux by bin/supervisor. See ../HOSTING.md.
+# that answers through it, kept running in tmux by bin/supervisor. See ../DESIGN.md.
 #
 # Built on the box from /srv/noxivision/release (`noxivision.sh push`). The versions are pinned
 # here, so a rebuild on another machine gives the same programs: change them on purpose, then push.

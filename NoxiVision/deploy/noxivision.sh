@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Noxi Vision's server side on a box, run from the laptop. See HOSTING.md.
+# Noxi Vision's server side on a box, run from the laptop. See docs/hosting.md.
 #
 #   noxivision.sh setup [commit]        first time on a box: the folder's contents, .env, first push
 #   noxivision.sh push [commit]         send the committed channel and deploy/box, rebuild, restart
@@ -18,12 +18,20 @@
 #   noxivision.sh move <user@box> [address]
 #                                       everything to another box; the old one is stopped, not deleted
 #
-# NOXIVISION_SSH names the box (default: noxideus@10.0.0.141, NoxForge's main box, through
-# WireGuard). The channel is reached at the box's NOXIVISION_URL (the tunnel) once that is set,
-# and before that on the box itself, over SSH. It is a bash script, so it runs from fish as it is.
+# Settings come from the environment or from deploy/local.env (git-ignored; copy
+# local.env.example):
+#   NOXIVISION_SSH    the box, as user@host (required)
+#   NOXIVISION_NAME   the public name the tunnel answers at, e.g. noxivision.example.com
+#                     (the default for create-tunnel and set-tunnel-token)
+# The channel is reached at the box's NOXIVISION_URL (the tunnel) once that is set, and before that
+# on the box itself, over SSH. It is a bash script, so it runs from other shells as it is.
 set -euo pipefail
 
-BOX=${NOXIVISION_SSH:-noxideus@10.0.0.141}
+LOCAL_ENV="$(dirname "$0")/local.env"
+# shellcheck source=/dev/null
+[ -f "$LOCAL_ENV" ] && . "$LOCAL_ENV"
+BOX=${NOXIVISION_SSH:-}
+NAME=${NOXIVISION_NAME:-}
 DIR=/srv/noxivision
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=10)
@@ -31,6 +39,10 @@ STAGE=
 trap '[ -z "$STAGE" ] || rm -rf "$STAGE"' EXIT
 
 die() { printf 'noxivision: %s\n' "$*" >&2; exit 1; }
+case ${1:-} in
+  ''|help|-h|--help) ;;
+  *) [ -n "$BOX" ] || die "set NOXIVISION_SSH=user@host (or put it in deploy/local.env; see local.env.example)" ;;
+esac
 on() { local host=$1; shift; ssh "${SSH_OPTS[@]}" "$host" "$@"; }
 box() { on "$BOX" "$@"; }
 compose_on() { local host=$1; shift; on "$host" "cd $DIR && docker compose $*"; }
@@ -39,7 +51,7 @@ compose() { compose_on "$BOX" "$@"; }
 # The folder must exist and belong to the SSH user; making it in /srv needs root, once.
 need_folder() {
   local host=$1
-  on "$host" true || die "cannot reach $host over SSH (is WireGuard up?)"
+  on "$host" true || die "cannot reach $host over SSH (is the box up, and your VPN if it needs one?)"
   on "$host" 'docker version >/dev/null 2>&1 && docker compose version >/dev/null 2>&1' \
     || die "$host: this user cannot run docker (it must be in the docker group)"
   if ! on "$host" "test -d $DIR && test -w $DIR"; then
@@ -222,7 +234,7 @@ needs_tunnel_release() {
 
 # The owner pastes the tunnel's token (or Cloudflare's install command holding it).
 cmd_set_tunnel_token() {
-  local url=${1:-https://noxivision.osixlab.com} line tok
+  local url=${1:-${NAME:+https://$NAME}} line tok
   [[ $url =~ ^https://[a-z0-9.-]+$ ]] || die "usage: noxivision.sh set-tunnel-token [https://public-name]"
   needs_tunnel_release
   printf '%s\n' "Cloudflare shows the tunnel's token in an install command (it starts with eyJ)." \
@@ -240,7 +252,7 @@ cmd_set_tunnel_token() {
 # route and its DNS record with an API token pasted at a hidden prompt, and hands the tunnel's
 # token straight to install_tunnel_token.
 cmd_create_tunnel() {
-  local name=${1:-noxivision.osixlab.com} tok
+  local name=${1:-$NAME} tok
   [[ $name =~ ^[a-z0-9-]+(\.[a-z0-9-]+){2,}$ ]] || die "usage: noxivision.sh create-tunnel [public-name]"
   needs_tunnel_release
   tok=$(python -I -B "$(dirname "$0")/cloudflare-tunnel.py" "$name") || die "the tunnel is not set up (the reason is above)"
@@ -320,7 +332,7 @@ cmd_move() {
   cat <<EOF
 
 Moved. Next:
-  - from now on: NOXIVISION_SSH=$new noxivision.sh status (and change the default in this script)
+  - from now on: NOXIVISION_SSH=$new noxivision.sh status (and change it in deploy/local.env)
   - the app: nothing to change when it uses the tunnel's address. Otherwise, the new address.
   - $BOX keeps everything, stopped. Remove it only after 14 days, and only with the owner's yes.
 EOF
@@ -341,5 +353,5 @@ case ${1:-} in
   start) compose "up -d" && ready_on "$BOX" ;;
   rollback) cmd_rollback ;;
   move) shift; cmd_move "$@" ;;
-  *) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

@@ -1,4 +1,4 @@
-# Noxi Vision's server side on a box: one container, one folder. See ../HOSTING.md.
+# Noxi Vision's server side on a box: one container, one folder. See ../DESIGN.md.
 #
 # This file runs from /srv/noxivision (noxivision.sh push copies it there), so its paths are that
 # folder's: ./release is what the last push sent, ./state is everything the service keeps, and

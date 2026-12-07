@@ -1,4 +1,4 @@
-# The gate: the only way from the tunnel to the channel (HOSTING.md, D13).
+# The gate: the only way from the tunnel to the channel (DESIGN.md D13).
 # Cloudflare's tunnel brings every request for the public name here. The gate passes on the
 # paths the app uses and answers 404 to everything else, so the channel's pages that need no
 # token (/, /files/, /local-ip) and /token are never on the internet. The channel still checks

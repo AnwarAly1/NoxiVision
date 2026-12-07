@@ -1,5 +1,5 @@
 #!/bin/sh
-# The Claude Code session the supervisor keeps in tmux (HOSTING.md D3).
+# The Claude Code session the supervisor keeps in tmux (deploy/DESIGN.md D3).
 #
 #   --tools Read               the only built-in tool; MCP tools are not affected (docs: cli-reference)
 #   --permission-mode dontAsk  anything not allowed in advance is refused, never asked

@@ -2,9 +2,9 @@
 """Noxi Vision's Cloudflare Tunnel, made with an API token: for `noxivision.sh create-tunnel`.
 
 For an owner whose dashboard login cannot create tunnels, but who has an API token with
-"Account: Cloudflare Tunnel Edit" and "Zone: DNS Edit" on the zone (NoxForge's standby has one).
+"Account: Cloudflare Tunnel Edit" and "Zone: DNS Edit" on the zone.
 
-    python -I -B cloudflare-tunnel.py noxivision.osixlab.com
+    python -I -B cloudflare-tunnel.py noxivision.example.com
 
 1. Reads the API token from the terminal, without echo.
 2. Finds the tunnel named "noxivision", or creates it (remotely managed).
@@ -103,15 +103,15 @@ def zone_and_account(cf, zone_name):
 
 def main():
     if len(sys.argv) != 2 or not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+){2,}", sys.argv[1]):
-        raise SystemExit("usage: cloudflare-tunnel.py <public name, e.g. noxivision.osixlab.com>")
+        raise SystemExit("usage: cloudflare-tunnel.py <public name, e.g. noxivision.example.com>")
     if sys.stdout.isatty():
         raise SystemExit("run this through noxivision.sh create-tunnel: it writes the tunnel token to stdout")
     host = sys.argv[1]
     zone_name = host.split(".", 1)[1]
 
-    say("The Cloudflare API token with Tunnel Edit and DNS Edit on " + zone_name + " (NoxForge's")
-    say("standby keeps one as CF_API_TOKEN). Paste it; nothing shows; then press Enter.")
-    # The value alone, or the whole line from standby.env (CF_API_TOKEN=..., quoted or not).
+    say("The Cloudflare API token with Tunnel Edit and DNS Edit on " + zone_name + ".")
+    say("Paste it; nothing shows; then press Enter.")
+    # The value alone, or a whole CF_API_TOKEN=... line from an env file (quoted or not).
     api_token = re.sub(r"^(export\s+)?CF_API_TOKEN=", "", ask_secret("API token: ")).strip().strip("'\"")
     if not re.fullmatch(r"[A-Za-z0-9_-]{20,}", api_token):
         raise SystemExit("that does not look like a Cloudflare API token")

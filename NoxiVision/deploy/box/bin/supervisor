@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Noxi Vision's supervisor: the container's main program (docker's init starts it; compose has
-# `init: true`). See HOSTING.md D4 and D10.
+# `init: true`). See deploy/DESIGN.md D4 and D10.
 #
 # It keeps one Claude Code session running in tmux (bin/run-claude). Claude Code starts the
 # channel server (bun, port 18790) as its MCP server. Every 5 seconds the supervisor:
