@@ -7,19 +7,20 @@ import java.io.File
 class SpeechTest {
 
     @Test
-    fun `the picker is Eldrin, then the 10 ElevenLabs voices of the iOS list, in order`() {
+    fun `the Swift picker (NoxiCore) has the same voices in the same order, Eldrin first`() {
         val swift = File(SWIFT_SPEECH).readText()
         val pattern = Regex(
-            """ElevenLabsVoice\(id: "([^"]+)", name: "([^"]+)", description: "([^"]+)", gender: "([^"]+)"\)""",
+            """ElevenLabsVoice\(id: "([^"]+)", name: "([^"]+)", description: "([^"]+)", gender: \.(male|female)\)""",
         )
         val ios = pattern.findAll(swift).map { m ->
             val (id, name, description, gender) = m.destructured
             ElevenLabsVoice(id, name, description, if (gender == "female") VoiceGender.FEMALE else VoiceGender.MALE)
         }.toList()
 
-        assertThat(ios).hasSize(10)
-        assertThat(ElevenLabsVoices.all.drop(1)).containsExactlyElementsIn(ios).inOrder()
-        assertThat(swift).contains("""private var elevenLabsVoiceId: String = "${ElevenLabsVoices.IOS_DEFAULT_ID}"""")
+        assertThat(ios).hasSize(11)
+        assertThat(ElevenLabsVoices.all).containsExactlyElementsIn(ios).inOrder()
+        assertThat(swift).contains("""public static let defaultId = "${ElevenLabsVoices.DEFAULT_ID}"""")
+        assertThat(swift).contains("""public static let iosDefaultId = "${ElevenLabsVoices.IOS_DEFAULT_ID}"""")
     }
 
     @Test
@@ -110,6 +111,6 @@ class SpeechTest {
     }
 
     private companion object {
-        const val SWIFT_SPEECH = "../../../ios/NoxiVision/Services/SpeechManager.swift"
+        const val SWIFT_SPEECH = "../../../ios/NoxiCore/Sources/NoxiCore/Speech.swift"
     }
 }

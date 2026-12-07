@@ -7,12 +7,12 @@ dependencies {
     api(libs.javax.inject)
 }
 
-// VisionModeTest and SpeechTest read the iOS sources to check modes and voices are copied verbatim.
+// VisionModeTest and SpeechTest read the iOS app's NoxiCore sources, to check both apps have the same
+// modes, mode choices and voices.
 tasks.withType<Test>().configureEach {
-    inputs.file(layout.projectDirectory.file("../../../ios/NoxiVision/Models/VisionMode.swift"))
-        .withPathSensitivity(PathSensitivity.NONE)
-        .withPropertyName("iosVisionModes")
-    inputs.file(layout.projectDirectory.file("../../../ios/NoxiVision/Services/SpeechManager.swift"))
-        .withPathSensitivity(PathSensitivity.NONE)
-        .withPropertyName("iosSpeechManager")
+    listOf("VisionMode", "CustomModeChoices", "Speech").forEach { name ->
+        inputs.file(layout.projectDirectory.file("../../../ios/NoxiCore/Sources/NoxiCore/$name.swift"))
+            .withPathSensitivity(PathSensitivity.NONE)
+            .withPropertyName("ios$name")
+    }
 }

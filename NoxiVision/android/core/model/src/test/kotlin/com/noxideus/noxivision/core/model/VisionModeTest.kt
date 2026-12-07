@@ -22,9 +22,9 @@ class VisionModeTest {
     }
 
     @Test
-    fun `the 9 built-in modes are copied verbatim from the Swift source, in its order`() {
+    fun `the 9 built-in modes are the same in the Swift source (NoxiCore), in the same order`() {
         val swift = File(SWIFT_MODES).readText()
-        val order = Regex("""static let builtInModes: \[VisionMode] = \[(.*?)]""", RegexOption.DOT_MATCHES_ALL)
+        val order = Regex("""static let all: \[VisionMode] = \[(.*?)]""", RegexOption.DOT_MATCHES_ALL)
             .find(swift)!!.groupValues[1].split(",").map(String::trim)
         assertThat(order).hasSize(9)
         assertThat(BuiltInModes.all).hasSize(9)
@@ -46,20 +46,20 @@ class VisionModeTest {
     }
 
     @Test
-    fun `the custom-mode icons and colors are the iOS lists`() {
-        val swift = File(SWIFT_SETTINGS).readText()
-        fun list(name: String) = Regex("""private let $name: \[String] = \[(.*?)]""", RegexOption.DOT_MATCHES_ALL)
+    fun `the custom-mode icons and colors are the same in the Swift source (NoxiCore)`() {
+        val swift = File(SWIFT_CHOICES).readText()
+        fun list(name: String) = Regex("""public static let $name: \[String] = \[(.*?)]""", RegexOption.DOT_MATCHES_ALL)
             .find(swift)!!.groupValues[1].split(",").map { it.trim().trim('"') }.filter(String::isNotEmpty)
-        assertThat(CustomModeChoices.icons).isEqualTo(list("iconOptions"))
+        assertThat(CustomModeChoices.icons).isEqualTo(list("icons"))
         assertThat(CustomModeChoices.icons).hasSize(52)
-        assertThat(CustomModeChoices.colors).isEqualTo(list("colorOptions"))
+        assertThat(CustomModeChoices.colors).isEqualTo(list("colors"))
         assertThat(CustomModeChoices.colors).hasSize(12)
     }
 
     private companion object {
         /** Tests run from the module directory (`android/core/model`). */
-        const val SWIFT_MODES = "../../../ios/NoxiVision/Models/VisionMode.swift"
-        const val SWIFT_SETTINGS = "../../../ios/NoxiVision/Views/SettingsView.swift"
+        const val SWIFT_MODES = "../../../ios/NoxiCore/Sources/NoxiCore/VisionMode.swift"
+        const val SWIFT_CHOICES = "../../../ios/NoxiCore/Sources/NoxiCore/CustomModeChoices.swift"
     }
 }
 
