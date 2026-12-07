@@ -109,7 +109,8 @@ def main():
 
     say("The Cloudflare API token with Tunnel Edit and DNS Edit on " + zone_name + " (NoxForge's")
     say("standby keeps one as CF_API_TOKEN). Paste it; nothing shows; then press Enter.")
-    api_token = ask_secret("API token: ")
+    # The value alone, or the whole line from standby.env (CF_API_TOKEN=..., quoted or not).
+    api_token = re.sub(r"^(export\s+)?CF_API_TOKEN=", "", ask_secret("API token: ")).strip().strip("'\"")
     if not re.fullmatch(r"[A-Za-z0-9_-]{20,}", api_token):
         raise SystemExit("that does not look like a Cloudflare API token")
     cf = Cloudflare(api_token)
