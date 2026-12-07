@@ -30,7 +30,7 @@ import org.junit.Test
 class SessionVoiceTest {
 
     private val transport = FakeTransport()
-    private val settings = FakeSettingsRepository(CONFIGURED.copy(speech = SpeechSettings("fr-FR", 1_500)))
+    private val settings = FakeSettingsRepository(CONFIGURED.copy(speech = SpeechSettings("fr-FR", 1_500, heyMeta = false)))
     private val permissions = FakePermissionChecker()
     private val requester = PermissionCoordinator()
     private val stt = FakeSpeechToText()

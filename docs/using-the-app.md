@@ -59,14 +59,31 @@ smaller ones inside the WebSocket message.
 - Three short chimes tell you when the app starts listening, when it heard you, and when the
   conversation is over.
 
+### "Hey Meta, start Noxi Vision"
+
+With your glasses registered, say **"Hey Meta, start Noxi Vision"** to them. Meta AI on the
+glasses hears it and calls the app; a chime answers, and you can ask your question. It works with
+the phone in your pocket and the screen off, as long as the session is running (open the app once
+after the phone restarts).
+
+Until you call, nothing listens on the phone and no camera runs. The camera starts with the call
+and stops about 15 seconds after the conversation goes quiet. During the conversation the app
+hears you through the glasses' microphone. This is on by default (Settings → Voice). It needs the
+app set up for voice invocations in Meta's Wearables Developer Center, and Meta allows it only in
+development and beta builds (see [Meta glasses](glasses.md#hey-meta-start-noxi-vision)).
+
+Between conversations the screen says "Say 'Hey Meta, start Noxi Vision'", or "Tap the mic to
+talk" when the glasses can't call (they are away or off). A tap on the mic always works.
+
 ### "Hey Claude"
 
-Settings → Voice → **"Hey Claude"** lets you start talking without touching the phone. Say
-"Hey Claude" (or "Hi Claude"); a chime answers, and you can talk. Say "Claude" the English way,
-like "klawd". On iOS you can also say your question in one breath: "Hey Claude, what is this?"
+Settings → Voice → **"Hey Claude"** lets you start talking without the glasses. Say "Hey Claude"
+(or "Hi Claude"); a chime answers, and you can talk. Say "Claude" the English way, like "klawd".
+On iOS you can also say your question in one breath: "Hey Claude, what is this?"
 
-In this mode the camera runs only during a conversation. It starts with the wake phrase and stops
-about 15 seconds after the conversation goes quiet, which saves battery.
+It is off by default: the phone's microphone has to listen all the time for the phrase, which
+keeps the phone awake and uses much more battery. As with "Hey Meta", the camera runs only during
+a conversation, and with the glasses the phone's microphone is used.
 
 - **Android:** a small keyword spotter runs on the phone, with no account and no network. It keeps
   listening with the screen off and even after you swipe the app away. Stop it from the
@@ -191,7 +208,7 @@ stops it asking. Settings → Assistant lists those and asks again for any you r
 | **Modes** | The active mode, built-in modes to show, your own modes |
 | **Camera** | Source (phone or glasses; kept until you change it), frame interval (0.5–5 s), JPEG quality (10–100 %) |
 | **Glasses** | Paired glasses and their stream, Connect glasses via Meta AI, Remove from Meta AI, setup instructions |
-| **Voice** | Speech language, pause before sending (0.5–3 s), "Hey Claude", the phone's voice, ElevenLabs key and voice |
+| **Voice** | "Hey Meta, start Noxi Vision", "Hey Claude", speech language, pause before sending (0.5–3 s), the phone's voice, ElevenLabs key and voice |
 | **Location** | Share my location, location access, directions (and, on Android, starting Maps from the background) |
 | **Assistant** | Contacts, calls, texts and reminders access; on Android, screen control, notification access, "Read new messages to me" and which apps; the tools allowed for good; the email and calendar connectors; this phone's key |
 | **Background** (Android) | Battery optimization and notifications, which decide whether long sessions survive with the screen off |

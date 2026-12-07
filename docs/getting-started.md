@@ -116,7 +116,8 @@ and the microphone opens again so you can keep talking.
 - Tap **Type** to write instead of speaking.
 - Swipe the mode wheel to tell Claude what kind of help you want (Mechanic, Documents, QR
   Scanner, …), or make your own modes.
-- Turn on **"Hey Claude"** in Settings → Voice to start talking hands-free.
+- With the glasses, say **"Hey Meta, start Noxi Vision"** to start talking hands-free (Android;
+  the app needs voice invocations set up, see [Meta glasses](glasses.md#hey-meta-start-noxi-vision)).
 
 [Using the app](using-the-app.md) explains everything on the screen and in Settings.
 

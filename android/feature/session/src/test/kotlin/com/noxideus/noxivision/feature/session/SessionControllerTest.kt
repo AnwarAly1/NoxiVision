@@ -51,7 +51,7 @@ class SessionControllerTest {
 
     @Test
     fun `no auto-connect and no banner when not configured`() = runControllerTest {
-        val controller = controller(settings = AppSettings())
+        val controller = controller(settings = AppSettings(speech = NO_CALLS))
         controller.onAppStart()
 
         assertThat(transport.connects).isEmpty()
@@ -101,7 +101,7 @@ class SessionControllerTest {
 
     @Test
     fun `connect without settings asks for setup`() = runControllerTest {
-        val controller = controller(settings = AppSettings())
+        val controller = controller(settings = AppSettings(speech = NO_CALLS))
         controller.connect()
 
         assertThat(controller.state.value.banner).isEqualTo(SessionBanner.SetupNeeded)

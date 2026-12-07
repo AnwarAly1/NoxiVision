@@ -251,3 +251,25 @@ assistant that remembers my choices."
   one by voice. No add button: notes come from what the user tells Claude.
 - **The notes live on the phone.** They follow the phone to any server, and the user sees and
   removes every one; the server keeps none.
+
+## 2026-12-07 · "Hey Meta" calls the app; "Hey Claude" is off by default
+
+**Owner:** "It should not keep using the mic at all. It should have only the trigger when you say,
+hey, the name … Exactly like my Meta glasses already work." Of the two ways offered, the owner
+chose "Hey Meta" through the glasses over a lighter "Hey Claude".
+
+- **Measured first** on the owner's phone: with "Hey Claude" on, the app held the mic for whole stretches of
+  the day (one unbroken run of five minutes in the log), and an open recording keeps the CPU awake.
+  Meta AI hears "Hey Meta" on the glasses, so the phone needs no mic for it.
+- **Settings → Voice:** one card with two switches. "Hey Meta, start Noxi Vision" comes first and
+  is on. "Hey Claude" comes second and is off, its subtitle saying it uses more battery. One footer
+  explains both.
+- **Turned off once:** settings saved before (version 2) have "Hey Claude" turned off when the
+  update first reads them. The owner had it on, and it was the drain.
+- **Between conversations** the caption card that said "Say 'Hey Claude'" says "Say 'Hey Meta,
+  start Noxi Vision'" with the glasses glyph, or "Tap the mic to talk" with the mic glyph while the
+  glasses can't call. Same card, same type, accent glyph; the notification says the same.
+- **Resting needs glasses:** without registered glasses nothing can call, so the camera runs as
+  before and nothing changes for a phone-only user.
+- **The glasses' mic only during a call's conversation:** their hands-free link opens with it and
+  closes when it is over, so the glasses aren't held in a call-like mode either.

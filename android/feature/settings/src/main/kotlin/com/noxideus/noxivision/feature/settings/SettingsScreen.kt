@@ -149,6 +149,7 @@ fun SettingsPageScreen(
                     onVoiceSelected = viewModel::onElevenLabsVoiceSelected,
                     onWakeWordChange = viewModel::onWakeWordChange,
                     onPhoneVoiceSelected = viewModel::onPhoneVoiceSelected,
+                    onHeyMetaChange = viewModel::onHeyMetaChange,
                 ),
             )
             SettingsPage.LOCATION -> LocationContent(
@@ -277,7 +278,13 @@ private fun summary(page: SettingsPage, state: SettingsUiState, modes: ModesUiSt
         !state.speechAvailable -> Summary(stringResource(R.string.settings_summary_voice_none), Graphite.Danger)
         else -> Summary(
             text = pair(
-                stringResource(if (state.speech.wakeWord) R.string.settings_summary_wake_on else R.string.settings_summary_wake_off),
+                stringResource(
+                    when {
+                        state.speech.wakeWord -> R.string.settings_summary_wake_on
+                        state.speech.heyMeta -> R.string.settings_summary_hey_meta_on
+                        else -> R.string.settings_summary_wake_off
+                    },
+                ),
                 languageName(state.speech.languageTag),
             ),
             color = if (state.wakeMicDenied != null) Graphite.Warning else Graphite.Label3,

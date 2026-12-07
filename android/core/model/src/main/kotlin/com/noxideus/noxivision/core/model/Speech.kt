@@ -13,16 +13,22 @@ data class SpeechSettings(
     val languageTag: String = SpeechLanguages.DEFAULT,
     /** Silence after the last partial result that ends an utterance (iOS `speechPauseThreshold`). */
     val pauseThresholdMs: Long = DEFAULT_PAUSE_THRESHOLD_MS,
-    /** "Hey Claude" (ARCHITECTURE.md §6.6): wait for the wake phrase; the camera runs only when asked. */
+    /**
+     * "Hey Claude" (ARCHITECTURE.md §6.6): the phone's mic listens for the phrase all the time, which
+     * keeps the phone awake. Off unless chosen.
+     */
     val wakeWord: Boolean = false,
     /** The phone's own voice for English replies ([PhoneVoices]). */
     val phoneVoice: String = PhoneVoices.DEFAULT_ID,
+    /** "Hey Meta, start Noxi Vision" through the glasses ([HeyMeta]): no mic until it is said. */
+    val heyMeta: Boolean = true,
 ) {
     fun coerced(): SpeechSettings = SpeechSettings(
         languageTag = SpeechLanguages.normalize(languageTag) ?: SpeechLanguages.DEFAULT,
         pauseThresholdMs = pauseThresholdMs.coerceIn(PAUSE_THRESHOLD_RANGE_MS),
         wakeWord = wakeWord,
         phoneVoice = PhoneVoices.byId(phoneVoice).id,
+        heyMeta = heyMeta,
     )
 
     companion object {

@@ -70,6 +70,30 @@ channel don't need Developer Mode. Put the project's ids in the app's build:
 Both files are git-ignored. In the Developer Center, the Android package name and the iOS bundle id
 must match the app's (`com.noxideus.noxivision` unless you changed it).
 
+## Hey Meta, start Noxi Vision
+
+Say **"Hey Meta, start Noxi Vision"** to the glasses and Meta AI calls the app: a chime, and it
+listens for your question through the glasses. Nothing on the phone listens until then. This is
+Meta's voice invocations feature (Android for now). Meta offers it only to apps in development and
+beta release channels, so it needs a project in the
+[Wearables Developer Center](https://wearables.developer.meta.com/devcenter/). Set it up once:
+
+1. Create a project for the app, or open yours.
+2. Add the Android app configuration with the package name `com.noxideus.noxivision`.
+3. Set the app name to **Noxi Vision**. It is the word Meta AI listens for after "start". Meta
+   advises a clear name without "AI" in it.
+4. Under **Experimental capabilities**, select **Voice Invocation** (and the camera), and save.
+5. Create a new version: a saved capability doesn't change a version that already exists. Assign
+   it to a testing release channel (**Distribute → Release channels → Beta → Version**), and
+   invite your Meta account on its **Users** tab.
+6. Put the project's ids in `android/local.properties` (above), rebuild, and connect the glasses
+   again in Settings → Glasses.
+
+Then, with the glasses connected, Settings → Voice → **"Hey Meta, start Noxi Vision"** is on by
+default. The app's log (`adb logcat -s NoxiVision`) shows `Hey Meta line: STARTED` once Meta AI
+can call it. Meta's guide covers projects only; it doesn't say whether Developer Mode alone is
+enough.
+
 ## Troubleshooting
 
 | What you see | What to do |
@@ -78,6 +102,7 @@ must match the app's (`com.noxideus.noxivision` unless you changed it).
 | "Meta AI didn't allow Noxi Vision" | Turn on Developer Mode in Meta AI (step 2), then connect again |
 | Registered, but the stream doesn't start | Put the glasses on, open the hinges, check they are connected in Meta AI |
 | "Glasses camera access denied" | Allow the camera for Noxi Vision in Meta AI |
+| "Hey Meta, start Noxi Vision" finds nothing | Check the release channel uses the version with Voice Invocation, and the app name is "Noxi Vision" (above) |
 | "Glasses need an update" | Update the glasses in Meta AI |
 | "Nearby devices access is off" (Android) | Allow Nearby devices for Noxi Vision in Android Settings |
 

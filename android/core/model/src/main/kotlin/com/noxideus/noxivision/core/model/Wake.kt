@@ -1,10 +1,17 @@
 package com.noxideus.noxivision.core.model
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 
 // ---------------------------------------------------------------------------------------------
-// "Hey Claude" (Phase 8, ARCHITECTURE.md §6.6). No iOS counterpart.
+// "Hey Claude" (Phase 8) and "Hey Meta" (ARCHITECTURE.md §6.6). "Hey Claude" has no iOS counterpart.
 // ---------------------------------------------------------------------------------------------
 
 /** The wake phrase was heard at [heardAtMs] (`SystemClock.elapsedRealtime`). */
@@ -56,4 +63,70 @@ enum class Earcon {
 
 fun interface Earcons {
     fun play(earcon: Earcon)
+}
+
+/**
+ * "Hey Meta, start Noxi Vision", said to the glasses (Meta's voice invocations, ARCHITECTURE.md §6.6).
+ * Meta AI hears it, not the phone: the phone's mic stays closed until the call, then listens for
+ * the question.
+ */
+interface HeyMeta {
+    /** The glasses can call the app now: Meta AI's line to it is open. */
+    val ready: StateFlow<Boolean>
+
+    /** Each call, once. Meta AI was answered already. */
+    val calls: Flow<Unit>
+
+    /** Settings: keep the line open while the glasses are registered and connected, or close it. */
+    fun setEnabled(on: Boolean)
+
+    /** No glasses SDK (tests, previews). */
+    object None : HeyMeta {
+        override val ready: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
+        override val calls: Flow<Unit> = emptyFlow()
+        override fun setEnabled(on: Boolean) = Unit
+    }
+}
+
+/**
+ * One "Hey Meta" reaches the app twice: Meta AI opens it ([onIntent]), and the line delivers the
+ * call ([onInvocation]), whichever comes first. They make one [call]: the invocation at once (it was
+ * answered), or the intent after [INTENT_WAIT_MS] when no invocation followed (the line was not open).
+ * [nowMs] is a monotonic clock.
+ */
+class HeyMetaCalls(
+    private val scope: CoroutineScope,
+    private val nowMs: () -> Long,
+    private val call: () -> Unit,
+) {
+    private var lastCallMs: Long? = null
+    private var intentWait: Job? = null
+
+    fun onIntent() {
+        if (recent() || intentWait?.isActive == true) return
+        intentWait = scope.launch {
+            delay(INTENT_WAIT_MS)
+            if (!recent()) fire()
+        }
+    }
+
+    fun onInvocation() {
+        intentWait?.cancel()
+        if (!recent()) fire()
+    }
+
+    private fun fire() {
+        lastCallMs = nowMs()
+        call()
+    }
+
+    private fun recent(): Boolean = lastCallMs?.let { nowMs() - it < SAME_CALL_MS } == true
+
+    companion object {
+        /** An intent waits this long for its invocation (it follows at once when the line is open). */
+        const val INTENT_WAIT_MS = 2_000L
+
+        /** An intent or invocation this soon after a call belongs to it. */
+        const val SAME_CALL_MS = 6_000L
+    }
 }

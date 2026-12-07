@@ -333,6 +333,13 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    /** "Hey Meta, start Noxi Vision" (ARCHITECTURE.md §6.6). Saved at once; the line to Meta AI opens or closes. */
+    fun onHeyMetaChange(on: Boolean) {
+        val speech = _state.value.speech.copy(heyMeta = on)
+        _state.update { it.copy(speech = speech) }
+        viewModelScope.launch { repository.updateSpeech(speech) }
+    }
+
     /** The phone's own voice for English replies (Kokoro). Saved at once; the next reply uses it. */
     fun onPhoneVoiceSelected(id: String) {
         val speech = _state.value.speech.copy(phoneVoice = id).coerced()

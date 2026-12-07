@@ -87,8 +87,8 @@ app. Its notification shows the state and has a **Stop** button.
 - The glasses, the microphone and the voice loop keep working.
 - The phone camera stops when the app leaves the screen (it would only film a pocket) and starts
   again when you come back.
-- With "Hey Claude" on, the session keeps listening even after you swipe the app away from
-  Recents. Stop it from the notification.
+- With "Hey Meta" (and registered glasses) or "Hey Claude" on, the session goes on even after you
+  swipe the app away from Recents, so the phrase still finds it. Stop it from the notification.
 - Phone makers' battery managers can stop long sessions. Settings → Background shows whether the
   app is battery-optimized and opens the system page to set it to **Unrestricted**.
 

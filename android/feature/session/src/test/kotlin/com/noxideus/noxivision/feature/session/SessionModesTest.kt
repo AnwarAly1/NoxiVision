@@ -181,6 +181,6 @@ class SessionModesTest {
     }
 
     private companion object {
-        val CONFIGURED = AppSettings(server = ServerSettings(host = "192.168.1.20", token = "secret-token"))
+        val CONFIGURED = AppSettings(server = ServerSettings(host = "192.168.1.20", token = "secret-token"), speech = NO_CALLS)
     }
 }

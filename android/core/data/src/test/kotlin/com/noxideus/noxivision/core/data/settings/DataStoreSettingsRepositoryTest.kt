@@ -86,8 +86,9 @@ class DataStoreSettingsRepositoryTest {
     fun `the Hey Claude switch is kept with the speech settings`() = runBlocking {
         val repo = repository(File(folder.root, "settings.json"), FakeCipher())
         assertThat(repo.current().speech.wakeWord).isFalse()
-        repo.updateSpeech(SpeechSettings("fr-FR", 2_000, wakeWord = true))
-        assertThat(repo.current().speech).isEqualTo(SpeechSettings("fr-FR", 2_000, wakeWord = true))
+        assertThat(repo.current().speech.heyMeta).isTrue()
+        repo.updateSpeech(SpeechSettings("fr-FR", 2_000, wakeWord = true, heyMeta = false))
+        assertThat(repo.current().speech).isEqualTo(SpeechSettings("fr-FR", 2_000, wakeWord = true, heyMeta = false))
     }
 
     @Test

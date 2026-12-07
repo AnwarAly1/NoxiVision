@@ -8,6 +8,7 @@ import com.noxideus.noxivision.core.model.ConnectionState
 import com.noxideus.noxivision.core.model.FrameError
 import com.noxideus.noxivision.core.model.FrameSourceStatus
 import com.noxideus.noxivision.core.model.FrameSourceType
+import com.noxideus.noxivision.core.model.HeyMeta
 import com.noxideus.noxivision.core.model.PermissionCoordinator
 import com.noxideus.noxivision.core.model.PermissionResult
 import com.noxideus.noxivision.core.model.ServerType
@@ -44,12 +45,13 @@ class SessionViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.viewModel(settings: AppSettings = CONFIGURED): SessionViewModel {
+    private fun TestScope.viewModel(settings: AppSettings = CONFIGURED, heyMeta: HeyMeta = HeyMeta.None): SessionViewModel {
         val controller = SessionController(
             transport, FakeSettingsRepository(settings), FakeModesRepository(), permissions, requester,
             FakeNetworkMonitor(), FakeBackgroundSession(), frames, glassesFrames, FakeGlassesManager(), FakeCodeReader(),
             FakeSpeechToText(), FakeSpeechOutput(), FakeAudioRouter(),
             wake, FakeEarcons(), FakeLocationSource(), FakeNavigator(), FakeClock(), backgroundScope, AssistantPort.None,
+            CameraHold.None, heyMeta,
         )
         this@SessionViewModelTest.controller = controller
         return SessionViewModel(controller, FakePreviewHost(), FakeGlassesPreviewHost()).also { vm ->
@@ -78,6 +80,17 @@ class SessionViewModelTest {
     }
 
     @Test
+    fun `resting with Hey Meta says to call through the glasses, or to tap while they can't`() = runTest(dispatcher) {
+        val heyMeta = FakeHeyMeta()
+        val vm = viewModel(settings = CONFIGURED.copy(speech = SpeechSettings()), heyMeta = heyMeta)
+        transport.connection.value = ConnectionState.Connected
+        assertThat(vm.uiState.value.wakeHint).isEqualTo(WakeHint.TAP)
+
+        heyMeta.ready.value = true
+        assertThat(vm.uiState.value.wakeHint).isEqualTo(WakeHint.HEY_META)
+    }
+
+    @Test
     fun `no wake hint without wake mode or while disconnected`() = runTest(dispatcher) {
         val vm = viewModel()
         transport.connection.value = ConnectionState.Connected
@@ -96,7 +109,7 @@ class SessionViewModelTest {
 
     @Test
     fun `not configured offers Settings`() = runTest(dispatcher) {
-        val vm = viewModel(settings = AppSettings())
+        val vm = viewModel(settings = AppSettings(speech = NO_CALLS))
         assertThat(vm.uiState.value.mainButton).isEqualTo(MainButton.SETUP)
         assertThat(vm.uiState.value.configured).isFalse()
         assertThat(vm.uiState.value.canConnect).isFalse()

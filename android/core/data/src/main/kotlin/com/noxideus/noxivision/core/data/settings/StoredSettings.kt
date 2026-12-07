@@ -34,12 +34,17 @@ data class StoredSettings(
             // saved key), so the old default that was written out gives way to the new one.
             settings = settings.copy(elevenLabs = elevenLabs.copy(voiceId = ElevenLabsVoices.DEFAULT_ID))
         }
+        if (version < 3) {
+            // 3: "Hey Meta" through the glasses calls the app; "Hey Claude" kept the phone's mic open all
+            // the time, which drained the battery, so it is off until chosen again.
+            settings = settings.copy(speech = settings.speech.copy(wakeWord = false))
+        }
         return settings.copy(version = CURRENT_VERSION)
     }
 
     companion object {
-        /** 2 (2026-12-06): the default ElevenLabs voice changed. */
-        const val CURRENT_VERSION = 2
+        /** 2 (2026-12-06): the default ElevenLabs voice changed. 3 (2026-12-07): "Hey Claude" off, "Hey Meta" on. */
+        const val CURRENT_VERSION = 3
     }
 }
 
@@ -84,6 +89,8 @@ data class StoredSpeech(
     val wakeWord: Boolean = false,
     /** 2026-12-06: the phone's own voice for English (Kokoro). Missing in older files: George. */
     val phoneVoice: String = PhoneVoices.DEFAULT_ID,
+    /** 2026-12-07: "Hey Meta" through the glasses. Missing in older files: on. */
+    val heyMeta: Boolean = true,
 )
 
 /** Phase 4. The app's own ElevenLabs key, encrypted like the channel token. */

@@ -56,8 +56,10 @@ this receipt to my accountant", "Take me to the nearest pharmacy".
 
 - Tap to talk, or hold to talk as long as you like. Interrupt Claude by tapping while it speaks.
 - Hands-free conversation: after each reply the microphone opens again.
-- **"Hey Claude"**: start talking without touching the phone. On Android it keeps listening with
-  the screen off, and the camera runs only during a conversation.
+- **"Hey Meta, start Noxi Vision"**: the glasses call the app (Android). Nothing on the phone
+  listens until then, and the camera runs only during a conversation.
+- **"Hey Claude"**: start talking without touching the phone or wearing the glasses. Off by
+  default: the phone's microphone listens all the time, which costs battery.
 - Speech recognition on the phone, in English, French or Arabic.
 - Replies read aloud by ElevenLabs (10 voices), the channel server's voice, or the phone's own
   offline voice: Kokoro on Android, Apple's voices on iOS.

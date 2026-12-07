@@ -19,6 +19,7 @@ import com.noxideus.noxivision.core.model.FrameSourceType
 import com.noxideus.noxivision.core.model.GlassesInfo
 import com.noxideus.noxivision.core.model.GlassesManager
 import com.noxideus.noxivision.core.model.GlassesRegistration
+import com.noxideus.noxivision.core.model.HeyMeta
 import com.noxideus.noxivision.core.model.ModeDraft
 import com.noxideus.noxivision.core.model.ModesRepository
 import com.noxideus.noxivision.core.model.ModesState
@@ -287,6 +288,20 @@ class FakeNavigator(
     }
 }
 
+class FakeHeyMeta : HeyMeta {
+    override val ready = MutableStateFlow(false)
+    override val calls = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    var enabled: Boolean? = null
+
+    override fun setEnabled(on: Boolean) {
+        enabled = on
+    }
+
+    fun call() {
+        calls.tryEmit(Unit)
+    }
+}
+
 class FakeEarcons : Earcons {
     val played = mutableListOf<Earcon>()
 
@@ -417,7 +432,10 @@ class FakeBackgroundSession(var startsService: Boolean = true) : BackgroundSessi
     }
 }
 
-val CONFIGURED = AppSettings(server = ServerSettings(host = "192.168.1.20", port = 18790, token = "tok"))
+/** "Hey Meta" off: with registered glasses it would rest the camera, which only SessionHeyMetaTest is about. */
+val NO_CALLS = SpeechSettings(heyMeta = false)
+
+val CONFIGURED = AppSettings(server = ServerSettings(host = "192.168.1.20", port = 18790, token = "tok"), speech = NO_CALLS)
 
 class FakeModesRepository(initial: ModesState = ModesState()) : ModesRepository {
     override val state = MutableStateFlow(initial)

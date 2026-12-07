@@ -176,8 +176,11 @@ class SessionService : Service() {
             else -> getString(R.string.notification_disconnected)
         }
         val turn = when (state.turn) {
-            TurnState.READY ->
-                if (state.wakeWord == WakeWordState.LISTENING) R.string.notification_turn_wake else R.string.notification_turn_ready
+            TurnState.READY -> when {
+                state.wakeWord == WakeWordState.LISTENING -> R.string.notification_turn_wake
+                state.wakeMode && state.heyMetaReady && !state.conversation -> R.string.notification_turn_hey_meta
+                else -> R.string.notification_turn_ready
+            }
             TurnState.LISTENING -> R.string.notification_turn_listening
             TurnState.THINKING -> R.string.notification_turn_thinking
             TurnState.SPEAKING -> R.string.notification_turn_speaking

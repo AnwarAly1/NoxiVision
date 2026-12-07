@@ -23,6 +23,7 @@ import com.noxideus.noxivision.core.model.FrameSourceType
 import com.noxideus.noxivision.core.model.GlassesFrames
 import com.noxideus.noxivision.core.model.GlassesManager
 import com.noxideus.noxivision.core.model.GlassesRegistration
+import com.noxideus.noxivision.core.model.HeyMeta
 import com.noxideus.noxivision.core.model.LocationSettings
 import com.noxideus.noxivision.core.model.LocationSource
 import com.noxideus.noxivision.core.model.ModesRepository
@@ -78,6 +79,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -223,8 +225,15 @@ data class SessionState(
     val codesRead: Int = 0,
     /** The Gateway's rate limit: no message before this time (PARITY K5). */
     val sendBlockedUntilMs: Long? = null,
-    /** "Hey Claude" is on in Settings (Phase 8): the camera runs only during a [conversation]. */
+    /**
+     * Resting (wake mode, ARCHITECTURE.md §6.6): "Hey Claude", or "Hey Meta" with registered glasses,
+     * starts each [conversation]; the camera runs only during one, and the mic only when asked.
+     */
     val wakeMode: Boolean = false,
+    /** "Hey Claude" is on in Settings: the phone's mic listens for it between conversations. */
+    val heyClaude: Boolean = false,
+    /** "Hey Meta, start Noxi Vision" can call the app now (Meta AI's line is open). */
+    val heyMetaReady: Boolean = false,
     /** The wake-word listener: [WakeWordState.LISTENING] while the app waits for "Hey Claude". */
     val wakeWord: WakeWordState = WakeWordState.OFF,
     /** Wake mode: from the wake phrase (or a tap, or a typed message) until the session goes quiet. */
@@ -280,6 +289,8 @@ class SessionController @Inject constructor(
     private val assistant: AssistantPort,
     /** The assistant's photos and videos: the glasses run while one waits or records. */
     private val cameraHold: CameraHold = CameraHold.None,
+    /** "Hey Meta, start Noxi Vision" through the glasses (ARCHITECTURE.md §6.6). */
+    private val heyMeta: HeyMeta = HeyMeta.None,
 ) : SessionConnection {
 
     private val _state = MutableStateFlow(
@@ -357,8 +368,20 @@ class SessionController @Inject constructor(
     /** The held button was released: the next final result ends the utterance. */
     private var finishOnFinal = false
 
-    /** "Hey Claude" is on in Settings (Phase 8). */
+    /** Resting: "Hey Claude" or "Hey Meta" starts each conversation (see [SessionState.wakeMode]). */
     private val wakeMode = MutableStateFlow(false)
+
+    /** "Hey Claude" is on in Settings (Phase 8): the phone's mic listens for it. */
+    private val heyClaude = MutableStateFlow(false)
+
+    /** "Hey Meta" is on in Settings. */
+    private val heyMetaOn = MutableStateFlow(false)
+
+    /** A "Hey Meta" call on its way to the mic (connecting, the glasses' mic coming). */
+    private var heyMetaJob: Job? = null
+
+    /** The glasses' mic is the route, or becoming it (see [applyMicRoute]). */
+    private var glassesMicRouted = false
 
     /** Wake mode: a conversation is going on, so the camera runs and the wake word rests. */
     private val conversation = MutableStateFlow(false)
@@ -435,10 +458,31 @@ class SessionController @Inject constructor(
                 speechSettings = appSettings.speech
                 locationSettings = appSettings.location
                 _state.update { it.copy(configured = appSettings.server.isComplete) }
-                if (appSettings.speech.wakeWord != wakeMode.value) setWakeMode(appSettings.speech.wakeWord)
+                heyClaude.value = appSettings.speech.wakeWord
+                heyMetaOn.value = appSettings.speech.heyMeta
+                heyMeta.setEnabled(appSettings.speech.heyMeta)
                 restoreSource(appSettings.source)
             }
         }
+        // Resting (ARCHITECTURE.md §6.6): "Hey Claude", or "Hey Meta" once there are glasses to say it to.
+        scope.launch {
+            combine(heyClaude, heyMetaOn, glasses.info.map { it.registration == GlassesRegistration.REGISTERED }) { claude, meta, registered ->
+                claude || (meta && registered)
+            }
+                .distinctUntilChanged()
+                .collect { on -> if (on != wakeMode.value) setWakeMode(on) }
+        }
+        scope.launch {
+            heyClaude.collect { on ->
+                _state.update {
+                    it.copy(heyClaude = on, banner = it.banner.takeUnless { banner -> !on && banner == SessionBanner.WakeWordUnavailable })
+                }
+                // "Hey Claude" keeps the phone's mic; without it a conversation has the glasses' mic.
+                applyMicRoute()
+            }
+        }
+        scope.launch { heyMeta.ready.collect { ready -> _state.update { it.copy(heyMetaReady = ready) } } }
+        scope.launch { heyMeta.calls.collect { onHeyMeta() } }
         // Network came back or changed: skip the remaining backoff (PARITY A4).
         scope.launch {
             networkMonitor.isOnline.filter { it }.collect { transport.retryNow() }
@@ -515,11 +559,11 @@ class SessionController @Inject constructor(
             }
         }
         scope.launch { speechToText.events.collect(::onSttEvent) }
-        // Wake mode (Phase 8): the phone's mic waits for "Hey Claude" while connected, with the app
-        // visible or under the session service, between conversations.
+        // "Hey Claude" (Phase 8): the phone's mic waits for it while connected, with the app visible
+        // or under the session service, between conversations.
         scope.launch {
             combine(
-                _state.map { it.wakeMode && it.connection == ConnectionState.Connected && it.micAccess == PermissionAccess.GRANTED }
+                _state.map { it.heyClaude && it.wakeMode && it.connection == ConnectionState.Connected && it.micAccess == PermissionAccess.GRANTED }
                     .distinctUntilChanged(),
                 combine(uiVisible, background.active) { visible, inBackground -> visible || inBackground },
                 conversation,
@@ -532,7 +576,7 @@ class SessionController @Inject constructor(
                 _state.update {
                     it.copy(
                         wakeWord = wake,
-                        banner = if (wake == WakeWordState.FAILED && it.wakeMode) SessionBanner.WakeWordUnavailable else it.banner,
+                        banner = if (wake == WakeWordState.FAILED && it.heyClaude) SessionBanner.WakeWordUnavailable else it.banner,
                     )
                 }
             }
@@ -636,8 +680,8 @@ class SessionController @Inject constructor(
 
     /**
      * The app was swiped away from Recents. Without wake mode that ends the session, as closing an
-     * app should (PARITY L7). In wake mode the session goes on under the session service, listening
-     * for "Hey Claude" as "Hey Meta" works with Meta AI closed; Stop in its notification ends it.
+     * app should (PARITY L7). Resting, the session goes on under the session service, so "Hey Claude"
+     * or "Hey Meta" finds it as "Hey Meta" finds Meta AI closed; Stop in its notification ends it.
      */
     fun onAppClosed() {
         if (wakeMode.value) {
@@ -1073,7 +1117,8 @@ class SessionController @Inject constructor(
                 delay(GLASSES_AUTO_LISTEN_MS)
                 val current = _state.value
                 val idle = !current.listening && !current.awaitingReply && !current.speaking
-                if (current.connection == ConnectionState.Connected && idle && sessionRunning() &&
+                // Resting may have begun meanwhile (the glasses' registration is read at start).
+                if (!wakeMode.value && current.connection == ConnectionState.Connected && idle && sessionRunning() &&
                     permissions.isGranted(AppPermission.MICROPHONE)
                 ) {
                     startListening(hold = false, userInitiated = false)
@@ -1083,22 +1128,32 @@ class SessionController @Inject constructor(
     }
 
     /**
-     * The glasses' Bluetooth mic with the glasses, the phone's otherwise. In wake mode the phone's
-     * mic always: it listens for "Hey Claude" all the time, and a hands-free link to the glasses
-     * would stay open all the time too. Without that link the glasses' video needs no route to settle.
+     * The glasses' Bluetooth mic with the glasses, the phone's otherwise. Resting, only during a
+     * conversation, so the hands-free link to the glasses is closed in between; with "Hey Claude", the
+     * phone's mic always, since it listens for the phrase all the time. Without that link the
+     * glasses' video needs no route to settle; with it, video that starts waits for it (Meta's rule),
+     * and video already running goes on.
      */
     private fun applyMicRoute() {
+        val glasses = _frameSource.value == FrameSourceType.GLASSES
+        val glassesMic = glasses && (!wakeMode.value || (!heyClaude.value && conversation.value))
+        if (glassesMic == glassesMicRouted) {
+            // The route stays (or is still settling); without the glasses' mic the gate follows the source.
+            if (!glassesMic) glassesGate.update { it.copy(routeReady = glasses) }
+            return
+        }
+        glassesMicRouted = glassesMic
         routeJob?.cancel()
-        val glassesMic = _frameSource.value == FrameSourceType.GLASSES && !wakeMode.value
         audioRouter.setPreferBluetoothMic(glassesMic)
-        if (glassesMic) {
+        val videoRunning = glassesCamera.status.value.let { it == FrameSourceStatus.Connected || it == FrameSourceStatus.Connecting }
+        if (glassesMic && !(videoRunning && glassesGate.value.routeReady)) {
             glassesGate.update { it.copy(routeReady = false) }
             routeJob = scope.launch {
                 delay(GLASSES_ROUTE_SETTLE_MS)
                 glassesGate.update { it.copy(routeReady = true) }
             }
         } else {
-            glassesGate.update { it.copy(routeReady = _frameSource.value == FrameSourceType.GLASSES) }
+            glassesGate.update { it.copy(routeReady = glasses) }
         }
     }
 
@@ -1170,6 +1225,8 @@ class SessionController @Inject constructor(
         listenJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             if (delayMs > 0) delay(delayMs)
             audioReleaseJob?.cancel()
+            // Resting, the conversation starts here: the camera, and with the glasses their mic.
+            beginConversation()
             audioRouter.enterListening()
             // A reply follows what is said now: the phone's voice loads, and the phone finds where it is, while the user speaks.
             speechOutput.prepare()
@@ -1187,7 +1244,6 @@ class SessionController @Inject constructor(
             }
             listenAgain(audioSinceMs)
             if (!hold) startNoSpeechTimer()
-            beginConversation()
             // Wake mode, as "Hey Meta": a chime says the mic is open, after the phrase and for a follow-up.
             cue(Earcon.LISTENING)
         }
@@ -1522,13 +1578,53 @@ class SessionController @Inject constructor(
         if (_state.value.listening) wakeWord.stop()
     }
 
-    /** Wake mode: the camera starts (or keeps running), and the wake word rests until the conversation is over. */
+    /**
+     * "Hey Meta, start Noxi Vision" (ARCHITECTURE.md §6.6): the glasses called, so they are worn and
+     * become the source. The session connects if it had stopped, the glasses' mic comes, then a chime,
+     * and the mic listens for the question, as after "Hey Claude". A reply being read aloud stops.
+     */
+    private fun onHeyMeta() {
+        if (!heyMetaOn.value) return
+        heyMetaJob?.cancel()
+        heyMetaJob = scope.launch {
+            if (_frameSource.value != FrameSourceType.GLASSES && permissions.isGranted(AppPermission.BLUETOOTH)) {
+                Log.d(TAG, "frame source: the glasses, for Hey Meta")
+                switchSource(FrameSourceType.GLASSES)
+            }
+            if (transport.connection.value != ConnectionState.Connected) {
+                // As at launch: no permission prompt for a call.
+                if (!transport.connection.value.isActive) {
+                    connectJob?.cancel()
+                    connectJob = scope.launch { connectWithSettings(userInitiated = false) }
+                }
+                val connected = withTimeoutOrNull(HEY_META_CONNECT_WAIT_MS) { transport.connection.first { it == ConnectionState.Connected } }
+                if (connected == null) {
+                    Log.d(TAG, "Hey Meta: not connected")
+                    return@launch
+                }
+            }
+            val current = _state.value
+            if (current.listening || current.awaitingReply || !sessionRunning()) return@launch
+            // The glasses' mic needs a moment after Meta AI let go of it.
+            beginConversation()
+            if (glassesMicRouted) delay(GLASSES_LISTEN_SETTLE_MS)
+            if (_state.value.listening || _state.value.awaitingReply) return@launch
+            Log.d(TAG, "Hey Meta: conversation starts")
+            startListening(hold = false, userInitiated = false)
+        }
+    }
+
+    /**
+     * Wake mode: the camera starts (or keeps running), the wake word rests until the conversation is
+     * over, and with the glasses their mic takes over.
+     */
     private fun beginConversation() {
         if (!wakeMode.value || conversation.value) return
         cameraLingerJob?.cancel()
         cameraWanted.value = true
         conversation.value = true
         _state.update { it.copy(conversation = true) }
+        applyMicRoute()
     }
 
     /** The wake word listens again; the camera rests a little later, or at once without a connection. */
@@ -1537,6 +1633,7 @@ class SessionController @Inject constructor(
         Log.d(TAG, "wake word: conversation over")
         conversation.value = false
         _state.update { it.copy(conversation = false) }
+        applyMicRoute()
         if (_state.value.connection != ConnectionState.Connected) return restCamera()
         cameraLingerJob?.cancel()
         cameraLingerJob = scope.launch {
@@ -1666,6 +1763,9 @@ class SessionController @Inject constructor(
          * moment after the phrase ends, and a question asked in the same breath has begun by then.
          */
         const val WAKE_PREROLL_MS = 500L
+
+        /** "Hey Meta" with the session stopped: how long the mic waits for it to connect. */
+        const val HEY_META_CONNECT_WAIT_MS = 15_000L
 
         /** A conversation with nothing going on (no mic, no wait, no voice) for this long is over. */
         const val CONVERSATION_QUIET_MS = 2_000L

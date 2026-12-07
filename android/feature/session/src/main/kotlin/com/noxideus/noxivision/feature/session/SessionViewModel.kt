@@ -60,13 +60,19 @@ sealed interface CameraNotice {
     data class Unavailable(val error: FrameError, val action: NoticeAction? = null) : CameraNotice
 }
 
-/** Wake mode between conversations (Phase 8): what the middle of the screen says. */
+/** Resting between conversations (ARCHITECTURE.md §6.6): what the middle of the screen says. */
 enum class WakeHint {
-    /** The wake word is listening. */
+    /** "Hey Claude": the wake word is listening. */
     LISTENING,
 
-    /** The wake word can't listen without the microphone. */
+    /** The mic is needed to answer a call ("Hey Claude" or "Hey Meta"). */
     MIC_NEEDED,
+
+    /** "Hey Meta, start Noxi Vision" can call the app. */
+    HEY_META,
+
+    /** The glasses can't call now (not connected): the mic button starts a conversation. */
+    TAP,
 }
 
 enum class NoticeAction {
@@ -245,7 +251,9 @@ class SessionViewModel @Inject constructor(
                 wakeHint = when {
                     !state.wakeMode || connection != ConnectionState.Connected || state.conversation -> null
                     state.micAccess != PermissionAccess.GRANTED -> WakeHint.MIC_NEEDED
-                    state.wakeWord == WakeWordState.LISTENING -> WakeHint.LISTENING
+                    state.heyClaude && state.wakeWord == WakeWordState.LISTENING -> WakeHint.LISTENING
+                    state.heyMetaReady -> WakeHint.HEY_META
+                    !state.heyClaude -> WakeHint.TAP
                     else -> null
                 },
             )

@@ -36,6 +36,7 @@ import com.noxideus.noxivision.feature.session.ConfirmationHost
 import com.noxideus.noxivision.feature.session.SessionController
 import com.noxideus.noxivision.navigation.AppNavHost
 import com.noxideus.noxivision.permission.PermissionHost
+import com.noxideus.noxivision.wearables.DatHeyMeta
 import com.noxideus.noxivision.wearables.GlassesActivityBridge
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.map
@@ -57,6 +58,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var settings: SettingsRepository
 
+    @Inject
+    lateinit var heyMeta: DatHeyMeta
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -65,6 +69,8 @@ class MainActivity : ComponentActivity() {
         // Meta AI is opened from here and comes back through the `noxivision` link (PARITY H3–H5).
         glasses.attach(this)
         glasses.handleIntent(this, intent)
+        // "Hey Meta, start Noxi Vision" opened the app (ARCHITECTURE.md §6.6); not again when it is recreated.
+        if (savedInstanceState == null) heyMeta.onIntent(intent)
         // Debug builds: `am start --ez mwdat_ui_testing true` lets Meta's MockDevice MCP drive the
         // simulated glasses (ARCHITECTURE.md §7.4). Release builds ignore it.
         if (savedInstanceState == null && intent.getBooleanExtra(SimulatedGlasses.EXTRA_MOCK_TEST_SERVER, false)) {
@@ -121,6 +127,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         glasses.handleIntent(this, intent)
+        heyMeta.onIntent(intent)
     }
 
     private companion object {

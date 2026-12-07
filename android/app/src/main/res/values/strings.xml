@@ -33,6 +33,7 @@
     <string name="notification_disconnected">Disconnected</string>
     <string name="notification_turn_ready">Ready</string>
     <string name="notification_turn_wake">Say “Hey Claude”</string>
+    <string name="notification_turn_hey_meta">Say “Hey Meta, start Noxi Vision”</string>
     <string name="notification_turn_listening">Listening</string>
     <string name="notification_turn_thinking">Thinking</string>
     <string name="notification_turn_speaking">Speaking</string>

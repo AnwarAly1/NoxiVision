@@ -460,12 +460,54 @@ sherpa-onnx library as "Hey Claude" (§6.6), offline, with no key.
   device to the glasses' input. Not verified with real glasses yet: the
   emulator has no hands-free device; see §10.
 
-### 6.6 "Hey Claude" (Phase 8)
+### 6.6 "Hey Meta" and "Hey Claude" (Phase 8, 2026-12-07)
 
 Asked for on 2026-12-05: the glasses should not stream all the time. As with
-"Hey Meta", a phrase starts a conversation. Meta's own Voice Invocations
-("Hey Meta, start …") are for development and beta only, need Meta's approval
-and only launch the app, so the app listens for its own phrase.
+"Hey Meta", a phrase starts a conversation. The first answer was the app's own
+phrase, "Hey Claude", heard by the phone. On 2026-12-07 the owner found it
+held the phone's mic all day: an open `AudioRecord` keeps the CPU awake, and
+the phone drained and warmed. So the default became Meta's own call, heard by the
+glasses, and "Hey Claude" an option, off unless chosen.
+
+**Resting** (`wakeMode`): "Hey Claude" is on, or "Hey Meta" is on and the
+glasses are registered. Between conversations no mic is open and no camera
+runs (with "Hey Claude", only the spotter's mic). Without registered glasses
+nothing could call, so the camera runs as before.
+
+**"Hey Meta, start Noxi Vision"** (DAT voice invocations, `DatHeyMeta`):
+
+- Meta AI on the glasses hears the phrase, opens or brings back the app, and
+  sends a `LaunchApp` invocation over a line the app keeps open
+  (`Wearables.startVoiceInvocationsStream(AutoDeviceSelector())`). The phone's
+  mic stays closed until then.
+- The line is open while Settings want it and the glasses are registered and
+  connected. It stops (`STOPPED`) when they go, and opens again when they come
+  back. One that fails to start is retried after 5 s, then twice as long each
+  time, up to 5 minutes. It needs no session, camera or mic permission.
+- Every invocation is answered once, with `sendSuccess(null)`, before the mic
+  opens (Meta's rule: unanswered, Meta AI waits and may show its own fallback).
+- One call arrives twice: as Meta AI's intent (`isVoiceInvocationsIntent`, in
+  `onCreate` and `onNewIntent`) and as the invocation. `HeyMetaCalls` makes
+  them one: the invocation calls at once; an intent waits 2 s for its
+  invocation, and calls by itself if none came (the line was not open).
+  Either one within 6 s of a call is the same call.
+- On a call the glasses become the source (they are worn). If the session had
+  stopped it connects first (up to 15 s). Their Bluetooth mic becomes the
+  route, then after 1 s a rising chime plays and the app listens, as after
+  "Hey Claude". A reply being read aloud stops; a call while listening or
+  waiting for a reply changes nothing.
+- **Mic:** the glasses' hands-free link is open only during a conversation,
+  and closes when it is over. Video that starts waits 2 s for the route
+  (Meta's rule); video still running from the last conversation goes on.
+- **Set up in the Wearables Developer Center:** the app's package name, its
+  name (what is said after "start"), Experimental capabilities → Voice
+  Invocation, then a new version on a testing release channel. Voice
+  invocations work in development and beta release channels only.
+- **Screen:** between conversations the caption says "Say 'Hey Meta, start
+  Noxi Vision'" while the line is open, and "Tap the mic to talk" while it is
+  not (the glasses are away). The notification says the same.
+
+**"Hey Claude"** (the phone's own wake word):
 
 - **Engine:** sherpa-onnx 2.0.3's keyword spotter (Apache-2.0) with
   `sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01`. It is a
@@ -522,9 +564,10 @@ and only launch the app, so the app listens for its own phrase.
   speech recognition already uses (§6.3). The spotter reads every chunk
   (`setTap`). The glasses' mic is their Bluetooth hands-free link: held open
   all the time, it would keep the glasses in a call-like mode, drain them and
-  play replies at HFP quality, which is what wake mode avoids. So in wake mode
-  `setPreferBluetoothMic(false)` applies with the glasses too, and their video
-  needs no route to settle before it starts.
+  play replies at HFP quality, which is what wake mode avoids. So with "Hey
+  Claude" on, `setPreferBluetoothMic(false)` applies with the glasses too, also
+  during a conversation, and their video needs no route to settle before it
+  starts.
 - **No word lost:** each chunk keeps the time it was recorded. On a detection,
   the recognizer starts on the same recording from 500 ms before it
   (`SpeechToText.start(…, audioSinceMs)`), and only then does the spotter let
@@ -565,11 +608,12 @@ and only launch the app, so the app listens for its own phrase.
   session was stopping, so the question went without a picture
   (2026-12-06). With the camera still running for 15 s, a quick follow-up
   no longer restarts the glasses at all.
-- **When the spotter listens:** wake mode is on, the session is connected, the
+- **When the spotter listens:** "Hey Claude" is on, the session is connected, the
   mic is allowed, the app is visible or the session service runs (§8; its
   microphone type lets it go on with the screen off), and no conversation is
-  going on. Swiping the app away keeps it listening (`onAppClosed`); Stop in
-  the notification ends it. "Hey Meta" is heard by the glasses themselves and
+  going on. Swiping the app away keeps it listening (`onAppClosed`), and keeps
+  the session there for "Hey Meta" too; Stop in the notification ends it.
+  "Hey Meta" is heard by the glasses themselves and
   wakes Meta AI even when it never ran; an app's own wake word can't do that
   on Android. The mic needs a foreground service started while the app is on
   screen, and Android 15+ forbids starting one of the microphone type at boot.

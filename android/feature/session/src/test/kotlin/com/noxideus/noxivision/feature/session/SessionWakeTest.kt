@@ -59,7 +59,7 @@ class SessionWakeTest {
 
     private fun runWakeTest(block: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher(), testBody = block)
 
-    private fun speech(wakeWord: Boolean) = SpeechSettings("en-US", PAUSE_MS, wakeWord)
+    private fun speech(wakeWord: Boolean) = SpeechSettings("en-US", PAUSE_MS, wakeWord, heyMeta = false)
 
     private fun setWakeWord(on: Boolean) {
         settings.state.value = settings.state.value.copy(speech = speech(wakeWord = on))
@@ -448,7 +448,7 @@ class SessionWakeTest {
     fun `with the glasses wake mode keeps the phone's mic, and their video starts at once in a conversation`() = runWakeTest {
         val controller = controller()
         controller.selectFrameSource(FrameSourceType.GLASSES)
-        assertThat(router.calls).contains("phone-mic")
+        // The phone's mic was the route already, and stays.
         assertThat(router.calls).doesNotContain("glasses-mic")
 
         // No listening by itself after the switch: the phrase starts conversations.
@@ -458,6 +458,7 @@ class SessionWakeTest {
 
         wake.hear(atMs = 50_000)
         assertThat(glassesFrames.running).isTrue()
+        assertThat(router.calls).doesNotContain("glasses-mic")
     }
 
     @Test

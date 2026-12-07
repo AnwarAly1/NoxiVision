@@ -181,18 +181,25 @@ internal fun SessionCaption(content: CaptionContent, onOpenConversation: () -> U
                 }
             }
             is CaptionContent.Wake -> {
-                val listening = content.hint == WakeHint.LISTENING
+                val (title, body) = when (content.hint) {
+                    WakeHint.LISTENING -> R.string.session_wake_title to R.string.session_wake_body
+                    WakeHint.MIC_NEEDED -> R.string.session_wake_mic_title to R.string.session_wake_mic_body
+                    WakeHint.HEY_META -> R.string.session_hey_meta_title to R.string.session_hey_meta_body
+                    WakeHint.TAP -> R.string.session_rest_title to R.string.session_rest_body
+                }
+                val icon = when (content.hint) {
+                    WakeHint.LISTENING -> NoxiIcons.GraphicEq
+                    WakeHint.MIC_NEEDED -> NoxiIcons.MicOff
+                    WakeHint.HEY_META -> NoxiIcons.Eyeglasses
+                    WakeHint.TAP -> NoxiIcons.Mic
+                }
                 CaptionHeader(
-                    stringResource(if (listening) R.string.session_wake_title else R.string.session_wake_mic_title),
-                    icon = if (listening) NoxiIcons.GraphicEq else NoxiIcons.MicOff,
-                    iconTint = if (listening) Graphite.Accent else Graphite.Label2,
+                    stringResource(title),
+                    icon = icon,
+                    iconTint = if (content.hint == WakeHint.MIC_NEEDED) Graphite.Label2 else Graphite.Accent,
                     strong = true,
                 )
-                Text(
-                    text = stringResource(if (listening) R.string.session_wake_body else R.string.session_wake_mic_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Graphite.Label2,
-                )
+                Text(text = stringResource(body), style = MaterialTheme.typography.bodyMedium, color = Graphite.Label2)
             }
         }
     }

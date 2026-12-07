@@ -4,7 +4,9 @@ import com.noxideus.noxivision.core.model.FrameSource
 import com.noxideus.noxivision.core.model.GlassesCapture
 import com.noxideus.noxivision.core.model.GlassesFrames
 import com.noxideus.noxivision.core.model.GlassesManager
+import com.noxideus.noxivision.core.model.HeyMeta
 import com.noxideus.noxivision.wearables.DatGlassesManager
+import com.noxideus.noxivision.wearables.DatHeyMeta
 import com.noxideus.noxivision.wearables.GlassesPreviewHost
 import com.noxideus.noxivision.wearables.GlassesSource
 import dagger.Binds
@@ -27,4 +29,7 @@ abstract class WearablesModule {
 
     @Binds
     abstract fun glassesManager(impl: DatGlassesManager): GlassesManager
+
+    @Binds
+    abstract fun heyMeta(impl: DatHeyMeta): HeyMeta
 }

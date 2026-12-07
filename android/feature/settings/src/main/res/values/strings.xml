@@ -58,7 +58,7 @@
     <string name="settings_language_checking">Checking the phone\'s languages…</string>
     <string name="settings_pause">Pause before sending</string>
     <string name="settings_wake_word">“Hey Claude”</string>
-    <string name="settings_wake_word_help">Say it to start talking: a chime tells you it\'s listening. Say “Claude” the English way, like “klawd”. Until then only the phone listens, for its name, and the camera stays off. Uses the phone\'s mic, also with the glasses. It keeps listening after you close the app; Stop in its notification ends it. After the phone restarts, open the app once.</string>
+    <string name="settings_wake_word_help">“Hey Meta, start Noxi Vision”: Meta AI on your glasses hears it, then a chime tells you Noxi Vision is listening, through the glasses\' mic. Until then the phone\'s mic and the camera stay off. Needs your glasses registered.\n\n“Hey Claude”: the phone\'s mic listens for its name all the time, which keeps the phone awake and uses much more battery. Say “Claude” the English way, like “klawd”. It keeps listening after you close the app; Stop in its notification ends it. After the phone restarts, open the app once.</string>
     <string name="settings_wake_word_mic_denied">“Hey Claude” needs the microphone to listen for its name</string>
     <string name="settings_wake_word_mic_denied_settings">The microphone is off for Noxi Vision. Turn it on in app settings to use “Hey Claude”.</string>
     <string name="settings_pause_value">%1$.1f s</string>
@@ -241,7 +241,9 @@
     <string name="settings_optional">Optional</string>
     <string name="settings_camera_source">Source</string>
     <string name="settings_camera_frames">Frames</string>
-    <string name="settings_wake_word_short">Listens for its name, even with the app closed</string>
+    <string name="settings_wake_word_short">The phone listens for its name all the time. Uses more battery</string>
+    <string name="settings_hey_meta">“Hey Meta, start Noxi Vision”</string>
+    <string name="settings_hey_meta_short">Your glasses call it. The phone\'s mic stays off until then</string>
     <string name="settings_notifications_on">On</string>
     <string name="settings_notifications_on_help">The notification shows the session and can stop it</string>
     <string name="settings_modes_built_in">Built-in</string>
@@ -257,7 +259,8 @@
     </plurals>
     <string name="settings_summary_camera">%1$s · a frame every %2$.1f s</string>
     <string name="settings_summary_wake_on">“Hey Claude” on</string>
-    <string name="settings_summary_wake_off">“Hey Claude” off</string>
+    <string name="settings_summary_wake_off">“Hey Meta” off</string>
+    <string name="settings_summary_hey_meta_on">“Hey Meta” on</string>
     <string name="settings_summary_voice_none">No speech recognition on this phone</string>
     <string name="settings_summary_battery_optimized">Battery optimized · may stop with the screen off</string>
     <string name="settings_summary_notifications_off">Notifications off</string>

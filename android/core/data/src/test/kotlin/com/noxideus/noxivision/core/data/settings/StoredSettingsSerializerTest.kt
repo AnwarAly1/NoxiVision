@@ -71,10 +71,28 @@ class StoredSettingsSerializerTest {
 
     @Test
     fun `a file from before the phone voice loads George`() = runTest {
-        val json = """{"version":2,"speech":{"languageTag":"en-US","pauseThresholdMs":1500,"wakeWord":true}}"""
+        val json = """{"version":3,"speech":{"languageTag":"en-US","pauseThresholdMs":1500,"wakeWord":true}}"""
         val value = StoredSettingsSerializer.readFrom(ByteArrayInputStream(json.toByteArray()))
         assertThat(value.speech.phoneVoice).isEqualTo("bm_george")
         assertThat(value.speech.wakeWord).isTrue()
+    }
+
+    @Test
+    fun `a version 2 file turns Hey Claude off and Hey Meta on`() = runTest {
+        val json = """{"version":2,"speech":{"languageTag":"fr-FR","pauseThresholdMs":1500,"wakeWord":true}}"""
+        val value = StoredSettingsSerializer.readFrom(ByteArrayInputStream(json.toByteArray()))
+        assertThat(value.version).isEqualTo(StoredSettings.CURRENT_VERSION)
+        assertThat(value.speech.wakeWord).isFalse()
+        assertThat(value.speech.heyMeta).isTrue()
+        assertThat(value.speech.languageTag).isEqualTo("fr-FR")
+    }
+
+    @Test
+    fun `Hey Claude chosen again in version 3 stays on`() = runTest {
+        val json = """{"version":3,"speech":{"wakeWord":true,"heyMeta":false}}"""
+        val value = StoredSettingsSerializer.readFrom(ByteArrayInputStream(json.toByteArray()))
+        assertThat(value.speech.wakeWord).isTrue()
+        assertThat(value.speech.heyMeta).isFalse()
     }
 
     @Test
