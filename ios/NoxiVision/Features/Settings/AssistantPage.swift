@@ -2,7 +2,8 @@ import NoxiCore
 import SwiftUI
 
 /// The assistant (Android `AssistantPage`, ARCHITECTURE.md §6.8): the phone's own tools and their
-/// access, the tools allowed for good, the Claude account's connectors, and this phone's key.
+/// access, the tools allowed for good, the user's notes for Claude, the Claude account's connectors,
+/// and this phone's key.
 ///
 /// iOS: no app reads other apps' notifications, so the Messages section says so in place of
 /// Android's notification access; reminders are notifications, so their row is notification access.
@@ -72,6 +73,25 @@ struct AssistantPage: View {
                         trailing: AnyView(
                             RowIconButton(.close, accessibilityLabel: AssistantStrings.alwaysForget(described.action)) {
                                 model.forgetAlwaysAllowed(tool)
+                            }
+                        )
+                    )
+                }
+            }
+        }
+        GroupedSection(AssistantStrings.memory, footer: AssistantStrings.memoryHelp) {
+            NoxiCard {
+                let notes = model.memory
+                if notes.isEmpty {
+                    ListRow(AssistantStrings.memoryNone, titleColor: Graphite.label3)
+                }
+                ForEach(Array(notes.enumerated()), id: \.element) { index, note in
+                    if index > 0 { RowDivider() }
+                    ListRow(
+                        note,
+                        trailing: AnyView(
+                            RowIconButton(.close, accessibilityLabel: AssistantStrings.memoryForget(note)) {
+                                model.forgetNote(note)
                             }
                         )
                     )

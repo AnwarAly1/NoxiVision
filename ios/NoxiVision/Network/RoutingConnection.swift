@@ -96,6 +96,11 @@ final class RoutingConnection: ClaudeTransport {
         set { channel.actions = newValue }
     }
 
+    /** Kept by the Channel connection for its next connect, whichever route is in use now. */
+    func setProfile(_ profile: PhoneProfile) {
+        channel.setProfile(profile)
+    }
+
     /** Channel only: the user's answer to Claude Code's prompt. */
     @discardableResult
     func answerConfirm(id: String, allow: Bool) -> Bool {

@@ -89,7 +89,10 @@ final class AssistantTests: XCTestCase {
         guard case .invalid = parse("media", ["command": "louder"]) else { return XCTFail("louder is no command") }
         // Messages of other apps are Android's.
         XCTAssertEqual(parse("list_messages", [:]), .invalid("this phone has no 'list_messages' action"))
-        XCTAssertEqual(Assistant.iosActions, ["find_contact", "call", "send_text", "set_reminder", "media", "open_app", "play_music", "take_photo"])
+        XCTAssertEqual(
+            Assistant.iosActions,
+            ["find_contact", "call", "send_text", "set_reminder", "media", "open_app", "play_music", "take_photo", "remember", "forget"]
+        )
     }
 
     func testTheOtherWayIsNamedAndTheUsualWayIsAYes() {
@@ -157,13 +160,74 @@ final class AssistantTests: XCTestCase {
     }
 
     func testAppNamesAsPeopleSayThem() {
-        let labels = ["Gmail", "Google Maps", "Maps", "WhatsApp", "WhatsApp Business", "YouTube Music", "YouTube", "Camera"]
-        XCTAssertEqual(AppNames.best("my Gmail app", labels), "Gmail")
-        XCTAssertEqual(AppNames.best("maps", labels), "Maps")
-        XCTAssertEqual(AppNames.best("whatsapp", labels), "WhatsApp")
-        XCTAssertEqual(AppNames.best("youtube", labels), "YouTube")
-        XCTAssertEqual(AppNames.best("the camera", labels), "Camera")
-        XCTAssertNil(AppNames.best("Telegram", labels))
+        let apps = ["Gmail", "Google Maps", "Maps", "WhatsApp", "YouTube", "Camera"].map { InstalledApp($0, "pkg.\($0)") }
+        func open(_ name: String) -> String? {
+            guard case .one(let app) = AppNames.match(name, apps) else { return nil }
+            return app.label
+        }
+        XCTAssertEqual(open("my Gmail app"), "Gmail")
+        XCTAssertEqual(open("g mail"), "Gmail")
+        XCTAssertEqual(open("maps"), "Maps")
+        XCTAssertEqual(open("whatsapp"), "WhatsApp")
+        XCTAssertEqual(open("the camera"), "Camera")
+        XCTAssertEqual(open("pkg.YouTube"), "YouTube")
+        XCTAssertEqual(AppNames.match("Telegram", apps), .none)
+    }
+
+    func testEveryWordSaidMustBeInTheNameSoALongerNameIsNeverAShorterApp() {
+        let waBusiness = InstalledApp("WA Business", "com.whatsapp.w4b", aliases: KnownApps.aliases("com.whatsapp.w4b", "WA Business"))
+        let ytMusic = InstalledApp(
+            "YT Music ReVanced",
+            "app.revanced.android.apps.youtube.music",
+            aliases: KnownApps.aliases("app.revanced.android.apps.youtube.music", "YT Music ReVanced")
+        )
+        let apps = [InstalledApp("WhatsApp", "com.whatsapp"), InstalledApp("YouTube", "com.google.android.youtube"), waBusiness, ytMusic]
+        XCTAssertEqual(AppNames.match("WhatsApp Business", apps), .one(waBusiness))
+        XCTAssertEqual(AppNames.match("WA Business", apps), .one(waBusiness))
+        XCTAssertEqual(AppNames.match("YouTube Music", apps), .one(ytMusic))
+        // Heard wrong by a letter or two.
+        XCTAssertEqual(AppNames.match("YouTube Music Advanced", apps), .one(ytMusic))
+        XCTAssertEqual(AppNames.match("WhatsApp", apps), .one(apps[0]))
+        XCTAssertEqual(AppNames.match("YouTube", apps), .one(apps[1]))
+    }
+
+    func testTwoAppsAsGoodAreBothOffered() {
+        let samsung = InstalledApp("Messages", "com.samsung.android.messaging")
+        let google = InstalledApp("Messages", "com.google.android.apps.messaging")
+        XCTAssertEqual(AppNames.match("messages", [samsung, google]), .several([samsung, google]))
+        let music = [InstalledApp("Samsung Music", "a"), InstalledApp("Spotify", "b"), InstalledApp("Apple Music", "c")]
+        XCTAssertEqual(AppNames.match("music", music), .several([music[2], music[0]]))
+        XCTAssertEqual(AppNames.match("spotify", music), .one(music[1]))
+    }
+
+    func testNotesAreRememberedOnceForgottenByTheirWordsAndListedForClaude() {
+        guard case let .done(firstNotes, firstText) = Memory.remember([], "  Play music in   YT Music ReVanced ") else { return XCTFail("not remembered") }
+        XCTAssertEqual(firstNotes, ["Play music in YT Music ReVanced"])
+        XCTAssertEqual(firstText, "Remembered.\nMemory now:\n- Play music in YT Music ReVanced")
+        guard case let .done(againNotes, _) = Memory.remember(firstNotes, "play music in yt music revanced") else { return XCTFail("not done") }
+        XCTAssertEqual(againNotes, firstNotes)
+        guard case .refused = Memory.remember(firstNotes, "") else { return XCTFail("an empty note") }
+        guard case .refused = Memory.remember(firstNotes, String(repeating: "x", count: Memory.maxChars + 1)) else { return XCTFail("too long") }
+        let full = (0..<Memory.maxNotes).map { "note \($0)" }
+        guard case .refused = Memory.remember(full, "one more") else { return XCTFail("memory is full") }
+
+        let two = firstNotes + ["My brother is Amine"]
+        guard case let .done(withoutAmine, _) = Memory.forget(two, "my brother is amine") else { return XCTFail("not forgotten") }
+        XCTAssertEqual(withoutAmine, ["Play music in YT Music ReVanced"])
+        guard case let .done(withoutMusic, _) = Memory.forget(two, "YT Music") else { return XCTFail("not forgotten") }
+        XCTAssertEqual(withoutMusic, ["My brother is Amine"])
+        guard case .refused = Memory.forget(two, "Spotify") else { return XCTFail("no such note") }
+        guard case .refused = Memory.forget(["Amine is my brother", "Amine likes tea"], "Amine") else { return XCTFail("two notes are like it") }
+        XCTAssertEqual(Memory.list([]), "Memory is empty.")
+    }
+
+    func testRememberAndForgetTakeANote() {
+        func parse(_ name: String, _ args: [String: String]) -> PhoneAction.Parsed {
+            PhoneAction.parse(name, args, nowMs: nowMs, timeZone: casablanca)
+        }
+        XCTAssertEqual(parse("remember", ["note": "Spotify for music"]), .ok(.remember(note: "Spotify for music")))
+        XCTAssertEqual(parse("forget", ["note": "Spotify"]), .ok(.forget(note: "Spotify")))
+        XCTAssertEqual(parse("remember", [:]), .invalid("missing 'note'"))
     }
 
     func testPressesThatSendPayOrDeleteAreConfirmed() {
@@ -270,6 +334,16 @@ final class AssistantTests: XCTestCase {
     func testThePhonesAssistantFrames() {
         XCTAssertEqual(ChannelCodec.encode(PhoneFrame.hello(platform: "ios", actions: ["call", "media"])), #"{"type":"hello","platform":"ios","actions":["call","media"]}"#)
         XCTAssertEqual(ChannelCodec.encode(PhoneFrame.confirmAnswer(id: "r1", allow: false)), #"{"type":"confirm_answer","id":"r1","allow":false}"#)
+        // ChannelCodecTest.kt: hello tells the server the phone, its apps and the user's notes.
+        let profile = PhoneProfile(
+            device: "Google Pixel 9, Android 17",
+            apps: [InstalledApp("WA Business", "com.whatsapp.w4b", aliases: ["WhatsApp Business"]), InstalledApp("Spotify", "com.spotify.music", music: true)],
+            memory: ["Play music in Spotify"]
+        )
+        XCTAssertEqual(
+            ChannelCodec.encode(PhoneFrame.hello(platform: "android", actions: ["open_app"], profile: profile)),
+            #"{"type":"hello","platform":"android","actions":["open_app"],"device":"Google Pixel 9, Android 17","apps":[{"name":"WA Business","aka":["WhatsApp Business"]},{"name":"Spotify","music":true}],"memory":["Play music in Spotify"]}"#
+        )
         XCTAssertEqual(ChannelCodec.encode(PhoneFrame.actionResult(id: "a1", ok: true, text: "Calling.")), #"{"type":"action_result","id":"a1","ok":true,"text":"Calling."}"#)
     }
 

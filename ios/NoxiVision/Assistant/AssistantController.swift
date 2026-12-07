@@ -15,10 +15,13 @@ protocol CameraCapture: AnyObject {
  *   answer, as a sheet, a notification, and aloud (`SessionController` reads them out and listens).
  *   Tools that only read may be allowed for good ("Always allow").
  * - The phone tools Claude calls run here: contacts, calls, texts, reminders, the Music app, apps
- *   opened by name, photos with the glasses. A call or a message waits for the user's yes first.
+ *   opened by name, photos with the glasses, the user's notes for Claude (remember, forget). A call
+ *   or a message waits for the user's yes first.
  *   WhatsApp: iOS lets no app start a WhatsApp call or press its Send, so the alternate is never
  *   offered here; a message asked for on WhatsApp opens its chat, written, for the user to send.
  *   Videos and the screen are Android's.
+ * - What Claude is told about the phone (the apps it opens, the user's notes) goes in `hello`, again
+ *   on each change.
  */
 @MainActor
 final class AssistantController: ObservableObject {
@@ -40,12 +43,21 @@ final class AssistantController: ObservableObject {
     private var waiters: [String: CheckedContinuation<ConfirmAnswer, Never>] = [:]
     private var expiries: [String: Task<Void, Never>] = [:]
     private var uiVisible = false
+    private var cancellables = Set<AnyCancellable>()
 
     init(transport: RoutingConnection, settings: SettingsStore, permissions: Permissions) {
         self.transport = transport
         self.settings = settings
         self.permissions = permissions
         transport.actions = Assistant.iosActions
+        // What Claude is told about the phone: the apps it opens and the user's notes, again on each change.
+        settings.$settings
+            .map(\.assistant.memory)
+            .removeDuplicates()
+            .sink { memory in
+                transport.setProfile(PhoneProfile(device: AppLauncher.phoneName, apps: AppLauncher.apps, memory: memory))
+            }
+            .store(in: &cancellables)
     }
 
     /** The user's answer, from the sheet, a notification or their voice. */
@@ -238,6 +250,26 @@ final class AssistantController: ObservableObject {
             return set.ok ? ActionOutcome(true, "Reminder set for \(when): \(text).") : set
         case .media(let command):
             return phone.media(command)
+        case .remember(let note):
+            return changeMemory { Memory.remember($0, note) }
+        case .forget(let note):
+            return changeMemory { Memory.forget($0, note) }
+        }
+    }
+
+    /** The user's notes for Claude, kept in settings; the result lists them as they are now. */
+    private func changeMemory(_ change: ([String]) -> Memory.Change) -> ActionOutcome {
+        var current = settings.settings.assistant
+        switch change(current.memory) {
+        case let .done(notes, text):
+            if notes != current.memory {
+                current.memory = notes
+                settings.updateAssistant(current)
+            }
+            NSLog("NoxiVision: memory: \(notes.count) notes")
+            return ActionOutcome(true, text)
+        case .refused(let text):
+            return ActionOutcome(false, text)
         }
     }
 

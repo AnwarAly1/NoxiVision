@@ -50,8 +50,9 @@ public struct OutgoingFrame: Equatable, Hashable, Sendable, CustomStringConverti
 
 /// The phone's assistant frames to the server (PROTOCOL.md §1.8).
 public enum PhoneFrame: Equatable, Hashable, Sendable {
-    /// Once connected: which phone tools this phone runs.
-    case hello(platform: String, actions: [String])
+    /// Sent once connected, and again when `profile` changes: which phone tools this phone runs, and
+    /// what Claude is told about it (its apps, the user's notes for Claude).
+    case hello(platform: String, actions: [String], profile: PhoneProfile? = nil)
     case confirmAnswer(id: String, allow: Bool)
     case actionResult(id: String, ok: Bool, text: String)
 }
@@ -113,15 +114,34 @@ public enum ChannelCodec {
     /// The phone's assistant frames, field for field as Android's kotlinx.serialization writes them.
     public static func encode(_ frame: PhoneFrame) -> String {
         switch frame {
-        case let .hello(platform, actions):
-            return "{\"type\":\"hello\",\"platform\":" + KxJsonWriter.quoted(platform)
-                + ",\"actions\":[" + actions.map(KxJsonWriter.quoted).joined(separator: ",") + "]}"
+        case let .hello(platform, actions, profile):
+            var json = "{\"type\":\"hello\",\"platform\":" + KxJsonWriter.quoted(platform)
+                + ",\"actions\":" + stringArray(actions)
+            // Absent fields are left out (Android's `explicitNulls = false`).
+            if let profile {
+                json += ",\"device\":" + KxJsonWriter.quoted(profile.device)
+                json += ",\"apps\":[" + profile.apps.map(app).joined(separator: ",") + "]"
+                json += ",\"memory\":" + stringArray(profile.memory)
+            }
+            return json + "}"
         case let .confirmAnswer(id, allow):
             return "{\"type\":\"confirm_answer\",\"id\":" + KxJsonWriter.quoted(id) + ",\"allow\":" + (allow ? "true" : "false") + "}"
         case let .actionResult(id, ok, text):
             return "{\"type\":\"action_result\",\"id\":" + KxJsonWriter.quoted(id) + ",\"ok\":" + (ok ? "true" : "false")
                 + ",\"text\":" + KxJsonWriter.quoted(text) + "}"
         }
+    }
+
+    /// An app for Claude: `{"name":…,"aka":[…],"music":true}`, `aka` and `music` only when there are some.
+    private static func app(_ app: InstalledApp) -> String {
+        var json = "{\"name\":" + KxJsonWriter.quoted(app.label)
+        if !app.aliases.isEmpty { json += ",\"aka\":" + stringArray(app.aliases) }
+        if app.music { json += ",\"music\":true" }
+        return json + "}"
+    }
+
+    private static func stringArray(_ values: [String]) -> String {
+        "[" + values.map(KxJsonWriter.quoted).joined(separator: ",") + "]"
     }
 
     /// The server's default (channel/assistant.ts `CONFIRM_TIMEOUT_MS`), for a frame without one.

@@ -33,6 +33,8 @@ final class SettingsStore: ObservableObject {
         static let shareLocation = "noxivision.location.share"
         static let locationAsked = "noxivision.location.asked"
         static let alwaysAllowed = "noxivision.assistant.alwaysAllowed"
+        /** What the user asked Claude to remember, oldest first. */
+        static let memory = "noxivision.assistant.memory"
         static let customModes = "noxivision.modes.custom"
         static let hiddenModes = "noxivision.modes.hidden"
         static let activeMode = "noxivision.modes.active"
@@ -97,9 +99,10 @@ final class SettingsStore: ObservableObject {
         settings = Self.load(defaults)
     }
 
-    /** Tools that read, answered "Always allow" (ARCHITECTURE.md §6.8). */
+    /** Tools that read, answered "Always allow", and the user's notes for Claude (ARCHITECTURE.md §6.8). */
     func updateAssistant(_ assistant: AssistantSettings) {
         defaults.set(assistant.alwaysAllowed.sorted(), forKey: Key.alwaysAllowed)
+        defaults.set(assistant.memory, forKey: Key.memory)
         settings = Self.load(defaults)
     }
 
@@ -192,7 +195,10 @@ final class SettingsStore: ObservableObject {
             shareWithClaude: defaults.object(forKey: Key.shareLocation) as? Bool ?? true,
             permissionAsked: defaults.bool(forKey: Key.locationAsked)
         )
-        let assistant = AssistantSettings(alwaysAllowed: Set(defaults.stringArray(forKey: Key.alwaysAllowed) ?? []))
+        let assistant = AssistantSettings(
+            alwaysAllowed: Set(defaults.stringArray(forKey: Key.alwaysAllowed) ?? []),
+            memory: defaults.stringArray(forKey: Key.memory) ?? []
+        )
         let source: FrameSourceType = defaults.string(forKey: Key.source) == "glasses" ? .glasses : .phone
         return AppSettings(
             server: server,

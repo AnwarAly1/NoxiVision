@@ -12,7 +12,8 @@ import NoxiCore
  * - a JPEG over 100 000 bytes goes to `POST /upload` first, and over the socket when that fails;
  * - the upgrade and `/upload` are signed with the phone's key (PROTOCOL.md §1.9); a 403 means the
  *   server takes only paired phones and not this one, retried with backoff;
- * - the assistant (PROTOCOL.md §1.8): once connected the phone says `hello` (the phone tools it runs),
+ * - the assistant (PROTOCOL.md §1.8): once connected the phone says `hello` (the phone tools it runs,
+ *   and its profile: the apps it opens, the user's notes for Claude), again when the profile changes,
  *   and answers prompts and tool calls with `confirm_answer` and `action_result`.
  */
 @MainActor
@@ -26,6 +27,8 @@ final class ChannelConnection: NSObject, ClaudeTransport, URLSessionWebSocketDel
 
     /** The phone tools this phone runs, said in the `hello` frame once connected. */
     var actions: [String] = []
+    /** What Claude is told about the phone, in `hello` (Android `ChannelTransport.setProfile`). */
+    private var profile: PhoneProfile?
 
     private let device = DeviceKey.shared
     private var urlSession: URLSession!
@@ -117,7 +120,15 @@ final class ChannelConnection: NSObject, ClaudeTransport, URLSessionWebSocketDel
         sendFrame(.actionResult(id: id, ok: ok, text: text))
     }
 
+    /** Kept for every connect, and said again now when it changed. */
+    func setProfile(_ profile: PhoneProfile) {
+        guard !actions.isEmpty, self.profile != profile else { return }
+        self.profile = profile
+        sendFrame(.hello(platform: "ios", actions: actions, profile: profile))
+    }
+
     /** Over the confirmed connection only; false when there is none. */
+    @discardableResult
     private func sendFrame(_ frame: PhoneFrame) -> Bool {
         guard let socket, connection == .connected else { return false }
         socket.send(.string(ChannelCodec.encode(frame))) { _ in }
@@ -177,7 +188,7 @@ final class ChannelConnection: NSObject, ClaudeTransport, URLSessionWebSocketDel
             connection = .connected
             startPinging()
             if let socket, !actions.isEmpty {
-                socket.send(.string(ChannelCodec.encode(PhoneFrame.hello(platform: "ios", actions: actions)))) { _ in }
+                socket.send(.string(ChannelCodec.encode(PhoneFrame.hello(platform: "ios", actions: actions, profile: profile)))) { _ in }
             }
         case .event(let event):
             onEvent?(event)

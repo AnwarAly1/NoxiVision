@@ -131,10 +131,12 @@ public enum Assistant {
     public static let recordVideo = "record_video"
     public static let readScreen = "read_screen"
     public static let screenAction = "screen_action"
+    public static let remember = "remember"
+    public static let forget = "forget"
 
     /// What the iPhone offers (the `hello` frame). Android also reads and answers other apps'
     /// messages, records videos and acts on the screen.
-    public static let iosActions = [findContact, call, sendText, setReminder, media, openApp, playMusic, takePhoto]
+    public static let iosActions = [findContact, call, sendText, setReminder, media, openApp, playMusic, takePhoto, remember, forget]
 
     /// The label of the other way to call or text someone.
     public static let whatsApp = "WhatsApp"
@@ -397,6 +399,10 @@ public enum PhoneAction: Equatable, Hashable, Sendable {
     /// `atMs`: when, on the phone's clock.
     case setReminder(text: String, atMs: Int64)
     case media(MediaCommand)
+    /// A note for Claude's `Memory`, kept across sessions.
+    case remember(note: String)
+    /// A note to take out of Claude's `Memory`: its words, or a part of them.
+    case forget(note: String)
 
     /// The action, or why it cannot run (the text goes back to Claude).
     public enum Parsed: Equatable, Hashable, Sendable {
@@ -455,6 +461,10 @@ public enum PhoneAction: Equatable, Hashable, Sendable {
             }
         case Assistant.readScreen:
             return .ok(.readScreen)
+        case Assistant.remember:
+            return arg("note").map { .ok(.remember(note: $0)) } ?? missing("note")
+        case Assistant.forget:
+            return arg("note").map { .ok(.forget(note: $0)) } ?? missing("note")
         case Assistant.screenAction:
             let wire = arg("action")?.lowercased()
             guard let gesture = ScreenGesture.allCases.first(where: { $0.wire == wire }) else {
@@ -676,8 +686,11 @@ public enum DeviceSignature {
 public struct AssistantSettings: Equatable, Hashable, Codable, Sendable {
     /// Tools that read, answered "Always allow": their prompts are allowed without asking.
     public var alwaysAllowed: Set<String>
+    /// What the user asked Claude to remember, oldest first (`Memory`).
+    public var memory: [String]
 
-    public init(alwaysAllowed: Set<String> = []) {
+    public init(alwaysAllowed: Set<String> = [], memory: [String] = []) {
         self.alwaysAllowed = alwaysAllowed
+        self.memory = memory
     }
 }

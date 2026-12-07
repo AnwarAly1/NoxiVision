@@ -47,6 +47,10 @@ enum AssistantStrings {
     static let alwaysAllowed = "Always allowed"
     static let alwaysNone = "Nothing yet"
     static func alwaysForget(_ name: String) -> String { "Ask again for \(name)" }
+    static let memory = "Memory"
+    static let memoryNone = "Nothing yet"
+    static func memoryForget(_ note: String) -> String { "Forget “\(note)”" }
+    static let memoryHelp = "What you asked Claude to remember, such as the app you play music in. Claude is given these at the start of every session. Say “remember that…” or “forget that…”, or remove a note here."
     static let alwaysHelp = "Tools that only read, such as searching your email, can be allowed for good from their confirmation. Anything that sends, creates or changes always asks."
     static let accounts = "Email and calendar"
     static let connectors = "Gmail and Google Calendar"

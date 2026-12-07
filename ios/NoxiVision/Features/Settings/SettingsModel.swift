@@ -427,6 +427,17 @@ final class SettingsModel: ObservableObject {
         store.updateAssistant(next)
     }
 
+    /// What the user asked Claude to remember, oldest first.
+    var memory: [String] { store.settings.assistant.memory }
+
+    /// Claude is told without it from the next `hello` on.
+    func forgetNote(_ note: String) {
+        var next = store.settings.assistant
+        guard let index = next.memory.firstIndex(of: note) else { return }
+        next.memory.remove(at: index)
+        store.updateAssistant(next)
+    }
+
     /// The phone's key id (Keychain), read off the main thread.
     func refreshDeviceId() {
         guard deviceId == nil else { return }
