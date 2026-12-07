@@ -15,8 +15,8 @@ Everything the service needs and keeps is in that folder. Moving it to the VM th
 preparing is one command (`noxivision.sh move`, §7), which compares every file before the new box
 starts.
 
-Status: **installed on the box and answering there, with the gate in front (release c7f320a).
-The tunnel waits for the owner's Cloudflare tunnel and its token (§6 C, steps 7 and 8).**
+Status: **answering at `https://noxivision.osixlab.com` since 2026-12-07 00:21**, through the
+tunnel and the gate (release c7f320a). Next: the phone (§6 D).
 Claude on the box is signed in, has the laptop's token, answers, and cannot run commands or write
 files.
 
@@ -228,7 +228,7 @@ everything except `.env` and `state/`: `ClaudeVision/deploy/box/` becomes `relea
 
 ## 6. Steps
 
-A, B and C 6 were done on 2026-12-06 (§11).
+A, B and C were done on 2026-12-06 and 07 (§11).
 
 **A. Install**
 
@@ -403,12 +403,12 @@ Cloudflare's settings for `osixlab.com` let the app's requests through (§10).
 
 1. **D10:** may the supervisor answer the development-channels warning for `server:noxivision`
    on each start?
-2. **The friend and the tunnel:** `cloudflared` keeps outbound connections from the box to
-   Cloudflare on port 7844. Does the gateway let them out? And the friend asked for no VPN
-   software on the box: is a Cloudflare Tunnel acceptable to him?
-3. **Cloudflare's security settings for `osixlab.com`:** the app is not a browser. If Bot Fight
-   Mode or a challenge rule is on, its requests may get 403s. If they do, a rule that skips them
-   for `noxivision.osixlab.com` fixes it.
+2. **The friend and the tunnel:** the gateway lets `cloudflared`'s connections out (4 over
+   QUIC, 2026-12-07). The friend asked for no VPN software on the box: is a Cloudflare Tunnel
+   acceptable to him?
+3. **Cloudflare's security settings for `osixlab.com`:** a client named like the app's
+   (`okhttp/…`) got through without a challenge (2026-12-07). If the phone ever gets 403s with
+   an HTML page, a rule that skips the challenge for `noxivision.osixlab.com` fixes it.
 4. **A fresh session every day** (`RESTART_DAILY_AT`), or one session until a restart?
 5. **The host:** does the server's owner need to know about a new service on the box?
 6. **The new VM**, when it is ready: its SSH login.
@@ -457,3 +457,11 @@ friend's gateway.
   `osixlab.com`): `noxivision.sh create-tunnel` and `cloudflare-tunnel.py`, tested against a fake
   Cloudflare API (first run, second run changes nothing, record kept on "no", IDs pasted when the
   token cannot list zones, wrong token, no token in any message).
+- 2026-12-07 00:21: the owner ran `noxivision.sh create-tunnel` (after fixing its prompts,
+  18167ce): tunnel `noxivision` created, route to `http://gate:8080`, proxied CNAME (the A
+  record was already gone), token on the box (same hash). `cloudflared` registered 4 connections
+  over QUIC (Marseille, Madrid, Lisbon). From the laptop through `https://noxivision.osixlab.com`:
+  `/health` 200; `/token`, `/`, `/files/x.jpg`, `/local-ip`, `/config/tts`, `/send-sms`,
+  `/HEALTH` 404; `/message`, `/activity`, `/ws` without the token 401; `no-store` on every
+  answer; `ask` got Claude's reply. The channel's port is on the box's `127.0.0.1` only.
+  NoxForge's 14 containers stayed up.
