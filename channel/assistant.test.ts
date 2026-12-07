@@ -9,6 +9,7 @@ import {
   isNotice,
   isPermissionRequest,
   noticeContent,
+  PHONE_TOOLS,
   words,
 } from './assistant.ts'
 
@@ -89,7 +90,22 @@ describe('phone actions', () => {
 
   test('actions the user confirms wait longer', () => {
     expect(actionTimeout('call')).toBeGreaterThan(CONFIRM_TIMEOUT_MS)
+    expect(actionTimeout('screen_action')).toBeGreaterThan(CONFIRM_TIMEOUT_MS)
     expect(actionTimeout('find_contact')).toBeLessThan(CONFIRM_TIMEOUT_MS)
+  })
+
+  test('photos and videos wait for the glasses to start', () => {
+    expect(actionTimeout('take_photo')).toBeGreaterThan(actionTimeout('open_app'))
+    expect(actionTimeout('record_video')).toBe(actionTimeout('take_photo'))
+  })
+
+  test('every phone tool has a schema, and names its required arguments', () => {
+    for (const tool of PHONE_TOOLS) {
+      expect(tool.inputSchema.type).toBe('object')
+      const required = (tool.inputSchema as { required?: readonly string[] }).required ?? []
+      for (const key of required) expect(Object.keys(tool.inputSchema.properties)).toContain(key)
+    }
+    expect(PHONE_TOOLS.map(t => t.name)).toEqual(expect.arrayContaining(['open_app', 'play_music', 'take_photo', 'record_video', 'read_screen', 'screen_action']))
   })
 })
 
@@ -97,8 +113,15 @@ describe('notices', () => {
   test('what Claude reads', () => {
     const notice = { type: 'notice' as const, id: 'n1', app: 'Instagram', sender: 'Ali', text: 'are you coming?', conversation: 'Friends' }
     expect(isNotice(notice)).toBe(true)
-    expect(noticeContent(notice)).toBe('[Notification] New Instagram message from Ali in "Friends": "are you coming?" (message_id n1)')
-    expect(noticeContent({ ...notice, conversation: 'Ali' })).toBe('[Notification] New Instagram message from Ali: "are you coming?" (message_id n1)')
+    const told = noticeContent(notice)
+    expect(told.startsWith('[Notification] Instagram, from Ali in "Friends": "are you coming?" (message_id n1).')).toBe(true)
+    expect(noticeContent({ ...notice, conversation: 'Ali' }).startsWith('[Notification] Instagram, from Ali: "are you coming?" (message_id n1).')).toBe(true)
+  })
+
+  test('Claude is told to say who and what kind, not the words', () => {
+    const told = noticeContent({ type: 'notice', id: 'n2', app: 'LinkedIn', sender: 'Sara', text: 'Sara reacted to your post' })
+    expect(told).toContain('only the app, who, and what kind of thing it is')
+    expect(told).toContain('not what it says')
   })
 
   test('incomplete notices are refused', () => {

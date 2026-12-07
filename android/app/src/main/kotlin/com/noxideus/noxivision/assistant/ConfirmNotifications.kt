@@ -73,6 +73,15 @@ class AndroidConfirmAlerts @Inject constructor(
                     .setAuthenticationRequired(true)
                     .build(),
             )
+            .apply {
+                confirmation.alternate?.let { alternate ->
+                    addAction(
+                        NotificationCompat.Action.Builder(NoxiIcons.Forum, alternate, answer(confirmation.id, ConfirmAnswer.ALTERNATE))
+                            .setAuthenticationRequired(true)
+                            .build(),
+                    )
+                }
+            }
             .addAction(
                 NotificationCompat.Action.Builder(
                     NoxiIcons.Close,

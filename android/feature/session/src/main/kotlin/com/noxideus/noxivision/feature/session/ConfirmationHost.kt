@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.noxideus.noxivision.core.model.Assistant
 import com.noxideus.noxivision.core.model.ConfirmAnswer
 import com.noxideus.noxivision.core.model.ConfirmKind
 import com.noxideus.noxivision.core.model.Confirmation
@@ -113,7 +114,12 @@ internal fun ConfirmSheet(confirmation: Confirmation, listening: Boolean, onAnsw
                     }
                 }
             }
-            if (listening) SectionFooter(stringResource(R.string.confirm_voice))
+            if (listening) {
+                SectionFooter(
+                    confirmation.alternate?.let { stringResource(R.string.confirm_voice_alternate, it) }
+                        ?: stringResource(R.string.confirm_voice),
+                )
+            }
             Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NoxiButton(
                     text = stringResource(confirmVerb(confirmation)),
@@ -121,6 +127,14 @@ internal fun ConfirmSheet(confirmation: Confirmation, listening: Boolean, onAnsw
                     style = ButtonStyle.PRIMARY,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                confirmation.alternate?.let { alternate ->
+                    NoxiButton(
+                        text = alternate,
+                        onClick = { reply(ConfirmAnswer.ALTERNATE) },
+                        style = ButtonStyle.TINTED,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 if (confirmation.offerAlways) {
                     NoxiButton(
                         text = stringResource(R.string.confirm_always),
@@ -148,20 +162,25 @@ fun ConfirmKind.icon(): Int = when (this) {
     ConfirmKind.REPLY -> NoxiIcons.Reply
     ConfirmKind.EMAIL -> NoxiIcons.Mail
     ConfirmKind.CALENDAR -> NoxiIcons.Event
+    ConfirmKind.SCREEN -> NoxiIcons.Smartphone
     ConfirmKind.OTHER -> NoxiIcons.Assistant
 }
 
 /** The sheet's and the notification's title: "Call Sara Alaoui?", "Send this text?", "Send message?". */
 fun confirmTitle(context: Context, confirmation: Confirmation): String = when (confirmation.kind) {
     ConfirmKind.CALL -> context.getString(R.string.confirm_title_call, confirmation.recipient.orEmpty())
-    ConfirmKind.TEXT -> context.getString(R.string.confirm_title_text)
+    ConfirmKind.TEXT -> context.getString(if (confirmation.app == Assistant.WHATSAPP) R.string.confirm_title_message else R.string.confirm_title_text)
+    ConfirmKind.SCREEN -> context.getString(R.string.confirm_title_screen, confirmation.fields.firstOrNull()?.value.orEmpty())
     ConfirmKind.REPLY -> context.getString(R.string.confirm_title_reply, confirmation.app)
     else -> context.getString(R.string.confirm_title_prompt, confirmation.action)
 }
 
-/** The yes button's word: Call, Send, or Allow. */
+/** The yes button's word: Call, Send, Press, or Allow; "Phone call" and "Send as a text" beside WhatsApp. */
 @StringRes
 fun confirmVerb(confirmation: Confirmation): Int = when {
+    confirmation.kind == ConfirmKind.CALL && confirmation.alternate != null -> R.string.confirm_call_phone
+    confirmation.kind == ConfirmKind.TEXT && confirmation.alternate != null -> R.string.confirm_send_text
+    confirmation.kind == ConfirmKind.SCREEN -> R.string.confirm_press
     confirmation.kind == ConfirmKind.CALL -> R.string.confirm_call
     confirmation.kind == ConfirmKind.TEXT || confirmation.kind == ConfirmKind.REPLY -> R.string.confirm_send
     confirmation.action.startsWith("Send", ignoreCase = true) -> R.string.confirm_send

@@ -126,14 +126,21 @@ Over the channel server, Claude can act for you. Ask in your own words:
 
 - "Do I have any new emails from Sara?", "Reply that I'll be there at eight."
 - "What's on my calendar tomorrow?", "Put lunch with Omar on Friday at one."
-- "Call Mum.", "Text Ali that I'm running late."
-- "Remind me in 20 minutes to take the bread out.", "Next song."
+- "Call my brother Amine.", "Text Ali that I'm running late.", "Send Sara on WhatsApp: on my way."
+- "Remind me in 20 minutes to take the bread out.", "Play Fairuz on Spotify.", "Next song."
+- "Open Gmail.", "Take a picture.", "Record a video for 30 seconds.", "Stop the video."
 - Android: "Any new WhatsApp messages?", "Answer Sara: on my way." With **Read new messages to
-  me** on, Claude tells you about new messages from the apps you chose as they arrive.
+  me** on, Claude tells you about new messages from the apps you chose as they arrive, in a few
+  words: "LinkedIn: Sara reacted to your post." Ask "what does it say?" for the rest.
+- Android, with **Screen control** on: "Search for running shoes in the Nike app and open the
+  first one", "Pick the second result", "Go back", "Close it".
 
 **Nothing reaches anyone without your yes.** Before an email, an invite, a call, a text or a reply
 goes out, the phone shows exactly what would go out and reads it to you: "A text to Ali: I'm
-running late. Shall I send it, sir?" Say **yes** or **no**, or tap **Send** or **Cancel**. A no
+running late. Shall I send it, sir?" Say **yes** or **no**, or tap **Send** or **Cancel**.
+People are named, never read out by number. For someone on WhatsApp (Android), the phone asks
+"Shall I call Amine, sir? On your phone, or on WhatsApp?": say **phone** (or yes) or
+**WhatsApp**, or tap **Phone call** or **WhatsApp**. A no
 anywhere in what you say counts as no; if the phone didn't catch it, it asks once more, then
 waits for a tap. No answer in 2 minutes is no. With the app away, the question comes as a
 notification; its Allow needs the phone unlocked.
@@ -146,7 +153,20 @@ stops it asking. Settings → Assistant lists those and asks again for any you r
 - **Contacts, calls, texts** are asked for the first time Claude needs them, with the app on
   screen. On iPhone, iOS asks once more before a call, and you send each text from Messages; the
   app must be open for both.
-- **Music:** Android controls whatever is playing; iPhone controls the Music app.
+- **Music:** "Play …" finds it in your music app and plays it (Android: Spotify, YouTube Music,
+  Deezer, Anghami and others; iPhone: your Apple Music library). Play, pause and skip control
+  whatever is playing on Android, the Music app on iPhone.
+- **Photos and videos** are taken with the glasses, as their own capture button does, and saved in
+  the gallery: Pictures/Noxi Vision and Movies/Noxi Vision. The glasses become the camera source
+  for it. Videos are Android only, and have no sound yet. Without the glasses, a photo comes from
+  the phone's camera when the app is on screen.
+- **Apps:** "Open …" opens an app by its name (iPhone: some well-known apps). Android opens apps
+  with the app in the background only with "Appear on top" or screen control allowed.
+- **Screen control** (Android): Settings → Assistant → Screen control turns on Android's
+  accessibility service for Noxi Vision. Claude then reads the screen when it needs to, and taps,
+  types and scrolls for you; WhatsApp messages are written in the chat where you see them, and sent
+  on your yes. Anything that sends, pays or deletes asks you first; password fields are never read.
+  The phone must be unlocked.
 - **Other apps' messages** (WhatsApp, Instagram, Messenger, Telegram, Signal, SMS…) are Android
   only: Settings → Assistant → Notification access, then choose the apps. Only those apps'
   messages are read, kept in memory only, and replies go through the notification's own reply.
@@ -157,11 +177,11 @@ stops it asking. Settings → Assistant lists those and asks again for any you r
 | --- | --- |
 | **Server** | Address, port, HTTPS, channel token, server type (Auto, Channel, Gateway), Gateway key. Test connection checks all of it. Connect / Disconnect |
 | **Modes** | The active mode, built-in modes to show, your own modes |
-| **Camera** | Source (phone or glasses), frame interval (0.5–5 s), JPEG quality (10–100 %) |
+| **Camera** | Source (phone or glasses; kept until you change it), frame interval (0.5–5 s), JPEG quality (10–100 %) |
 | **Glasses** | Paired glasses and their stream, Connect glasses via Meta AI, Remove from Meta AI, setup instructions |
 | **Voice** | Speech language, pause before sending (0.5–3 s), "Hey Claude", the phone's voice, ElevenLabs key and voice |
 | **Location** | Share my location, location access, directions (and, on Android, starting Maps from the background) |
-| **Assistant** | Contacts, calls, texts and reminders access; on Android, notification access, "Read new messages to me" and which apps; the tools allowed for good; the email and calendar connectors; this phone's key |
+| **Assistant** | Contacts, calls, texts and reminders access; on Android, screen control, notification access, "Read new messages to me" and which apps; the tools allowed for good; the email and calendar connectors; this phone's key |
 | **Background** (Android) | Battery optimization and notifications, which decide whether long sessions survive with the screen off |
 | **About** | Version and the credit to VisionClaude |
 
@@ -184,6 +204,7 @@ Android Keystore, or in the iOS Keychain.
   when you add a key.
 - The assistant sends the server only what a request needs: the contacts Claude looks up, never
   the whole list; on Android, messages from the apps you chose, and nothing from other
-  notifications.
+  notifications; with screen control on, the screen only when Claude asks to read it, never
+  password fields.
 - Nothing is collected by Noxi Vision itself: no analytics, no accounts. Meta's glasses SDK has
   its analytics turned off.

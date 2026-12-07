@@ -69,6 +69,16 @@
         </intent>
         <!-- Directions: Google Maps, which takes google.navigation: links. -->
         <package android:name="com.google.android.apps.maps" />
+        <!-- The assistant: apps opened by name, music played from a search, WhatsApp calls and chats. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+        </intent>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
     </queries>
 
     <!-- Secrets are Keystore-encrypted and the key is never backed up, so backup and
@@ -138,6 +148,21 @@
             <meta-data
                 android:name="android.service.notification.default_filter_types"
                 android:value="conversations|alerting" />
+        </service>
+
+        <!-- Screen control: the assistant reads the screen and acts on it when Claude asks, once
+             the user turns it on in Android's accessibility settings (ARCHITECTURE.md §6.8). -->
+        <service
+            android:name=".assistant.ScreenService"
+            android:exported="true"
+            android:label="@string/screen_control_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/screen_control" />
         </service>
 
         <!-- A confirmation's Allow and Cancel in its notification. -->

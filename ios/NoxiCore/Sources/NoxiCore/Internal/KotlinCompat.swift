@@ -93,6 +93,14 @@ enum Kt {
         return Int(x.rounded(.towardZero))
     }
 
+    /// Kotlin `Double.toInt()`: truncates toward zero; NaN is 0; saturates at the 32-bit range.
+    static func toInt(_ x: Double) -> Int {
+        if x.isNaN { return 0 }
+        if x >= Double(Int32.max) { return Int(Int32.max) }
+        if x <= Double(Int32.min) { return Int(Int32.min) }
+        return Int(x.rounded(.towardZero))
+    }
+
     /// Kotlin `Double.toLong()`: truncates toward zero; NaN is 0; saturates at the `Long` range.
     static func toLong(_ x: Double) -> Int64 {
         if x.isNaN { return 0 }

@@ -1,6 +1,7 @@
 package com.noxideus.noxivision.wearables.di
 
 import com.noxideus.noxivision.core.model.FrameSource
+import com.noxideus.noxivision.core.model.GlassesCapture
 import com.noxideus.noxivision.core.model.GlassesFrames
 import com.noxideus.noxivision.core.model.GlassesManager
 import com.noxideus.noxivision.wearables.DatGlassesManager
@@ -20,6 +21,9 @@ abstract class WearablesModule {
 
     @Binds
     abstract fun glassesPreviewHost(impl: GlassesSource): GlassesPreviewHost
+
+    @Binds
+    abstract fun glassesCapture(impl: GlassesSource): GlassesCapture
 
     @Binds
     abstract fun glassesManager(impl: DatGlassesManager): GlassesManager

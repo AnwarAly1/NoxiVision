@@ -54,4 +54,9 @@
     <string name="notification_channel_reminders">Reminders</string>
     <string name="notification_channel_reminders_description">Reminders Claude set for you</string>
     <string name="notification_reminder_title">Reminder</string>
+
+    <!-- Screen control (ScreenService), as Android's accessibility settings show it. -->
+    <string name="screen_control_label">Noxi Vision screen control</string>
+    <string name="screen_control_summary">Claude reads the screen and acts on it when you ask</string>
+    <string name="screen_control_description">When you ask Claude to do something on your phone, such as sending a WhatsApp message or picking a result, Noxi Vision reads what is on the screen and sends it to your Noxi Vision server for Claude, then taps, types or scrolls as Claude asks. It reads the screen only when Claude asks for it, never password fields, and asks you before pressing anything that sends, pays or deletes. Turn it off here at any time.</string>
 </resources>

@@ -12,7 +12,8 @@ import UIKit
 // AutoDeviceSelector(wearables:), DeviceSession.stateStream()/start()/stop(),
 // addCamera(config:), StreamConfiguration(videoCodec:resolution:frameRate:), camera.stream,
 // statePublisher / videoFramePublisher / errorPublisher .listen, VideoFrame.makeUIImage(),
-// StreamState and StreamError cases.
+// StreamState and StreamError cases; for a photo during streaming, stream.capturePhoto(format:) -> Bool,
+// photoDataPublisher .listen, PhotoData.data / .format, PhotoCaptureFormat .jpeg / .heic.
 
 /** Registration with Meta AI and the paired glasses (Android `GlassesManager`, PARITY H2–H4, H8). */
 @MainActor
@@ -115,6 +116,9 @@ final class GlassesManager: ObservableObject {
  *
  * A session that ends by itself shows the error and starts again 3 s later; up to 3 attempts in a
  * row may fail before it waits for the user (PARITY H11). A session that streamed resets the count.
+ *
+ * While it streams it also takes the assistant's photos (take_photo), full size, from the same stream
+ * (Android `GlassesCapture.capturePhoto`).
  */
 @MainActor
 final class GlassesSource {
@@ -132,6 +136,8 @@ final class GlassesSource {
     static let startTimeoutSeconds: UInt64 = 30
     /** A frame older than this is never sent. */
     static let staleFrameSeconds: TimeInterval = 3
+    /** The glasses take a photo and send it over Bluetooth in a few seconds. */
+    static let photoTimeoutSeconds: UInt64 = 15
 
     private var config = FrameConfig()
     private var runner: Task<Void, Never>?
@@ -143,6 +149,11 @@ final class GlassesSource {
     private var ended: CheckedContinuation<Attempt, Never>?
     private var streamed = false
     private var lastError: FrameError?
+    /** Asks the running stream for a photo (its `capturePhoto(format:)`); nil while none runs. */
+    private var photoTrigger: (() -> Bool)?
+    /** The photo asked for, until it arrives, fails or times out. */
+    private var photoWaiter: CheckedContinuation<PhotoCapture, Never>?
+    private var photoTimeout: Task<Void, Never>?
 
     private struct Attempt {
         let error: FrameError
@@ -168,6 +179,24 @@ final class GlassesSource {
     func latestJpeg() -> Data? {
         guard let latest, ProcessInfo.processInfo.systemUptime - latest.at < Self.staleFrameSeconds else { return nil }
         return latest.jpeg
+    }
+
+    /** A full photo from the glasses while they stream. One at a time: the SDK tells no two apart. */
+    func capturePhoto() async -> PhotoCapture {
+        guard status == .connected, let trigger = photoTrigger else { return .failed(reason: "the glasses are not streaming") }
+        guard photoWaiter == nil else { return .failed(reason: "another photo is being taken") }
+        return await withCheckedContinuation { (continuation: CheckedContinuation<PhotoCapture, Never>) in
+            photoWaiter = continuation
+            guard trigger() else {
+                finishPhoto(.failed(reason: "the glasses refused to take it"))
+                return
+            }
+            photoTimeout = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: Self.photoTimeoutSeconds * 1_000_000_000)
+                guard !Task.isCancelled else { return }
+                self?.finishPhoto(.failed(reason: "no photo came from the glasses"))
+            }
+        }
     }
 
     private func runWithRetry() async {
@@ -274,6 +303,14 @@ final class GlassesSource {
             tokens.append(stream.errorPublisher.listen { [weak self] error in
                 Task { @MainActor [weak self] in self?.onStreamError(error) }
             })
+            // The assistant's photos come back here, also those taken with the glasses' own button,
+            // which nobody waits for.
+            tokens.append(stream.photoDataPublisher.listen { [weak self] photo in
+                let bytes = photo.data
+                let mimeType = photo.format == .heic ? "image/heic" : "image/jpeg"
+                Task { @MainActor [weak self] in self?.finishPhoto(.taken(bytes: bytes, mimeType: mimeType)) }
+            })
+            photoTrigger = { stream.capturePhoto(format: .jpeg) }
             _ = try? stream.start()
         } catch {
             NSLog("NoxiVision: no glasses camera: \(error)")
@@ -295,6 +332,7 @@ final class GlassesSource {
 
     private func onStreamError(_ error: StreamError) {
         NSLog("NoxiVision: glasses stream error: \(error)")
+        if case .photoCaptureFailed = error { finishPhoto(.failed(reason: "the glasses could not take it")) }
         guard let mapped = Self.frameError(error) else { return }
         lastError = mapped
         status = .error(mapped)
@@ -320,7 +358,17 @@ final class GlassesSource {
         continuation?.resume(returning: Attempt(error: error, streamed: streamed))
     }
 
+    private func finishPhoto(_ result: PhotoCapture) {
+        photoTimeout?.cancel()
+        photoTimeout = nil
+        let waiter = photoWaiter
+        photoWaiter = nil
+        waiter?.resume(returning: result)
+    }
+
     private func teardown() {
+        photoTrigger = nil
+        finishPhoto(.failed(reason: "the glasses stopped streaming"))
         for token in tokens {
             (token as? Task<Void, Never>)?.cancel()
         }

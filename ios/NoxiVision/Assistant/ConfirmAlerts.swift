@@ -12,20 +12,28 @@ import UserNotifications
 final class ConfirmAlerts {
     nonisolated static let allowAction = "noxivision.confirm.allow"
     nonisolated static let denyAction = "noxivision.confirm.deny"
+    /** The other way offered (`Confirmation.alternate`), between the verb and Cancel. */
+    nonisolated static let alternateAction = "noxivision.confirm.alternate"
     nonisolated static let idKey = "noxivision.confirm.id"
     nonisolated private static let categoryPrefix = "noxivision.confirm."
 
     private let center = UNUserNotificationCenter.current()
 
-    /** Once, at launch: one category per verb, as a notification's buttons cannot change. */
+    /**
+     * Once, at launch: one category per verb, as a notification's buttons cannot change. The verbs
+     * beside another way ("Phone call", "Send as a text") also get its button, named for the only
+     * one there is, WhatsApp. The iPhone cannot tell who has WhatsApp, so it offers none today.
+     */
     static func register() {
         let categories = ConfirmVerb.allCases.map { verb in
-            UNNotificationCategory(
+            var actions = [UNNotificationAction(identifier: allowAction, title: verb.title, options: [.authenticationRequired])]
+            if verb.offersAlternate {
+                actions.append(UNNotificationAction(identifier: alternateAction, title: Assistant.whatsApp, options: [.authenticationRequired]))
+            }
+            actions.append(UNNotificationAction(identifier: denyAction, title: AssistantStrings.cancel, options: [.destructive]))
+            return UNNotificationCategory(
                 identifier: categoryPrefix + verb.rawValue,
-                actions: [
-                    UNNotificationAction(identifier: allowAction, title: verb.title, options: [.authenticationRequired]),
-                    UNNotificationAction(identifier: denyAction, title: AssistantStrings.cancel, options: [.destructive]),
-                ],
+                actions: actions,
                 intentIdentifiers: [],
                 options: [.customDismissAction]
             )
@@ -59,14 +67,20 @@ final class ConfirmAlerts {
     private static func identifier(_ id: String) -> String { "confirm-" + id }
 }
 
-/** The yes button's word: Call, Send, or Allow (Android `confirmVerb`). */
+/** The yes button's word: Call, Send, Press, or Allow; "Phone call" and "Send as a text" beside WhatsApp (Android `confirmVerb`). */
 enum ConfirmVerb: String, CaseIterable {
     case call
+    case callPhone
     case send
+    case sendText
+    case press
     case allow
 
     static func of(_ confirmation: Confirmation) -> ConfirmVerb {
+        if confirmation.kind == .call, confirmation.alternate != nil { return .callPhone }
+        if confirmation.kind == .text, confirmation.alternate != nil { return .sendText }
         switch confirmation.kind {
+        case .screen: return .press
         case .call: return .call
         case .text, .reply: return .send
         default: return confirmation.action.lowercased().hasPrefix("send") ? .send : .allow
@@ -76,8 +90,14 @@ enum ConfirmVerb: String, CaseIterable {
     var title: String {
         switch self {
         case .call: return AssistantStrings.call
+        case .callPhone: return AssistantStrings.callPhone
         case .send: return AssistantStrings.send
+        case .sendText: return AssistantStrings.sendText
+        case .press: return AssistantStrings.press
         case .allow: return AssistantStrings.allow
         }
     }
+
+    /** The verb of the usual way, beside another one. */
+    var offersAlternate: Bool { self == .callPhone || self == .sendText }
 }

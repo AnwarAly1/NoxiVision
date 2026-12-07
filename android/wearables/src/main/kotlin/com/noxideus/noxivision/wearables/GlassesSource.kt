@@ -1,9 +1,11 @@
 package com.noxideus.noxivision.wearables
 
+import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
 import com.meta.wearable.dat.camera.Camera
 import com.meta.wearable.dat.camera.addCamera
+import com.meta.wearable.dat.camera.types.PhotoData
 import com.meta.wearable.dat.camera.types.StreamConfiguration
 import com.meta.wearable.dat.camera.types.VideoFrame
 import com.meta.wearable.dat.camera.types.VideoQuality
@@ -19,6 +21,8 @@ import com.noxideus.noxivision.core.model.FrameError
 import com.noxideus.noxivision.core.model.FrameSource
 import com.noxideus.noxivision.core.model.FrameSourceStatus
 import com.noxideus.noxivision.core.model.FrameSourceType
+import com.noxideus.noxivision.core.model.GlassesCapture
+import com.noxideus.noxivision.core.model.PhotoCapture
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +45,8 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.ByteArrayOutputStream
+import java.io.FileDescriptor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -74,7 +80,7 @@ interface GlassesPreviewHost {
 @Singleton
 class GlassesSource @Inject constructor(
     private val bridge: GlassesActivityBridge,
-) : FrameSource, GlassesPreviewHost {
+) : FrameSource, GlassesPreviewHost, GlassesCapture {
 
     override val type = FrameSourceType.GLASSES
 
@@ -115,6 +121,21 @@ class GlassesSource @Inject constructor(
     /** The last problem reported during this attempt; it stays shown until the stream runs again. */
     private var lastError: FrameError? = null
 
+    /** The recording being written (record_video), fed from the stream thread. */
+    @Volatile
+    private var recorder: HevcRecorder? = null
+
+    /** A recording the session's end closed: its length, for [stopRecording]. */
+    @Volatile
+    private var endedRecordingMs: Long? = null
+
+    private val _recording = MutableStateFlow(false)
+    override val recording: StateFlow<Boolean> = _recording.asStateFlow()
+
+    /** The stream is up and sends video: a photo can be taken and a recording started. */
+    @Volatile
+    private var streaming = false
+
     override suspend fun start(config: FrameConfig) = withContext(Dispatchers.Main.immediate) {
         this@GlassesSource.config = config.coerced()
         if (runJob?.isActive == true) return@withContext
@@ -136,6 +157,53 @@ class GlassesSource @Inject constructor(
     override fun setPreviewShown(shown: Boolean) {
         val viewers = if (shown) previewViewers.incrementAndGet() else previewViewers.decrementAndGet().coerceAtLeast(0)
         if (viewers == 0) _previewFrames.value = null
+    }
+
+    /**
+     * A full photo from the glasses while they stream (DAT's `Stream.capturePhoto`): HEIC as the
+     * glasses send it, or a bitmap made JPEG.
+     */
+    override suspend fun capturePhoto(): PhotoCapture {
+        val stream = withContext(Dispatchers.Main.immediate) { camera?.stream?.takeIf { streaming } }
+            ?: return PhotoCapture.Failed("the glasses are not streaming")
+        val result = stream.capturePhoto()
+        val data = result.getOrNull()
+            ?: return PhotoCapture.Failed(result.errorOrNull()?.description ?: "the glasses did not take it")
+        return withContext(Dispatchers.Default) {
+            when (data) {
+                is PhotoData.HEIC -> {
+                    val buffer = data.data.duplicate()
+                    val bytes = ByteArray(buffer.remaining())
+                    buffer.get(bytes)
+                    PhotoCapture.Taken(bytes, "image/heic")
+                }
+                is PhotoData.Bitmap -> {
+                    val out = ByteArrayOutputStream()
+                    data.bitmap.compress(Bitmap.CompressFormat.JPEG, PHOTO_QUALITY, out)
+                    PhotoCapture.Taken(out.toByteArray(), "image/jpeg")
+                }
+                else -> PhotoCapture.Failed("the glasses sent a photo format this app does not know")
+            }
+        }
+    }
+
+    override fun startRecording(file: FileDescriptor): Boolean {
+        if (!streaming || recorder != null) return false
+        endedRecordingMs = null
+        recorder = HevcRecorder(file) { decoder?.videoSize }
+        _recording.value = true
+        Log.d(TAG, "recording started")
+        return true
+    }
+
+    override suspend fun stopRecording(): Long = withContext(Dispatchers.Default) {
+        val active = recorder
+        recorder = null
+        _recording.value = false
+        val ms = active?.finish() ?: endedRecordingMs ?: 0
+        endedRecordingMs = null
+        Log.d(TAG, "recording stopped: $ms ms")
+        ms
     }
 
     private suspend fun runWithRetry() {
@@ -315,6 +383,7 @@ class GlassesSource @Inject constructor(
                 val streamingNow = state.phase() == StreamPhase.STREAMING
                 if (streamingNow && !videoExpected) lastVideoAt = SystemClock.elapsedRealtime()
                 videoExpected = streamingNow
+                streaming = streamingNow
                 when (state.phase()) {
                     StreamPhase.STREAMING -> {
                         active = true
@@ -357,6 +426,7 @@ class GlassesSource @Inject constructor(
         val data = ByteArray(source.remaining())
         source.get(data)
         decoder?.submit(data, frame.presentationTimeUs, frame.width, frame.height)
+        recorder?.write(data, frame.presentationTimeUs, frame.width, frame.height)
     }
 
     private fun showError(error: FrameError) {
@@ -366,6 +436,14 @@ class GlassesSource @Inject constructor(
     }
 
     private fun teardown() {
+        streaming = false
+        // A recording ends with the stream; what was written is kept for stopRecording.
+        recorder?.let {
+            recorder = null
+            endedRecordingMs = it.finish()
+            _recording.value = false
+            Log.d(TAG, "recording ended with the glasses' session")
+        }
         camera?.let {
             try {
                 it.close()
@@ -392,6 +470,9 @@ class GlassesSource @Inject constructor(
 
         /** iOS streams at 30 fps (PARITY H6). */
         const val FRAME_RATE = 30
+
+        /** A photo the glasses send as a bitmap is saved as a JPEG of this quality. */
+        const val PHOTO_QUALITY = 95
 
         /** PARITY H11. */
         const val RETRY_DELAY_MS = 3_000L

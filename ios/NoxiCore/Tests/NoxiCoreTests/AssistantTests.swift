@@ -89,7 +89,89 @@ final class AssistantTests: XCTestCase {
         guard case .invalid = parse("media", ["command": "louder"]) else { return XCTFail("louder is no command") }
         // Messages of other apps are Android's.
         XCTAssertEqual(parse("list_messages", [:]), .invalid("this phone has no 'list_messages' action"))
-        XCTAssertEqual(Assistant.iosActions, ["find_contact", "call", "send_text", "set_reminder", "media"])
+        XCTAssertEqual(Assistant.iosActions, ["find_contact", "call", "send_text", "set_reminder", "media", "open_app", "play_music", "take_photo"])
+    }
+
+    func testTheOtherWayIsNamedAndTheUsualWayIsAYes() {
+        XCTAssertEqual(VoiceAnswer.parse("on WhatsApp please", alternate: "WhatsApp"), .alternate)
+        XCTAssertEqual(VoiceAnswer.parse("what's app", alternate: "WhatsApp"), .alternate)
+        XCTAssertEqual(VoiceAnswer.parse("yes call him on WhatsApp", alternate: "WhatsApp"), .alternate)
+        XCTAssertEqual(VoiceAnswer.parse("on my phone", alternate: "WhatsApp"), .allow)
+        XCTAssertEqual(VoiceAnswer.parse("yes", alternate: "WhatsApp"), .allow)
+        XCTAssertEqual(VoiceAnswer.parse("no", alternate: "WhatsApp"), .deny)
+        // Without another way offered, "WhatsApp" or "phone" alone answers nothing.
+        XCTAssertNil(VoiceAnswer.parse("whatsapp"))
+        XCTAssertNil(VoiceAnswer.parse("phone"))
+    }
+
+    func testCallsAndMessagesReadTheNameAndTheChoiceNeverAWholeNumber() {
+        let call = Confirmation(
+            id: "a1", origin: .phone, kind: .call, app: "Phone", action: "Call",
+            fields: [ConfirmField("To", "Sara Alaoui"), ConfirmField("Number", "+212600000000")],
+            tool: "call", expiresAtMs: 0, alternate: "WhatsApp"
+        )
+        XCTAssertEqual(Assistant.spokenPrompt(call), "Shall I call Sara Alaoui, sir? On your phone, or on WhatsApp?")
+        var onWhatsApp = call
+        onWhatsApp.app = "WhatsApp"
+        onWhatsApp.alternate = nil
+        XCTAssertEqual(Assistant.spokenPrompt(onWhatsApp), "Shall I call Sara Alaoui on WhatsApp, sir?")
+        var number = call
+        number.fields = [ConfirmField("To", "+212600004567")]
+        number.alternate = nil
+        XCTAssertEqual(Assistant.spokenPrompt(number), "Shall I call the number ending in 4 5 6 7, sir?")
+        var message = call
+        message.kind = .text
+        message.app = "WhatsApp"
+        message.alternate = nil
+        message.fields = [ConfirmField("To", "Sara Alaoui"), ConfirmField("Message", "On my way")]
+        XCTAssertEqual(Assistant.spokenPrompt(message), "Your message to Sara Alaoui is written in WhatsApp: \"On my way\". Shall I send it, sir?")
+        var either = message
+        either.app = "Text message"
+        either.alternate = "WhatsApp"
+        XCTAssertEqual(Assistant.spokenPrompt(either), "A message to Sara Alaoui: \"On my way\". Shall I send it as a text, or on WhatsApp, sir?")
+        var press = call
+        press.kind = .screen
+        press.app = "Spotify"
+        press.alternate = nil
+        press.fields = [ConfirmField("Button", "Buy")]
+        XCTAssertEqual(Assistant.spokenPrompt(press), "Shall I press \"Buy\" in Spotify, sir?")
+    }
+
+    func testTheNewPhoneActionsAreChecked() {
+        func parse(_ name: String, _ args: [String: String] = [:]) -> PhoneAction.Parsed {
+            PhoneAction.parse(name, args, nowMs: nowMs, timeZone: casablanca)
+        }
+        XCTAssertEqual(parse("call", ["to": "Sara", "via": "WhatsApp"]), .ok(.call(to: "Sara", via: .whatsApp)))
+        XCTAssertEqual(parse("send_text", ["to": "Sara", "message": "Hi", "via": "sms"]), .ok(.sendText(to: "Sara", message: "Hi", via: .phone)))
+        guard case .invalid = parse("call", ["to": "Sara", "via": "pigeon"]) else { return XCTFail("a pigeon is no way to call") }
+        XCTAssertEqual(parse("open_app", ["name": "Gmail"]), .ok(.openApp(name: "Gmail")))
+        XCTAssertEqual(parse("play_music", ["query": "Fairuz"]), .ok(.playMusic(query: "Fairuz", app: nil)))
+        XCTAssertEqual(parse("take_photo"), .ok(.takePhoto))
+        XCTAssertEqual(parse("record_video", ["command": "start"]), .ok(.recordVideo(start: true, seconds: 60)))
+        guard case .invalid = parse("record_video", ["command": "start", "seconds": "5000"]) else { return XCTFail("too long a video") }
+        XCTAssertEqual(parse("record_video", ["command": "stop"]), .ok(.recordVideo(start: false, seconds: 0)))
+        XCTAssertEqual(parse("screen_action", ["action": "tap", "element": "3"]), .ok(.screenAct(gesture: .tap, element: 3, text: nil)))
+        XCTAssertEqual(parse("screen_action", ["action": "type", "element": "2"]), .invalid("missing 'text'"))
+        XCTAssertEqual(parse("screen_action", ["action": "home"]), .ok(.screenAct(gesture: .home, element: nil, text: nil)))
+        XCTAssertEqual(parse("screen_action", ["action": "tap"]), .invalid("missing 'element'"))
+    }
+
+    func testAppNamesAsPeopleSayThem() {
+        let labels = ["Gmail", "Google Maps", "Maps", "WhatsApp", "WhatsApp Business", "YouTube Music", "YouTube", "Camera"]
+        XCTAssertEqual(AppNames.best("my Gmail app", labels), "Gmail")
+        XCTAssertEqual(AppNames.best("maps", labels), "Maps")
+        XCTAssertEqual(AppNames.best("whatsapp", labels), "WhatsApp")
+        XCTAssertEqual(AppNames.best("youtube", labels), "YouTube")
+        XCTAssertEqual(AppNames.best("the camera", labels), "Camera")
+        XCTAssertNil(AppNames.best("Telegram", labels))
+    }
+
+    func testPressesThatSendPayOrDeleteAreConfirmed() {
+        XCTAssertTrue(ScreenWords.isConsequential("Send"))
+        XCTAssertTrue(ScreenWords.isConsequential("Buy now"))
+        XCTAssertTrue(ScreenWords.isConsequential("Envoyer"))
+        XCTAssertFalse(ScreenWords.isConsequential("Search"))
+        XCTAssertFalse(ScreenWords.isConsequential("Ali Benali, are you coming?"))
     }
 
     func testReminderTimes() {
@@ -126,6 +208,9 @@ final class AssistantTests: XCTestCase {
         let sara = Contact(name: "Sara Alaoui", phones: [ContactPhone("+212 522 000000", "work"), ContactPhone("+212 600 000000", "mobile")], emails: ["sara@example.com"])
         XCTAssertEqual(sara.bestPhone?.number, "+212 600 000000")
         XCTAssertEqual(sara.line(), "Sara Alaoui: work +212 522 000000; mobile +212 600 000000; sara@example.com")
+        var onWhatsApp = sara
+        onWhatsApp.whatsApp = true
+        XCTAssertEqual(onWhatsApp.line(), "Sara Alaoui: work +212 522 000000; mobile +212 600 000000; sara@example.com (on WhatsApp)")
     }
 
     func testTheSignedTextAndTheIdAreTheServers() {

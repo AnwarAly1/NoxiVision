@@ -234,15 +234,21 @@ tapped answer. The channel also gives Claude tools that run **on the phone**.
 | Tool | Arguments | Asks the user first | Android | iOS |
 | --- | --- | --- | --- | --- |
 | `find_contact` | `query` | no | yes | yes |
-| `call` | `to` (name or number) | yes | places the call | opens `tel:`; iOS asks again; app on screen |
-| `send_text` | `to`, `message` | yes | sends the SMS | Messages composer, the user sends; app on screen |
+| `call` | `to` (the contact's name; a number only for someone not in the contacts), `via?` (`phone`, `whatsapp`) | yes; for someone on WhatsApp without `via`, "phone or WhatsApp?" (answer `ALTERNATE`) | places the call, or opens WhatsApp's voice call row for the contact | opens `tel:`; iOS asks again; app on screen; no WhatsApp |
+| `send_text` | `to`, `message`, `via?` (`phone`, `whatsapp`) | yes | sends the SMS; WhatsApp: the chat opens with the message written, then Send is pressed (screen control) on the yes | Messages composer, the user sends; app on screen |
+| `open_app` | `name` | no | the launcher's app whose label matches | well-known apps by their links |
+| `play_music` | `query`, `app?` | no | `MEDIA_PLAY_FROM_SEARCH` to the music app | the Apple Music library |
+| `take_photo` | — | no | the glasses' `capturePhoto`, into Pictures/Noxi Vision; the phone camera's frame without them | the glasses' photo, into Photos |
+| `record_video` | `command` (`start`, `stop`), `seconds?` (1–600, 60) | no | the glasses' HEVC stream into an MP4 in Movies/Noxi Vision, no sound | no |
+| `read_screen` | — | no | the accessibility service: app, text, numbered elements | no |
+| `screen_action` | `action` (`tap`, `type`, `scroll_down`, `scroll_up`, `back`, `home`), `element?`, `text?` | only a tap on a button that sends, pays or deletes (`ScreenWords`) | the accessibility service | no |
 | `set_reminder` | `text`, `in_minutes?` or `at?` (`HH:MM`, `YYYY-MM-DDTHH:MM`, phone's local time) | no | alarm + notification | local notification |
 | `media` | `command`: `play`, `pause`, `next`, `previous` | no | the active player | the Music app only |
 | `list_messages` | `app?` | no | yes | no |
 | `reply_message` | `message_id`, `text` | yes | notification's reply action | no |
 
 A phone tool that asks first waits up to 150 s (120 s for the user, plus slack);
-the others 20 s. No phone that runs the tool, or a phone that disconnects,
+`take_photo` and `record_video` 60 s (the glasses' camera starts first); the others 20 s. No phone that runs the tool, or a phone that disconnects,
 gives Claude an error result at once.
 
 **Confirmations on the phone:** a prompt is a sheet when the app is on screen,

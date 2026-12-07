@@ -5,7 +5,10 @@ import com.noxideus.noxivision.core.model.ApplicationScope
 import com.noxideus.noxivision.core.model.BackgroundSession
 import com.noxideus.noxivision.assistant.AndroidConfirmAlerts
 import com.noxideus.noxivision.assistant.AndroidMessageFeed
+import com.noxideus.noxivision.assistant.AndroidAppLauncher
+import com.noxideus.noxivision.assistant.AndroidGallery
 import com.noxideus.noxivision.assistant.AndroidPhoneActions
+import com.noxideus.noxivision.assistant.AndroidScreenControl
 import com.noxideus.noxivision.core.model.Assistant
 import com.noxideus.noxivision.core.model.BatteryOptimization
 import com.noxideus.noxivision.core.model.Clock
@@ -13,6 +16,9 @@ import com.noxideus.noxivision.core.model.ConfirmAlerts
 import com.noxideus.noxivision.core.model.DeviceKey
 import com.noxideus.noxivision.core.model.MessageFeed
 import com.noxideus.noxivision.core.model.PhoneActions
+import com.noxideus.noxivision.core.model.AppLauncher
+import com.noxideus.noxivision.core.model.Gallery
+import com.noxideus.noxivision.core.model.ScreenControl
 import com.noxideus.noxivision.core.model.LocationSource
 import com.noxideus.noxivision.core.model.Navigator
 import com.noxideus.noxivision.core.model.NetworkMonitor
@@ -148,4 +154,13 @@ abstract class PlatformModule {
 
     @Binds
     abstract fun confirmAlerts(impl: AndroidConfirmAlerts): ConfirmAlerts
+
+    @Binds
+    abstract fun appLauncher(impl: AndroidAppLauncher): AppLauncher
+
+    @Binds
+    abstract fun screenControl(impl: AndroidScreenControl): ScreenControl
+
+    @Binds
+    abstract fun gallery(impl: AndroidGallery): Gallery
 }

@@ -78,8 +78,19 @@ internal class HevcDecoder(
 
         override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) {
             Log.d(TAG, "glasses video: $format")
+            if (format.containsKey(MediaFormat.KEY_WIDTH) && format.containsKey(MediaFormat.KEY_HEIGHT)) {
+                videoSize = format.getInteger(MediaFormat.KEY_WIDTH) to format.getInteger(MediaFormat.KEY_HEIGHT)
+            }
         }
     }
+
+    /**
+     * The video's real size, once decoded: with compressed frames DAT reports the size asked for,
+     * not the one sent (Meta's stream processing guide). A recording takes it from here.
+     */
+    @Volatile
+    var videoSize: Pair<Int, Int>? = null
+        private set
 
     /** One access unit from the stream; [width] and [height] are only a hint for the codec. */
     fun submit(data: ByteArray, ptsUs: Long, width: Int, height: Int) {

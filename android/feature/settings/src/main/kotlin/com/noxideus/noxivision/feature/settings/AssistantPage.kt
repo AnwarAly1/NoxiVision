@@ -24,6 +24,7 @@ import com.noxideus.noxivision.core.model.PermissionChecker
 import com.noxideus.noxivision.core.model.PermissionRequester
 import com.noxideus.noxivision.core.model.PermissionResult
 import com.noxideus.noxivision.core.model.PhoneActions
+import com.noxideus.noxivision.core.model.ScreenControl
 import com.noxideus.noxivision.core.model.SettingsRepository
 import com.noxideus.noxivision.core.network.channel.DeviceAuth
 import com.noxideus.noxivision.core.ui.component.IconTile
@@ -38,6 +39,7 @@ import com.noxideus.noxivision.core.ui.component.Section
 import com.noxideus.noxivision.core.ui.icon.NoxiIcons
 import com.noxideus.noxivision.core.ui.openAppSettings
 import com.noxideus.noxivision.core.ui.openExactAlarmSettings
+import com.noxideus.noxivision.core.ui.openAccessibilitySettings
 import com.noxideus.noxivision.core.ui.openNotificationAccessSettings
 import com.noxideus.noxivision.core.ui.openWebPage
 import com.noxideus.noxivision.core.ui.theme.Graphite
@@ -57,6 +59,8 @@ data class AssistantUiState(
     val blocked: Set<AppPermission> = emptySet(),
     /** Notification access is on and the listener runs. */
     val messagesConnected: Boolean = false,
+    /** Screen control is on in Android's accessibility settings, and runs. */
+    val screenControl: Boolean = false,
     /** Reminders ring on time (Android 12+: "Alarms and reminders" allowed). */
     val exactReminders: Boolean = true,
     /** This phone's id for the server (`noxivision.sh devices`), or null without a key. */
@@ -71,6 +75,7 @@ class AssistantViewModel @Inject constructor(
     private val permissionRequester: PermissionRequester,
     private val phone: PhoneActions,
     messages: MessageFeed,
+    screen: ScreenControl,
     private val deviceAuth: DeviceAuth,
 ) : ViewModel() {
 
@@ -80,6 +85,7 @@ class AssistantViewModel @Inject constructor(
     init {
         viewModelScope.launch { repository.settings.collect { s -> _state.update { it.copy(settings = s.assistant) } } }
         viewModelScope.launch { messages.connected.collect { on -> _state.update { it.copy(messagesConnected = on) } } }
+        viewModelScope.launch { screen.enabled.collect { on -> _state.update { it.copy(screenControl = on) } } }
         refresh()
     }
 
@@ -165,6 +171,7 @@ internal class AssistantActions(
 internal fun AssistantPage(state: AssistantUiState, actions: AssistantActions) {
     val context = LocalContext.current
     var explainAccess by remember { mutableStateOf(false) }
+    var explainScreen by remember { mutableStateOf(false) }
 
     Section(title = stringResource(R.string.settings_assistant_phone), footer = stringResource(R.string.settings_assistant_phone_help)) {
         NoxiCard {
@@ -211,6 +218,28 @@ internal fun AssistantPage(state: AssistantUiState, actions: AssistantActions) {
                     onClickLabel = stringResource(R.string.settings_battery_open),
                 )
             }
+        }
+    }
+
+    Section(title = stringResource(R.string.settings_assistant_screen), footer = stringResource(R.string.settings_assistant_screen_help)) {
+        NoxiCard {
+            ListRow(
+                title = stringResource(R.string.settings_assistant_screen_control),
+                subtitle = stringResource(
+                    if (state.screenControl) R.string.settings_assistant_screen_on else R.string.settings_assistant_screen_off,
+                ),
+                icon = NoxiIcons.Smartphone,
+                trailing = {
+                    StatusValue(
+                        if (state.screenControl) Graphite.Success else Graphite.Label3,
+                        stringResource(if (state.screenControl) R.string.settings_location_allowed else R.string.settings_location_not_allowed),
+                    )
+                },
+                chevron = true,
+                chevronIcon = NoxiIcons.OpenInNew,
+                onClick = { if (state.screenControl) context.openAccessibilitySettings() else explainScreen = true },
+                onClickLabel = stringResource(R.string.settings_battery_open),
+            )
         }
     }
 
@@ -320,6 +349,20 @@ internal fun AssistantPage(state: AssistantUiState, actions: AssistantActions) {
                 context.openNotificationAccessSettings()
             },
             onNotNow = { explainAccess = false },
+        )
+    }
+    if (explainScreen) {
+        PermissionRationaleSheet(
+            icon = NoxiIcons.Smartphone,
+            title = stringResource(R.string.settings_assistant_screen_title),
+            body = stringResource(R.string.settings_assistant_screen_body),
+            continueLabel = stringResource(com.noxideus.noxivision.core.ui.R.string.noxi_action_continue),
+            notNowLabel = stringResource(com.noxideus.noxivision.core.ui.R.string.noxi_action_not_now),
+            onContinue = {
+                explainScreen = false
+                context.openAccessibilitySettings()
+            },
+            onNotNow = { explainScreen = false },
         )
     }
 }

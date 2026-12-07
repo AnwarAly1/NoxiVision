@@ -278,6 +278,8 @@ class SessionController @Inject constructor(
     @param:ApplicationScope private val scope: CoroutineScope,
     /** Confirmations to read aloud and answer by voice (ARCHITECTURE.md §6.8). */
     private val assistant: AssistantPort,
+    /** The assistant's photos and videos: the glasses run while one waits or records. */
+    private val cameraHold: CameraHold = CameraHold.None,
 ) : SessionConnection {
 
     private val _state = MutableStateFlow(
@@ -391,6 +393,9 @@ class SessionController @Inject constructor(
     /** The question was asked again after an unclear answer; a second unclear one leaves it to the sheet. */
     private var confirmAskedAgain = false
 
+    /** The source saved last time was put back, once, at the start. */
+    private var sourceRestored = false
+
     init {
         scope.launch {
             transport.serverKind.collect { kind ->
@@ -431,6 +436,7 @@ class SessionController @Inject constructor(
                 locationSettings = appSettings.location
                 _state.update { it.copy(configured = appSettings.server.isComplete) }
                 if (appSettings.speech.wakeWord != wakeMode.value) setWakeMode(appSettings.speech.wakeWord)
+                restoreSource(appSettings.source)
             }
         }
         // Network came back or changed: skip the remaining backoff (PARITY A4).
@@ -470,8 +476,8 @@ class SessionController @Inject constructor(
         scope.launch {
             var startedAttempt = glassesGate.value.attempt
             combine(
-                combine(uiVisible, background.active, wakeMode, cameraWanted) { visible, inBackground, wake, wanted ->
-                    CameraWindow(onScreen = visible, running = (visible || inBackground) && (!wake || wanted))
+                combine(uiVisible, background.active, wakeMode, cameraWanted, cameraHold.glassesWanted) { visible, inBackground, wake, wanted, held ->
+                    CameraWindow(onScreen = visible, running = (visible || inBackground) && (!wake || wanted || held))
                 },
                 _state.map { it.cameraAccess == PermissionAccess.GRANTED }.distinctUntilChanged(),
                 _frameSource,
@@ -498,6 +504,15 @@ class SessionController @Inject constructor(
                         null -> Unit
                     }
                 }
+        }
+        // A photo or a video from the assistant: the glasses become the source, as with the toggle.
+        scope.launch {
+            cameraHold.glassesWanted.filter { it }.collect {
+                if (_frameSource.value != FrameSourceType.GLASSES && permissions.isGranted(AppPermission.BLUETOOTH)) {
+                    Log.d(TAG, "frame source: the glasses, for a capture")
+                    switchSource(FrameSourceType.GLASSES)
+                }
+            }
         }
         scope.launch { speechToText.events.collect(::onSttEvent) }
         // Wake mode (Phase 8): the phone's mic waits for "Hey Claude" while connected, with the app
@@ -711,6 +726,18 @@ class SessionController @Inject constructor(
             }
             if (_frameSource.value != type) switchSource(type)
         }
+    }
+
+    /**
+     * The source saved last time, put back once at the start. The glasses only with Nearby devices
+     * already allowed: nothing is asked for before the user does something.
+     */
+    private fun restoreSource(saved: FrameSourceType) {
+        if (sourceRestored) return
+        sourceRestored = true
+        if (saved != FrameSourceType.GLASSES || _frameSource.value == saved || !permissions.isGranted(AppPermission.BLUETOOTH)) return
+        Log.d(TAG, "frame source: the glasses, as last time")
+        switchSource(saved, save = false)
     }
 
     /** The glasses failed and the user asked to try again (PARITY H11). */
@@ -1030,13 +1057,15 @@ class SessionController @Inject constructor(
         return false
     }
 
-    private fun switchSource(type: FrameSourceType) {
+    private fun switchSource(type: FrameSourceType, save: Boolean = true) {
         Log.d(TAG, "frame source: $type")
         // The mic changes with the source.
         stopListening()
         autoListenJob?.cancel()
         _frameSource.value = type
         _state.update { it.copy(source = type) }
+        // Kept for the next start: the glasses stay the source until the user picks the phone.
+        if (save) scope.launch { settings.updateSource(type) }
         applyMicRoute()
         // In wake mode the wake word starts each conversation instead.
         if (type == FrameSourceType.GLASSES && !wakeMode.value) {
@@ -1422,7 +1451,7 @@ class SessionController @Inject constructor(
 
     /** The user's words after a confirmation was read: a clear yes or no answers it; else it is asked once more. */
     private fun answerAloud(confirmation: Confirmation, heard: String) {
-        val answer = VoiceAnswer.parse(heard)
+        val answer = VoiceAnswer.parse(heard, confirmation.alternate)
         if (answer == null) {
             cue(Earcon.CLOSED)
             if (confirmAskedAgain) {

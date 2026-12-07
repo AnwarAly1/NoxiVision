@@ -106,11 +106,17 @@
     <string name="confirm_title_text">Send this text?</string>
     <string name="confirm_title_reply">Reply on %1$s?</string>
     <string name="confirm_title_prompt">%1$s?</string>
+    <string name="confirm_title_message">Send this message?</string>
+    <string name="confirm_title_screen">Press “%1$s”?</string>
     <string name="confirm_call">Call</string>
+    <string name="confirm_call_phone">Phone call</string>
     <string name="confirm_send">Send</string>
+    <string name="confirm_send_text">Send as a text</string>
+    <string name="confirm_press">Press</string>
     <string name="confirm_allow">Allow</string>
     <string name="confirm_always">Always allow</string>
     <string name="confirm_cancel">Cancel</string>
     <string name="confirm_voice">Say yes or no, or tap.</string>
+    <string name="confirm_voice_alternate">Say “phone” or “%1$s”, or no, or tap.</string>
     <string name="confirm_always_footer">Always allow stops asking for this tool. Settings, Assistant asks again.</string>
 </resources>

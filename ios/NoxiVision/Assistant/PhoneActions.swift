@@ -10,7 +10,8 @@ import UserNotifications
  * The iPhone's own abilities for the assistant's tools (Android `AndroidPhoneActions`): Contacts, a
  * call through `tel:`, a text in the Messages composer, reminders as local notifications, and the
  * Music app's player. iOS lets an app place a call or show the composer only while it is on screen,
- * and asks once more itself before each call; the user sends each text from the composer.
+ * and asks once more itself before each call; the user sends each text from the composer. WhatsApp
+ * through its `whatsapp://send` link: the chat opens with the message written, and the user sends it.
  */
 @MainActor
 final class PhoneActions: NSObject, MFMessageComposeViewControllerDelegate {
@@ -19,19 +20,31 @@ final class PhoneActions: NSObject, MFMessageComposeViewControllerDelegate {
     /** Contacts whose name matches `query`, at most `limit`. Needs Contacts access. */
     func findContacts(_ query: String, limit: Int = 5) async -> [Contact] {
         await Task.detached(priority: .userInitiated) {
-            let keys: [CNKeyDescriptor] = [
-                CNContactFormatter.descriptorForRequiredKeys(for: .fullName),
-                CNContactPhoneNumbersKey as CNKeyDescriptor,
-                CNContactEmailAddressesKey as CNKeyDescriptor,
-            ]
-            let found = (try? CNContactStore().unifiedContacts(matching: CNContact.predicateForContacts(matchingName: query), keysToFetch: keys)) ?? []
-            return found.prefix(limit).compactMap { contact -> Contact? in
-                guard let name = CNContactFormatter.string(from: contact, style: .fullName), !name.isEmpty else { return nil }
-                let phones = contact.phoneNumbers.map { ContactPhone($0.value.stringValue, Self.label($0.label)) }
-                let emails = contact.emailAddresses.map { $0.value as String }
-                return Contact(name: name, phones: phones, emails: emails)
-            }
+            Self.contacts(matching: CNContact.predicateForContacts(matchingName: query), limit: limit)
         }.value
+    }
+
+    /** The contact a number belongs to, so they are named rather than read out; nil when none. */
+    func contactForNumber(_ number: String) async -> Contact? {
+        await Task.detached(priority: .userInitiated) {
+            Self.contacts(matching: CNContact.predicateForContacts(matching: CNPhoneNumber(stringValue: number)), limit: 1).first
+        }.value
+    }
+
+    /** The contacts the predicate finds, with their numbers and addresses. */
+    nonisolated private static func contacts(matching predicate: NSPredicate, limit: Int) -> [Contact] {
+        let keys: [CNKeyDescriptor] = [
+            CNContactFormatter.descriptorForRequiredKeys(for: .fullName),
+            CNContactPhoneNumbersKey as CNKeyDescriptor,
+            CNContactEmailAddressesKey as CNKeyDescriptor,
+        ]
+        let found = (try? CNContactStore().unifiedContacts(matching: predicate, keysToFetch: keys)) ?? []
+        return found.prefix(limit).compactMap { contact -> Contact? in
+            guard let name = CNContactFormatter.string(from: contact, style: .fullName), !name.isEmpty else { return nil }
+            let phones = contact.phoneNumbers.map { ContactPhone($0.value.stringValue, label($0.label)) }
+            let emails = contact.emailAddresses.map { $0.value as String }
+            return Contact(name: name, phones: phones, emails: emails)
+        }
     }
 
     /** "mobile" for the number to call or text, as Android's labels say it. */
@@ -80,6 +93,49 @@ final class PhoneActions: NSObject, MFMessageComposeViewControllerDelegate {
         default: return ActionOutcome(false, "The iPhone could not send the text.")
         }
     }
+
+    /** Why WhatsApp's chat with `number` cannot open now, or nil when it can. */
+    func whatsAppProblem(_ number: String) -> ActionOutcome? {
+        guard let url = URL(string: "whatsapp://"), UIApplication.shared.canOpenURL(url) else {
+            return ActionOutcome(false, "WhatsApp is not installed on the iPhone.")
+        }
+        guard Self.international(number) != nil else {
+            return ActionOutcome(
+                false,
+                "On iPhone, WhatsApp needs the number with its country code (+212…), and this one has none. A text works (via phone)."
+            )
+        }
+        guard UIApplication.shared.applicationState == .active else {
+            return ActionOutcome(false, "The iPhone opens WhatsApp only with Noxi Vision open. Ask the user to open it and ask again.")
+        }
+        return nil
+    }
+
+    /** WhatsApp's chat with `number`, `message` written in its box and not sent: the user sends it. */
+    func writeOnWhatsApp(_ number: String, message: String, who: String) async -> ActionOutcome {
+        if let problem = whatsAppProblem(number) { return problem }
+        guard let digits = Self.international(number),
+              let text = message.addingPercentEncoding(withAllowedCharacters: Self.unreserved),
+              let url = URL(string: "whatsapp://send?phone=\(digits)&text=\(text)")
+        else { return ActionOutcome(false, "The iPhone could not open WhatsApp's chat.") }
+        guard await UIApplication.shared.open(url) else { return ActionOutcome(false, "The iPhone could not open WhatsApp's chat.") }
+        return ActionOutcome(
+            true,
+            "WhatsApp is open on the chat with \(who), the message written in its box but not sent: on iPhone the user taps Send in WhatsApp themselves."
+        )
+    }
+
+    /** The number with its country code, digits only, as WhatsApp's links take it; nil without one. */
+    nonisolated static func international(_ number: String) -> String? {
+        let trimmed = number.trimmingCharacters(in: .whitespacesAndNewlines)
+        let digits = trimmed.filter { $0.isASCII && $0.isNumber }
+        if trimmed.hasPrefix("+") { return digits.isEmpty ? nil : digits }
+        if trimmed.hasPrefix("00"), digits.count > 2 { return String(digits.dropFirst(2)) }
+        return nil
+    }
+
+    /** Characters a link's query value keeps as they are (RFC 3986 unreserved). */
+    private static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
     nonisolated func messageComposeViewController(_ controller: MFMessageComposeViewController, didFinishWith result: MessageComposeResult) {
         Task { @MainActor in

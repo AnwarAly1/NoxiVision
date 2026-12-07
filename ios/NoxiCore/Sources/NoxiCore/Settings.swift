@@ -110,6 +110,8 @@ public struct AppSettings: Equatable, Hashable, Codable, Sendable {
     public var elevenLabs: ElevenLabsSettings
     public var location: LocationSettings
     public var assistant: AssistantSettings
+    /// Where pictures come from: the last source picked, kept across starts.
+    public var source: FrameSourceType
     /// A stored secret could not be decrypted (for example, the key was reset). The affected secret
     /// reads as empty and must be entered again.
     public var secretsUnreadable: Bool
@@ -121,6 +123,7 @@ public struct AppSettings: Equatable, Hashable, Codable, Sendable {
         elevenLabs: ElevenLabsSettings = ElevenLabsSettings(),
         location: LocationSettings = LocationSettings(),
         assistant: AssistantSettings = AssistantSettings(),
+        source: FrameSourceType = .phone,
         secretsUnreadable: Bool = false
     ) {
         self.server = server
@@ -129,6 +132,7 @@ public struct AppSettings: Equatable, Hashable, Codable, Sendable {
         self.elevenLabs = elevenLabs
         self.location = location
         self.assistant = assistant
+        self.source = source
         self.secretsUnreadable = secretsUnreadable
     }
 }

@@ -55,7 +55,8 @@ Between steps 6 and 7, Claude may act:
   for it, and the channel sends the question to the phone (`confirm`). The phone shows it, reads it
   out and listens; your yes or no (`confirm_answer`) goes back to Claude Code, which runs the tool
   or not.
-- **A phone tool** (`call`, `send_text`, `find_contact`, `set_reminder`, `media`, and on Android
+- **A phone tool** (`call`, `send_text`, `find_contact`, `set_reminder`, `media`, `play_music`,
+  `open_app`, `take_photo`, and on Android `record_video`, `read_screen`, `screen_action`,
   `list_messages`, `reply_message`): the channel sends it to the phone (`action`), which asks you
   first when it reaches someone, runs it, and sends the result back (`action_result`).
 - **On Android**, new messages from the apps you chose go to Claude as they arrive (`notice`).

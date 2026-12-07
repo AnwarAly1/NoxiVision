@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 data class ConfirmField(val name: String, val value: String)
 
 /** What a confirmation is about, for its icon, its title and the words read out. */
-enum class ConfirmKind { CALL, TEXT, REPLY, EMAIL, CALENDAR, OTHER }
+enum class ConfirmKind { CALL, TEXT, REPLY, EMAIL, CALENDAR, SCREEN, OTHER }
 
 enum class ConfirmAnswer {
     ALLOW,
@@ -29,6 +29,9 @@ enum class ConfirmAnswer {
     ALWAYS,
 
     DENY,
+
+    /** Yes, the other way offered ([Confirmation.alternate]): on WhatsApp instead of the phone line. */
+    ALTERNATE,
 }
 
 /**
@@ -51,6 +54,11 @@ data class Confirmation(
     val description: String? = null,
     /** The phone's clock when the confirmation counts as "no". */
     val expiresAtMs: Long,
+    /**
+     * Another way to do it, offered beside the usual one: "WhatsApp" for a call or a text to someone
+     * who has it. Its answer is [ConfirmAnswer.ALTERNATE].
+     */
+    val alternate: String? = null,
 ) {
     enum class Origin { PROMPT, PHONE }
 
@@ -93,9 +101,21 @@ object Assistant {
     const val MEDIA = "media"
     const val LIST_MESSAGES = "list_messages"
     const val REPLY_MESSAGE = "reply_message"
+    const val OPEN_APP = "open_app"
+    const val PLAY_MUSIC = "play_music"
+    const val TAKE_PHOTO = "take_photo"
+    const val RECORD_VIDEO = "record_video"
+    const val READ_SCREEN = "read_screen"
+    const val SCREEN_ACTION = "screen_action"
 
-    /** What Android offers (the `hello` frame); iOS has no messages. */
-    val ANDROID_ACTIONS = listOf(FIND_CONTACT, CALL, SEND_TEXT, SET_REMINDER, MEDIA, LIST_MESSAGES, REPLY_MESSAGE)
+    /** What Android offers (the `hello` frame); iOS has no messages and no screen. */
+    val ANDROID_ACTIONS = listOf(
+        FIND_CONTACT, CALL, SEND_TEXT, SET_REMINDER, MEDIA, LIST_MESSAGES, REPLY_MESSAGE,
+        OPEN_APP, PLAY_MUSIC, TAKE_PHOTO, RECORD_VIDEO, READ_SCREEN, SCREEN_ACTION,
+    )
+
+    /** The label of the other way to call or text someone. */
+    const val WHATSAPP = "WhatsApp"
 
     /** Verbs of tools that only read, so "Always allow" may skip their prompt. Anything else always asks. */
     private val READ_VERBS = setOf("get", "list", "search", "read", "find", "fetch", "query", "lookup", "view", "show", "check", "count")
@@ -159,12 +179,25 @@ object Assistant {
 
     /** The confirmation read aloud, in the butler's manner the replies have (VisionMode.kt `Manner`). */
     fun spokenPrompt(c: Confirmation): String {
-        val to = c.recipient?.let(::clipSpoken)
+        val to = c.recipient?.let(::spokenRecipient)
         val message = c.fields.firstOrNull { it.name.equals("Message", ignoreCase = true) }?.value?.let(::clipSpoken)
+        val onWhatsApp = c.app == WHATSAPP
         return when (c.kind) {
-            ConfirmKind.CALL -> "Shall I call ${to ?: "them"}, sir?"
-            ConfirmKind.TEXT -> "A text to ${to ?: "them"}: \"${message.orEmpty()}\". Shall I send it, sir?"
+            ConfirmKind.CALL -> when {
+                c.alternate != null -> "Shall I call ${to ?: "them"}, sir? On your phone, or on ${c.alternate}?"
+                onWhatsApp -> "Shall I call ${to ?: "them"} on WhatsApp, sir?"
+                else -> "Shall I call ${to ?: "them"}, sir?"
+            }
+            ConfirmKind.TEXT -> when {
+                onWhatsApp -> "Your message to ${to ?: "them"} is written in WhatsApp: \"${message.orEmpty()}\". Shall I send it, sir?"
+                c.alternate != null -> "A message to ${to ?: "them"}: \"${message.orEmpty()}\". Shall I send it as a text, or on ${c.alternate}, sir?"
+                else -> "A text to ${to ?: "them"}: \"${message.orEmpty()}\". Shall I send it, sir?"
+            }
             ConfirmKind.REPLY -> "A reply on ${c.app} to ${to ?: "them"}: \"${message.orEmpty()}\". Shall I send it, sir?"
+            ConfirmKind.SCREEN -> {
+                val target = c.fields.firstOrNull { it.name.equals("Button", ignoreCase = true) }?.value?.let(::clipSpoken)
+                "Shall I press \"${target.orEmpty()}\" in ${c.app}, sir?"
+            }
             else -> {
                 val details = c.fields.take(SPOKEN_FIELDS).joinToString(" ") { "${it.name}: ${clipSpoken(it.value)}." }
                 listOf("${c.app} would like to ${c.action.lowercase(Locale.ROOT)}.", details, "Shall I allow it, sir?")
@@ -178,6 +211,18 @@ object Assistant {
     const val SPOKEN_ASK_AGAIN = "I beg your pardon, sir. Yes or no?"
 
     private const val SPOKEN_FIELDS = 4
+
+    /**
+     * A person by name; a number nobody remembers is not read out digit by digit, only its end:
+     * "the number ending in 4 5 6 7".
+     */
+    fun spokenRecipient(to: String): String {
+        val number = PhoneNumbers.dialable(to) ?: return clipSpoken(to)
+        val end = number.filter(Char::isDigit).takeLast(SPOKEN_NUMBER_END)
+        return "the number ending in ${end.toList().joinToString(" ")}"
+    }
+
+    private const val SPOKEN_NUMBER_END = 4
 
     private fun clipSpoken(value: String): String {
         val flat = value.replace(Regex("\\s+"), " ").trim()
@@ -213,16 +258,38 @@ object VoiceAnswer {
     )
     private val YES_PHRASES = listOf("go ahead", "do it", "send it", "d'accord", "bien sûr", "of course")
 
-    fun parse(heard: String): ConfirmAnswer? {
+    /** The usual way, when another is offered: "on my phone", "a normal call", "by text". */
+    private val USUAL = setOf(
+        "phone", "line", "normal", "normally", "regular", "cellular", "mobile", "sms", "text", "texto",
+        "téléphone", "telephone", "portable", "teléfono", "telefono", "telefon", "هاتف", "تليفون", "التليفون", "الهاتف",
+    )
+    private val USUAL_PHRASES = listOf("the usual way", "a normal call", "phone call")
+
+    /** WhatsApp, as speech recognizers write it. */
+    private val WHATSAPP_WORDS = setOf("whatsapp", "whatsap", "watsapp", "watsap", "wassap", "whatapp", "واتساب", "واتس", "الواتساب", "الواتس")
+    private val WHATSAPP_PHRASES = listOf("whats app", "what's app", "what s app", "wats app", "what sap")
+
+    /**
+     * [alternate]: the other way offered ([Confirmation.alternate]). Naming it answers
+     * [ConfirmAnswer.ALTERNATE], and naming the usual way ("on my phone") is a yes.
+     */
+    fun parse(heard: String, alternate: String? = null): ConfirmAnswer? {
         val text = normalize(heard)
         if (text.isBlank()) return null
         val words = text.split(' ').filter(String::isNotEmpty).toSet()
         val padded = " $text "
         fun has(set: Set<String>, phrases: List<String>) = words.any { it in set } || phrases.any { " $it " in padded }
+        val namesAlternate = alternate != null && if (alternate == Assistant.WHATSAPP) {
+            has(WHATSAPP_WORDS, WHATSAPP_PHRASES)
+        } else {
+            " ${normalize(alternate)} " in padded
+        }
         return when {
             has(NO, NO_PHRASES) -> ConfirmAnswer.DENY
+            namesAlternate -> ConfirmAnswer.ALTERNATE
             has(ALWAYS, ALWAYS_PHRASES) -> ConfirmAnswer.ALWAYS
             has(YES, YES_PHRASES) -> ConfirmAnswer.ALLOW
+            alternate != null && has(USUAL, USUAL_PHRASES) -> ConfirmAnswer.ALLOW
             else -> null
         }
     }
@@ -244,14 +311,57 @@ enum class MediaCommand(val wire: String) {
     PREVIOUS("previous"),
 }
 
+/** How a call or a message goes: the phone's own line (a call, an SMS) or WhatsApp. */
+enum class Via(val wire: String) {
+    PHONE("phone"),
+    WHATSAPP("whatsapp"),
+    ;
+
+    companion object {
+        /** "phone", "sms" and "text" are the phone's line; null for anything else. */
+        fun parse(text: String): Via? = when (text.trim().lowercase(Locale.ROOT)) {
+            "phone", "sms", "text", "call", "line" -> PHONE
+            "whatsapp" -> WHATSAPP
+            else -> null
+        }
+    }
+}
+
+/** What [PhoneAction.ScreenAct] does on the screen. */
+enum class ScreenGesture(val wire: String) {
+    TAP("tap"),
+    TYPE("type"),
+    SCROLL_DOWN("scroll_down"),
+    SCROLL_UP("scroll_up"),
+    BACK("back"),
+    HOME("home"),
+}
+
 /** What Claude asked the phone to do (PROTOCOL.md §1.8 `action`), with its arguments checked. */
 sealed interface PhoneAction {
     data class FindContact(val query: String) : PhoneAction
 
-    /** [to] is a contact's name or a number. */
-    data class Call(val to: String) : PhoneAction
+    /** [to] is a contact's name or a number; [via] null: the user is asked when both ways work. */
+    data class Call(val to: String, val via: Via? = null) : PhoneAction
 
-    data class SendText(val to: String, val message: String) : PhoneAction
+    data class SendText(val to: String, val message: String, val via: Via? = null) : PhoneAction
+
+    /** An app on the phone, by the name the user said. */
+    data class OpenApp(val name: String) : PhoneAction
+
+    /** A song, an artist, an album or a playlist, found and played in a music app ([app]: which one, by name). */
+    data class PlayMusic(val query: String, val app: String?) : PhoneAction
+
+    /** A photo with the glasses (the phone's camera without them), saved in the gallery. */
+    data object TakePhoto : PhoneAction
+
+    /** [start] a recording that stops by itself after [seconds], or stop the one going on. */
+    data class RecordVideo(val start: Boolean, val seconds: Int) : PhoneAction
+
+    data object ReadScreen : PhoneAction
+
+    /** [element]: a number from the last [ReadScreen]; [text] for [ScreenGesture.TYPE]. */
+    data class ScreenAct(val gesture: ScreenGesture, val element: Int?, val text: String?) : PhoneAction
 
     /** [atMs]: when, on the phone's clock; [at] the same, for the words. */
     data class SetReminder(val text: String, val atMs: Long, val at: LocalDateTime) : PhoneAction
@@ -273,16 +383,51 @@ sealed interface PhoneAction {
         /** The longest reminder ahead: a year. */
         private const val MAX_REMINDER_MINUTES = 366L * 24 * 60
 
+        /** A video stops by itself after this unless asked for another length. */
+        const val DEFAULT_VIDEO_SECONDS = 60
+
+        /** The longest video: the glasses' battery and the phone's storage. */
+        const val MAX_VIDEO_SECONDS = 600
+
         fun parse(name: String, args: Map<String, String>, now: ZonedDateTime): Parsed {
             fun arg(key: String) = args[key]?.trim()?.takeIf(String::isNotEmpty)
             fun missing(key: String) = Parsed.Invalid("missing '$key'")
+            fun via(): Via? = arg("via")?.let { Via.parse(it) }
+            if (arg("via") != null && via() == null) return Parsed.Invalid("'via' is \"phone\" or \"whatsapp\"")
             return when (name) {
                 Assistant.FIND_CONTACT -> arg("query")?.let { Parsed.Ok(FindContact(it)) } ?: missing("query")
-                Assistant.CALL -> arg("to")?.let { Parsed.Ok(Call(it)) } ?: missing("to")
+                Assistant.CALL -> arg("to")?.let { Parsed.Ok(Call(it, via())) } ?: missing("to")
                 Assistant.SEND_TEXT -> {
                     val to = arg("to") ?: return missing("to")
                     val message = arg("message") ?: return missing("message")
-                    Parsed.Ok(SendText(to, message))
+                    Parsed.Ok(SendText(to, message, via()))
+                }
+                Assistant.OPEN_APP -> arg("name")?.let { Parsed.Ok(OpenApp(it)) } ?: missing("name")
+                Assistant.PLAY_MUSIC -> arg("query")?.let { Parsed.Ok(PlayMusic(it, arg("app"))) } ?: missing("query")
+                Assistant.TAKE_PHOTO -> Parsed.Ok(TakePhoto)
+                Assistant.RECORD_VIDEO -> when (arg("command")?.lowercase(Locale.ROOT)) {
+                    "start" -> {
+                        val seconds = arg("seconds")?.let { it.toDoubleOrNull() ?: return Parsed.Invalid("'seconds' is not a number") }
+                        if (seconds != null && (seconds < 1 || seconds > MAX_VIDEO_SECONDS)) {
+                            return Parsed.Invalid("'seconds' must be from 1 to $MAX_VIDEO_SECONDS")
+                        }
+                        Parsed.Ok(RecordVideo(start = true, seconds = seconds?.toInt() ?: DEFAULT_VIDEO_SECONDS))
+                    }
+                    "stop" -> Parsed.Ok(RecordVideo(start = false, seconds = 0))
+                    else -> Parsed.Invalid("'command' is \"start\" or \"stop\"")
+                }
+                Assistant.READ_SCREEN -> Parsed.Ok(ReadScreen)
+                Assistant.SCREEN_ACTION -> {
+                    val wire = arg("action")?.lowercase(Locale.ROOT)
+                    val gesture = ScreenGesture.entries.firstOrNull { it.wire == wire }
+                        ?: return Parsed.Invalid("'action' is one of ${ScreenGesture.entries.joinToString(", ") { it.wire }}")
+                    val element = arg("element")?.let { it.toDoubleOrNull()?.toInt() ?: return Parsed.Invalid("'element' is a number from read_screen") }
+                    val text = args["text"]?.takeIf(String::isNotEmpty)
+                    when {
+                        (gesture == ScreenGesture.TAP || gesture == ScreenGesture.TYPE) && element == null -> missing("element")
+                        gesture == ScreenGesture.TYPE && text == null -> missing("text")
+                        else -> Parsed.Ok(ScreenAct(gesture, element, text))
+                    }
                 }
                 Assistant.SET_REMINDER -> {
                     val text = arg("text") ?: return missing("text")
@@ -359,15 +504,24 @@ object PhoneNumbers {
 
 data class ContactPhone(val number: String, val label: String)
 
-data class Contact(val name: String, val phones: List<ContactPhone>, val emails: List<String>) {
+data class Contact(
+    val name: String,
+    val phones: List<ContactPhone>,
+    val emails: List<String>,
+    /** The phone's own id for the contact (Android's contact id), to find their WhatsApp. */
+    val id: String? = null,
+    /** WhatsApp knows them: they can be called and written to there. */
+    val whatsApp: Boolean = false,
+) {
     /** The number to call or text: the mobile one, or the first. */
     val bestPhone: ContactPhone? get() = phones.firstOrNull { it.label == "mobile" } ?: phones.firstOrNull()
 
-    /** One line for Claude: "Sara Alaoui: mobile +212 600 000000; sara@example.com". */
+    /** One line for Claude: "Sara Alaoui: mobile +212 600 000000; sara@example.com (on WhatsApp)". */
     fun line(): String = buildString {
         append(name)
         val details = phones.map { "${it.label} ${it.number}" } + emails
         if (details.isNotEmpty()) append(": ").append(details.joinToString("; "))
+        if (whatsApp) append(" (on WhatsApp)")
     }
 }
 
@@ -379,11 +533,20 @@ interface PhoneActions {
     /** Contacts whose name contains [query], at most [limit]. Needs [AppPermission.CONTACTS]. */
     suspend fun findContacts(query: String, limit: Int = 5): List<Contact>
 
+    /** The contact a number belongs to, so they are named rather than read out; null when none. */
+    suspend fun contactForNumber(number: String): Contact?
+
     /** Places the call at once. Needs [AppPermission.CALL_PHONE]. */
     suspend fun call(number: String): ActionOutcome
 
+    /** A WhatsApp voice call to [contact] ([Contact.whatsApp]); WhatsApp opens its call screen. */
+    suspend fun callOnWhatsApp(contact: Contact, appVisible: Boolean): ActionOutcome
+
     /** Sends the text from the default SIM. Needs [AppPermission.SMS]. */
     suspend fun sendText(number: String, message: String): ActionOutcome
+
+    /** Opens WhatsApp's chat with [number], [message] written in its box and not sent. */
+    suspend fun writeOnWhatsApp(number: String, message: String, appVisible: Boolean): ActionOutcome
 
     /** A notification with a sound at [atMs]; kept across a restart of the phone. */
     suspend fun setReminder(atMs: Long, text: String): ActionOutcome

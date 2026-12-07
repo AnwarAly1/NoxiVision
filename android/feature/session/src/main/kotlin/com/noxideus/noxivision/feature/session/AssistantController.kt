@@ -2,10 +2,12 @@ package com.noxideus.noxivision.feature.session
 
 import android.util.Log
 import com.noxideus.noxivision.core.model.ActionOutcome
+import com.noxideus.noxivision.core.model.AppLauncher
 import com.noxideus.noxivision.core.model.AppPermission
 import com.noxideus.noxivision.core.model.ApplicationScope
 import com.noxideus.noxivision.core.model.Assistant
 import com.noxideus.noxivision.core.model.AssistantSettings
+import com.noxideus.noxivision.core.model.CameraCapture
 import com.noxideus.noxivision.core.model.Clock
 import com.noxideus.noxivision.core.model.ConfirmAlerts
 import com.noxideus.noxivision.core.model.ConfirmAnswer
@@ -14,6 +16,7 @@ import com.noxideus.noxivision.core.model.ConfirmKind
 import com.noxideus.noxivision.core.model.ConfirmPrompt
 import com.noxideus.noxivision.core.model.Confirmation
 import com.noxideus.noxivision.core.model.ConnectionState
+import com.noxideus.noxivision.core.model.Contact
 import com.noxideus.noxivision.core.model.MessageFeed
 import com.noxideus.noxivision.core.model.PermissionChecker
 import com.noxideus.noxivision.core.model.PermissionRequester
@@ -22,7 +25,11 @@ import com.noxideus.noxivision.core.model.PhoneAction
 import com.noxideus.noxivision.core.model.PhoneActions
 import com.noxideus.noxivision.core.model.PhoneMessage
 import com.noxideus.noxivision.core.model.PhoneNumbers
+import com.noxideus.noxivision.core.model.ScreenControl
+import com.noxideus.noxivision.core.model.ScreenGesture
+import com.noxideus.noxivision.core.model.ScreenWords
 import com.noxideus.noxivision.core.model.SettingsRepository
+import com.noxideus.noxivision.core.model.Via
 import com.noxideus.noxivision.core.network.ServerEvent
 import com.noxideus.noxivision.core.network.SessionTransport
 import com.noxideus.noxivision.core.network.health.ServerKind
@@ -86,6 +93,9 @@ class AssistantController @Inject constructor(
     private val alerts: ConfirmAlerts,
     private val clock: Clock,
     @param:ApplicationScope private val scope: CoroutineScope,
+    private val apps: AppLauncher,
+    private val screen: ScreenControl,
+    private val capture: CameraCapture,
 ) : AssistantPort {
 
     /** Waiting for the user, in order; the first is [pending]. */
@@ -210,17 +220,25 @@ class AssistantController @Inject constructor(
         }
     }
 
-    private fun phoneConfirmation(id: String, kind: ConfirmKind, app: String, action: String, tool: String, fields: List<ConfirmField>) =
-        Confirmation(
-            id = id,
-            origin = Confirmation.Origin.PHONE,
-            kind = kind,
-            app = app,
-            action = action,
-            fields = fields,
-            tool = tool,
-            expiresAtMs = clock.nowMs() + Assistant.CONFIRM_TIMEOUT_MS,
-        )
+    private fun phoneConfirmation(
+        id: String,
+        kind: ConfirmKind,
+        app: String,
+        action: String,
+        tool: String,
+        fields: List<ConfirmField>,
+        alternate: String? = null,
+    ) = Confirmation(
+        id = id,
+        origin = Confirmation.Origin.PHONE,
+        kind = kind,
+        app = app,
+        action = action,
+        fields = fields,
+        tool = tool,
+        expiresAtMs = clock.nowMs() + Assistant.CONFIRM_TIMEOUT_MS,
+        alternate = alternate,
+    )
 
     // ── The phone's tools ──────────────────────────────────────────────────────────────────────
 
@@ -254,35 +272,23 @@ class AssistantController @Inject constructor(
         }
         is PhoneAction.Call -> when (val target = resolve(action.to)) {
             is Target.Failed -> target.outcome
-            is Target.Number -> if (!ensure(AppPermission.CALL_PHONE)) {
-                needs("phone calls")
-            } else {
-                val fields = listOfNotNull(
-                    ConfirmField("To", target.name ?: target.number),
-                    target.name?.let { ConfirmField("Number", target.number) },
-                )
-                when (confirm(phoneConfirmation(id, ConfirmKind.CALL, "Phone", "Call", Assistant.CALL, fields))) {
-                    ConfirmAnswer.DENY -> declined()
-                    else -> phone.call(target.number)
-                }
-            }
+            is Target.Number -> callTo(id, target, action.via)
         }
         is PhoneAction.SendText -> when (val target = resolve(action.to)) {
             is Target.Failed -> target.outcome
-            is Target.Number -> if (!ensure(AppPermission.SMS)) {
-                needs("sending texts")
-            } else {
-                val fields = listOfNotNull(
-                    ConfirmField("To", target.name ?: target.number),
-                    target.name?.let { ConfirmField("Number", target.number) },
-                    ConfirmField("Message", action.message),
-                )
-                when (confirm(phoneConfirmation(id, ConfirmKind.TEXT, "Text message", "Send text", Assistant.SEND_TEXT, fields))) {
-                    ConfirmAnswer.DENY -> declined()
-                    else -> phone.sendText(target.number, action.message)
-                }
-            }
+            is Target.Number -> textTo(id, target, action.message, action.via)
         }
+        is PhoneAction.OpenApp -> apps.open(action.name, uiVisible)
+        is PhoneAction.PlayMusic -> apps.playMusic(action.query, action.app, uiVisible)
+        is PhoneAction.TakePhoto -> capture.takePhoto()
+        is PhoneAction.RecordVideo -> if (action.start) capture.startVideo(action.seconds) else capture.stopVideo()
+        is PhoneAction.ReadScreen -> if (!screen.enabled.value) {
+            ActionOutcome(false, SCREEN_CONTROL_OFF)
+        } else {
+            screen.read()?.let { ActionOutcome(true, "App: ${it.app}\n${it.text}") }
+                ?: ActionOutcome(false, "The screen could not be read (it may be locked).")
+        }
+        is PhoneAction.ScreenAct -> actOnScreen(id, action)
         is PhoneAction.SetReminder -> {
             // A reminder is a notification: without them it would ring unseen and unheard.
             val shown = ensure(AppPermission.NOTIFICATIONS)
@@ -323,25 +329,129 @@ class AssistantController @Inject constructor(
         }
     }
 
+    /**
+     * A call, confirmed first. Someone on WhatsApp is offered both ways unless Claude said which:
+     * "Shall I call Sara, sir? On your phone, or on WhatsApp?".
+     */
+    private suspend fun callTo(id: String, target: Target.Number, via: Via?): ActionOutcome {
+        val onWhatsApp = target.contact?.whatsApp == true
+        if (via == Via.WHATSAPP && !onWhatsApp) return notOnWhatsApp(target)
+        if (via != Via.WHATSAPP && !ensure(AppPermission.CALL_PHONE)) return needs("phone calls")
+        val fields = listOfNotNull(
+            ConfirmField("To", target.name ?: target.number),
+            target.name?.let { ConfirmField("Number", target.number) },
+        )
+        val confirmation = phoneConfirmation(
+            id, ConfirmKind.CALL,
+            app = if (via == Via.WHATSAPP) Assistant.WHATSAPP else "Phone",
+            action = "Call",
+            tool = Assistant.CALL,
+            fields = fields,
+            alternate = Assistant.WHATSAPP.takeIf { via == null && onWhatsApp },
+        )
+        return when (confirm(confirmation)) {
+            ConfirmAnswer.DENY -> declined()
+            ConfirmAnswer.ALTERNATE -> phone.callOnWhatsApp(target.contact!!, uiVisible)
+            else -> if (via == Via.WHATSAPP) phone.callOnWhatsApp(target.contact!!, uiVisible) else phone.call(target.number)
+        }
+    }
+
+    /**
+     * A text by SMS, or on WhatsApp: there the message is written in the chat, where the user sees
+     * it, then sent with their yes (screen control presses Send).
+     */
+    private suspend fun textTo(id: String, target: Target.Number, message: String, via: Via?): ActionOutcome {
+        val onWhatsApp = target.contact?.whatsApp == true
+        // WhatsApp's chat link takes any number: WhatsApp says so itself if they are not on it.
+        if (via == Via.WHATSAPP) return whatsAppMessage(id, target, message, confirmed = false)
+        if (!ensure(AppPermission.SMS)) return needs("sending texts")
+        val fields = listOfNotNull(
+            ConfirmField("To", target.name ?: target.number),
+            target.name?.let { ConfirmField("Number", target.number) },
+            ConfirmField("Message", message),
+        )
+        val confirmation = phoneConfirmation(
+            id, ConfirmKind.TEXT, "Text message", "Send text", Assistant.SEND_TEXT, fields,
+            alternate = Assistant.WHATSAPP.takeIf { via == null && onWhatsApp },
+        )
+        return when (confirm(confirmation)) {
+            ConfirmAnswer.DENY -> declined()
+            ConfirmAnswer.ALTERNATE -> whatsAppMessage(id, target, message, confirmed = true)
+            else -> phone.sendText(target.number, message)
+        }
+    }
+
+    /** WhatsApp opens the chat with the message written; it goes once the user says yes (already, when [confirmed]). */
+    private suspend fun whatsAppMessage(id: String, target: Target.Number, message: String, confirmed: Boolean): ActionOutcome {
+        val who = target.name ?: target.number
+        val opened = phone.writeOnWhatsApp(target.number, message, uiVisible)
+        if (!opened.ok) return opened
+        if (!screen.enabled.value) {
+            return ActionOutcome(
+                true,
+                "WhatsApp is open on the chat with $who, the message written in its box but not sent: Noxi Vision's screen " +
+                    "control is off, so the user taps Send themselves (screen control: the app, Settings, Assistant).",
+            )
+        }
+        if (confirmed) {
+            // The user sees it written before it goes.
+            delay(WHATSAPP_SHOWN_MS)
+        } else {
+            val fields = listOf(ConfirmField("To", who), ConfirmField("Message", message))
+            val answer = confirm(phoneConfirmation(id, ConfirmKind.TEXT, Assistant.WHATSAPP, "Send message", Assistant.SEND_TEXT, fields))
+            if (answer == ConfirmAnswer.DENY) {
+                return ActionOutcome(false, "declined: the user said no. The message stays written in WhatsApp's box, not sent.")
+            }
+        }
+        return screen.pressWhatsAppSend()
+    }
+
+    private fun notOnWhatsApp(target: Target.Number) =
+        ActionOutcome(false, "${target.name ?: target.number} is not on WhatsApp in the phone's contacts; the phone's own line works.")
+
+    /** A tap that sends, pays or deletes is confirmed first; typing never goes into a password field. */
+    private suspend fun actOnScreen(id: String, action: PhoneAction.ScreenAct): ActionOutcome {
+        if (!screen.enabled.value) return ActionOutcome(false, SCREEN_CONTROL_OFF)
+        val element = action.element?.let { number ->
+            screen.element(number) ?: return ActionOutcome(false, "No element $number in the last reading: read the screen again.")
+        }
+        if (action.gesture == ScreenGesture.TYPE && element?.secret == true) {
+            return ActionOutcome(false, "That is a password field: the user types passwords themselves.")
+        }
+        if (action.gesture == ScreenGesture.TAP && element != null && ScreenWords.isConsequential(element.label)) {
+            val fields = listOf(ConfirmField("Button", element.label))
+            val answer = confirm(phoneConfirmation(id, ConfirmKind.SCREEN, element.app, "Press", Assistant.SCREEN_ACTION, fields))
+            if (answer == ConfirmAnswer.DENY) return declined()
+        }
+        return screen.act(action.gesture, action.element, action.text)
+    }
+
     private sealed interface Target {
-        data class Number(val name: String?, val number: String) : Target
+        /** [contact]: who the number belongs to, when the phone knows. */
+        data class Number(val name: String?, val number: String, val contact: Contact? = null) : Target
 
         data class Failed(val outcome: ActionOutcome) : Target
     }
 
-    /** A number as it is, or the one contact the name means, with their mobile number. */
+    /**
+     * The one contact the name means, with their mobile number; or a number as it is, named when it
+     * is in the contacts (so it is not read out to the user).
+     */
     private suspend fun resolve(to: String): Target {
-        PhoneNumbers.dialable(to)?.let { return Target.Number(null, it) }
+        PhoneNumbers.dialable(to)?.let { number ->
+            val known = if (permissions.isGranted(AppPermission.CONTACTS)) phone.contactForNumber(number) else null
+            return Target.Number(known?.name, number, known)
+        }
         if (!ensure(AppPermission.CONTACTS)) return Target.Failed(needs("contacts"))
         val found = phone.findContacts(to)
         val reachable = found.filter { it.bestPhone != null }
         val pick = reachable.filter { it.name.equals(to.trim(), ignoreCase = true) }.singleOrNull() ?: reachable.singleOrNull()
         return when {
-            pick != null -> Target.Number(pick.name, pick.bestPhone!!.number)
+            pick != null -> Target.Number(pick.name, pick.bestPhone!!.number, pick)
             found.isEmpty() -> Target.Failed(ActionOutcome(false, "No contact matches \"$to\"."))
             reachable.isEmpty() -> Target.Failed(ActionOutcome(false, "${found.first().name} has no phone number."))
             else -> Target.Failed(
-                ActionOutcome(false, "Several contacts match \"$to\":\n${reachable.joinToString("\n") { it.line() }}\nAsk the user which one, then use the number."),
+                ActionOutcome(false, "Several contacts match \"$to\":\n${reachable.joinToString("\n") { it.line() }}\nAsk the user which one, then use their full name."),
             )
         }
     }
@@ -388,6 +498,12 @@ class AssistantController @Inject constructor(
         const val NOTICE_COOLDOWN_MS = 60_000L
 
         private const val FEATURE_NOTICES = "notices"
+
+        /** How long a WhatsApp message stays on screen, written, before it is sent. */
+        const val WHATSAPP_SHOWN_MS = 1_500L
+
+        private const val SCREEN_CONTROL_OFF =
+            "Noxi Vision's screen control is off: the user can turn it on in the app, Settings, Assistant, Screen control."
 
         private const val NO_NOTIFICATION_ACCESS =
             "Noxi Vision cannot see the phone's notifications yet: the user can allow it in the app, Settings, Assistant."

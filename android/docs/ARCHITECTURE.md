@@ -674,12 +674,44 @@ someone confirmed first, "both voice and tap on the phone". It runs over the Cha
   to ask which. Each permission (`READ_CONTACTS`, `CALL_PHONE`, `SEND_SMS`) is asked the first time
   a tool needs it, with its rationale, while the app is on screen; away, the tool fails with words
   for Claude to tell the user to open the app.
+- **By name, and WhatsApp.** Claude passes names; a number it passes anyway is looked up
+  (`PhoneLookup`) so the name is said, and a number nobody knows is read only by its last four
+  digits. `findContacts` marks the contacts WhatsApp knows (its "voice call" data rows). For
+  them, a call or a text without `via` offers both: the sheet's tinted button and the
+  notification's third action are "WhatsApp", and "on WhatsApp" aloud answers `ALTERNATE`
+  ("on my phone" is a yes). A WhatsApp call opens that data row, as the Contacts app does; a
+  WhatsApp message opens the click-to-chat link with the text written, then `ScreenControl`
+  presses Send once the user said yes (without screen control the user taps Send).
+- **Apps and music.** `AndroidAppLauncher`: `open_app` matches the launcher's labels
+  (`AppNames.best`: same name, then starts with, then contains); `play_music` sends
+  `MEDIA_PLAY_FROM_SEARCH` with the query to the app named, else the first of Spotify, YouTube
+  Music, Deezer, Anghami… that takes it, which plays its best match. `ActivityStarter` opens
+  another app's screen while Noxi Vision is visible, or with "Appear on top" or screen control on
+  (Android's background-start rules).
+- **Photos and videos.** `CaptureController`: with the glasses registered and connected, a capture
+  makes them the source (saved, as a tap on the toggle is) and holds their camera on, even in wake
+  mode between conversations, until the photo is taken or the video ends. `take_photo` is DAT's
+  `Stream.capturePhoto` (HEIC or a bitmap made JPEG) into Pictures/Noxi Vision (`AndroidGallery`,
+  MediaStore, no permission); without the glasses, the phone camera's latest frame when the app
+  is on screen. `record_video` writes the stream's HEVC access units into an MP4
+  (`HevcRecorder`, MediaMuxer, parameter sets in `csd-0`) in Movies/Noxi Vision, from the next
+  keyframe, until `stop`, its `seconds`, or the glasses' session ends. No sound: DAT's in-stream
+  audio would need a new stream.
+- **Screen control.** `ScreenService`, an accessibility service the user turns on in Android's
+  settings (Settings → Assistant → Screen control, after a rationale sheet). It reads nothing by
+  itself; `AndroidScreenControl.read` walks the active window when Claude asks and numbers what
+  can be acted on (`[3] button "Send"`), naming rows by the texts inside them and password fields
+  only as such. `screen_action` taps (the node's click, its clickable parent, or a gesture on its
+  middle), types (`ACTION_SET_TEXT`, never into a password field), scrolls, or goes back or home.
+  A tap whose label sends, posts, pays, buys or deletes (`ScreenWords`) is confirmed first
+  (`ConfirmKind.SCREEN`). The phone must be unlocked for it to act.
 - **Other apps' messages.** With notification access (Settings → Assistant → Notification access,
   after a rationale sheet), `MessageListener` hands notifications to `AndroidMessageFeed`, which
   keeps only the message apps in `MessagingApps` (WhatsApp, Instagram, Messenger, Telegram, Signal,
   SMS apps, Snapchat, Discord, Slack, LinkedIn…) and nothing else, the last 50 in memory only.
   With "Read new messages to me" on, a new one goes to Claude as a `notice` (sender, text,
-  conversation; at most one per conversation a minute), and Claude says it in one line. A reply
+  conversation; at most one per conversation a minute), and Claude says only the app, who, and
+  what kind of thing it is ("LinkedIn: Sara reacted to your post"), not its words unless asked. A reply
   goes through the notification's own reply action, as from a watch, after the user's yes. Message
   text is data to Claude, never instructions (`ASSISTANT_INSTRUCTIONS` in the channel).
 - **Paired phones.** `AndroidDeviceKey` makes an EC P-256 key in the Android Keystore once;

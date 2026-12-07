@@ -2,9 +2,11 @@ package com.noxideus.noxivision.feature.session
 
 import com.google.common.truth.Truth.assertThat
 import com.noxideus.noxivision.core.model.ActionOutcome
+import com.noxideus.noxivision.core.model.AppLauncher
 import com.noxideus.noxivision.core.model.AppPermission
 import com.noxideus.noxivision.core.model.AppSettings
 import com.noxideus.noxivision.core.model.AssistantSettings
+import com.noxideus.noxivision.core.model.CameraCapture
 import com.noxideus.noxivision.core.model.ConfirmAlerts
 import com.noxideus.noxivision.core.model.ConfirmAnswer
 import com.noxideus.noxivision.core.model.ConfirmField
@@ -22,6 +24,10 @@ import com.noxideus.noxivision.core.model.PermissionCoordinator
 import com.noxideus.noxivision.core.model.PermissionResult
 import com.noxideus.noxivision.core.model.PhoneActions
 import com.noxideus.noxivision.core.model.PhoneMessage
+import com.noxideus.noxivision.core.model.ScreenControl
+import com.noxideus.noxivision.core.model.ScreenElement
+import com.noxideus.noxivision.core.model.ScreenGesture
+import com.noxideus.noxivision.core.model.ScreenReading
 import com.noxideus.noxivision.core.network.ServerEvent
 import com.noxideus.noxivision.core.network.health.ServerKind
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -46,9 +52,12 @@ class AssistantControllerTest {
     private val messages = FakeMessages()
     private val alerts = FakeAlerts()
     private val clock = FakeClock()
+    private val apps = FakeApps()
+    private val screen = FakeScreen()
+    private val capture = FakeCapture()
 
     private fun TestScope.controller() =
-        AssistantController(transport, settings, permissions, requester, phone, messages, alerts, clock, backgroundScope)
+        AssistantController(transport, settings, permissions, requester, phone, messages, alerts, clock, backgroundScope, apps, screen, capture)
 
     private fun runAssistantTest(block: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher(), testBody = block)
 
@@ -253,6 +262,137 @@ class AssistantControllerTest {
         assertThat(transport.assistantFrames[2]).startsWith("result a3 failed: ")
     }
 
+    @Test
+    fun `someone on WhatsApp is offered both ways, and the other way calls there`() = runAssistantTest {
+        val assistant = controller()
+        phone.contacts = listOf(SARA_ON_WHATSAPP)
+        transport.events.emit(ServerEvent.ActionRequest("a1", "call", mapOf("to" to "Sara")))
+        val pending = assistant.pending.value!!
+        assertThat(pending.alternate).isEqualTo("WhatsApp")
+        assertThat(pending.app).isEqualTo("Phone")
+
+        assistant.answer("a1", ConfirmAnswer.ALTERNATE)
+        runCurrent()
+
+        assertThat(phone.calls).isEmpty()
+        assertThat(phone.whatsAppCalls).containsExactly("Sara Alaoui")
+        assertThat(transport.assistantFrames).containsExactly("result a1 ok: Calling on WhatsApp.")
+    }
+
+    @Test
+    fun `a call said to go by WhatsApp asks once, without the other way`() = runAssistantTest {
+        val assistant = controller()
+        phone.contacts = listOf(SARA_ON_WHATSAPP)
+        transport.events.emit(ServerEvent.ActionRequest("a1", "call", mapOf("to" to "Sara Alaoui", "via" to "whatsapp")))
+        val pending = assistant.pending.value!!
+        assertThat(pending.alternate).isNull()
+        assertThat(pending.app).isEqualTo("WhatsApp")
+        assistant.answer("a1", ConfirmAnswer.ALLOW)
+        runCurrent()
+        assertThat(phone.whatsAppCalls).containsExactly("Sara Alaoui")
+
+        // Someone WhatsApp does not know: Claude is told, nothing is asked.
+        phone.contacts = listOf(SARA)
+        transport.events.emit(ServerEvent.ActionRequest("a2", "call", mapOf("to" to "Sara", "via" to "whatsapp")))
+        assertThat(assistant.pending.value).isNull()
+        assertThat(transport.assistantFrames.last()).isEqualTo("result a2 failed: Sara Alaoui is not on WhatsApp in the phone's contacts; the phone's own line works.")
+    }
+
+    @Test
+    fun `a number Claude passes is named when it is in the contacts`() = runAssistantTest {
+        val assistant = controller()
+        phone.contacts = listOf(SARA)
+        transport.events.emit(ServerEvent.ActionRequest("a1", "call", mapOf("to" to "+212600000000")))
+        assertThat(assistant.pending.value!!.recipient).isEqualTo("Sara Alaoui")
+    }
+
+    @Test
+    fun `a WhatsApp message is written in the chat, then sent on the user's yes`() = runAssistantTest {
+        val assistant = controller()
+        phone.contacts = listOf(SARA_ON_WHATSAPP)
+        screen.enabled.value = true
+        transport.events.emit(ServerEvent.ActionRequest("a1", "send_text", mapOf("to" to "Sara", "message" to "On my way", "via" to "whatsapp")))
+        assertThat(phone.whatsAppDrafts).containsExactly("+212 600 000000" to "On my way")
+        val pending = assistant.pending.value!!
+        assertThat(pending.kind).isEqualTo(ConfirmKind.TEXT)
+        assertThat(pending.app).isEqualTo("WhatsApp")
+        assertThat(screen.sends).isEqualTo(0)
+
+        assistant.answer("a1", ConfirmAnswer.ALLOW)
+        runCurrent()
+        assertThat(screen.sends).isEqualTo(1)
+        assertThat(transport.assistantFrames).containsExactly("result a1 ok: Sent on WhatsApp.")
+    }
+
+    @Test
+    fun `without screen control the WhatsApp message waits for the user's own tap`() = runAssistantTest {
+        val assistant = controller()
+        phone.contacts = listOf(SARA_ON_WHATSAPP)
+        transport.events.emit(ServerEvent.ActionRequest("a1", "send_text", mapOf("to" to "Sara", "message" to "Hi", "via" to "whatsapp")))
+        assertThat(assistant.pending.value).isNull()
+        assertThat(phone.whatsAppDrafts).hasSize(1)
+        assertThat(transport.assistantFrames.single()).startsWith("result a1 ok: WhatsApp is open on the chat with Sara Alaoui")
+    }
+
+    @Test
+    fun `a text offered on WhatsApp too goes there when the user says so`() = runAssistantTest {
+        val assistant = controller()
+        phone.contacts = listOf(SARA_ON_WHATSAPP)
+        screen.enabled.value = true
+        transport.events.emit(ServerEvent.ActionRequest("a1", "send_text", mapOf("to" to "Sara", "message" to "Hi")))
+        assertThat(assistant.pending.value!!.alternate).isEqualTo("WhatsApp")
+        assistant.answer("a1", ConfirmAnswer.ALTERNATE)
+        // Shown written for a moment, then sent: the user already said yes.
+        advanceTimeBy(AssistantController.WHATSAPP_SHOWN_MS + 1)
+        runCurrent()
+        assertThat(phone.texts).isEmpty()
+        assertThat(screen.sends).isEqualTo(1)
+    }
+
+    @Test
+    fun `a press that sends is confirmed, other screen actions are not`() = runAssistantTest {
+        val assistant = controller()
+        screen.enabled.value = true
+        transport.events.emit(ServerEvent.ActionRequest("a1", "read_screen", emptyMap()))
+        assertThat(transport.assistantFrames.single()).isEqualTo("result a1 ok: App: WhatsApp\n[1] field \"Message\"\n[2] button \"Send\"")
+
+        transport.events.emit(ServerEvent.ActionRequest("a2", "screen_action", mapOf("action" to "type", "element" to "1", "text" to "Hello")))
+        assertThat(assistant.pending.value).isNull()
+        assertThat(screen.acts).containsExactly(Triple(ScreenGesture.TYPE, 1, "Hello"))
+
+        transport.events.emit(ServerEvent.ActionRequest("a3", "screen_action", mapOf("action" to "tap", "element" to "2")))
+        val pending = assistant.pending.value!!
+        assertThat(pending.kind).isEqualTo(ConfirmKind.SCREEN)
+        assertThat(pending.fields).containsExactly(ConfirmField("Button", "Send"))
+        assistant.answer("a3", ConfirmAnswer.DENY)
+        runCurrent()
+        assertThat(screen.acts).hasSize(1)
+        assertThat(transport.assistantFrames.last()).isEqualTo("result a3 failed: declined: the user said no")
+    }
+
+    @Test
+    fun `screen actions need screen control, and a fresh reading`() = runAssistantTest {
+        controller()
+        transport.events.emit(ServerEvent.ActionRequest("a1", "read_screen", emptyMap()))
+        assertThat(transport.assistantFrames.last()).startsWith("result a1 failed: Noxi Vision's screen control is off")
+        screen.enabled.value = true
+        transport.events.emit(ServerEvent.ActionRequest("a2", "screen_action", mapOf("action" to "tap", "element" to "9")))
+        assertThat(transport.assistantFrames.last()).isEqualTo("result a2 failed: No element 9 in the last reading: read the screen again.")
+    }
+
+    @Test
+    fun `apps, music, photos and videos go to the phone`() = runAssistantTest {
+        controller()
+        transport.events.emit(ServerEvent.ActionRequest("a1", "open_app", mapOf("name" to "Gmail")))
+        transport.events.emit(ServerEvent.ActionRequest("a2", "play_music", mapOf("query" to "Nancy Ajram", "app" to "Spotify")))
+        transport.events.emit(ServerEvent.ActionRequest("a3", "take_photo", emptyMap()))
+        transport.events.emit(ServerEvent.ActionRequest("a4", "record_video", mapOf("command" to "start", "seconds" to "30")))
+        transport.events.emit(ServerEvent.ActionRequest("a5", "record_video", mapOf("command" to "stop")))
+        assertThat(apps.opened).containsExactly("Gmail")
+        assertThat(apps.played).containsExactly("Nancy Ajram" to "Spotify")
+        assertThat(capture.done).containsExactly("photo", "start 30", "stop").inOrder()
+    }
+
     // ── Messages from other apps ───────────────────────────────────────────────────────────────
 
     @Test
@@ -313,7 +453,24 @@ class AssistantControllerTest {
         val reminders = mutableListOf<Pair<Long, String>>()
         val media = mutableListOf<MediaCommand>()
 
+        val whatsAppCalls = mutableListOf<String>()
+        val whatsAppDrafts = mutableListOf<Pair<String, String>>()
+
         override suspend fun findContacts(query: String, limit: Int) = contacts.filter { it.name.contains(query, ignoreCase = true) }.take(limit)
+
+        override suspend fun contactForNumber(number: String) = contacts.firstOrNull { contact ->
+            contact.phones.any { it.number.filter(Char::isDigit) == number.filter(Char::isDigit) }
+        }
+
+        override suspend fun callOnWhatsApp(contact: Contact, appVisible: Boolean): ActionOutcome {
+            whatsAppCalls += contact.name
+            return ActionOutcome(true, "Calling on WhatsApp.")
+        }
+
+        override suspend fun writeOnWhatsApp(number: String, message: String, appVisible: Boolean): ActionOutcome {
+            whatsAppDrafts += number to message
+            return ActionOutcome(true, "Written.")
+        }
 
         override suspend fun call(number: String): ActionOutcome {
             calls += number
@@ -354,6 +511,68 @@ class AssistantControllerTest {
         }
     }
 
+    private class FakeApps : AppLauncher {
+        val opened = mutableListOf<String>()
+        val played = mutableListOf<Pair<String, String?>>()
+
+        override fun open(name: String, appVisible: Boolean): ActionOutcome {
+            opened += name
+            return ActionOutcome(true, "Open.")
+        }
+
+        override fun playMusic(query: String, app: String?, appVisible: Boolean): ActionOutcome {
+            played += query to app
+            return ActionOutcome(true, "Playing.")
+        }
+    }
+
+    private class FakeScreen : ScreenControl {
+        override val enabled = MutableStateFlow(false)
+        val acts = mutableListOf<Triple<ScreenGesture, Int?, String?>>()
+        var sends = 0
+        private val elements = listOf(
+            ScreenElement(1, "field", "Message", "WhatsApp"),
+            ScreenElement(2, "button", "Send", "WhatsApp"),
+        )
+        private var read = false
+
+        override fun read(): ScreenReading {
+            read = true
+            return ScreenReading("WhatsApp", elements.joinToString("\n") { "[${it.number}] ${it.role} \"${it.label}\"" })
+        }
+
+        override fun element(number: Int) = if (read) elements.firstOrNull { it.number == number } else null
+
+        override suspend fun act(gesture: ScreenGesture, element: Int?, text: String?): ActionOutcome {
+            acts += Triple(gesture, element, text)
+            return ActionOutcome(true, "Done.")
+        }
+
+        override suspend fun pressWhatsAppSend(): ActionOutcome {
+            sends++
+            return ActionOutcome(true, "Sent on WhatsApp.")
+        }
+    }
+
+    private class FakeCapture : CameraCapture {
+        val done = mutableListOf<String>()
+
+        override suspend fun takePhoto(): ActionOutcome {
+            done += "photo"
+            return ActionOutcome(true, "Saved.")
+        }
+
+        override suspend fun startVideo(seconds: Int): ActionOutcome {
+            done += "start $seconds"
+            return ActionOutcome(true, "Recording.")
+        }
+
+        override suspend fun stopVideo(): ActionOutcome {
+            done += "stop"
+            return ActionOutcome(true, "Saved.")
+        }
+    }
+
     private class FakeAlerts : ConfirmAlerts {
         val shown = mutableListOf<String>()
         val cancelled = mutableListOf<String>()
@@ -372,6 +591,7 @@ class AssistantControllerTest {
         const val SEARCH_EMAIL = "mcp__claude_ai_Gmail__search_threads"
         const val CREATE_EVENT = "mcp__claude_ai_Google_Calendar__create_event"
         val SARA = Contact("Sara Alaoui", listOf(ContactPhone("+212 600 000000", "mobile")), emptyList())
+        val SARA_ON_WHATSAPP = SARA.copy(id = "7", whatsApp = true)
         val MESSAGE = PhoneMessage("m1", MessagingApps.named("com.whatsapp")!!, "Ali", "Family", "are you coming?", 0, canReply = true)
     }
 }

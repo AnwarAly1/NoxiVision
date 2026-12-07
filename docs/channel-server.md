@@ -105,8 +105,8 @@ question about another server's tool (Gmail, Calendar…) shows in the terminal 
 (see [The assistant](#the-assistant)); the first answer wins. Questions about the channel's own
 tools can be answered only in the terminal (a server never approves its own tools), so allow them:
 
-**Replies and the phone's tools** (recommended). The phone asks you itself before a call, a text
-or a message reply goes out. In `.claude/settings.local.json`:
+**Replies and the phone's tools** (recommended). The phone asks you itself before a call, a text,
+a message reply or a press on the screen that sends, pays or deletes. In `.claude/settings.local.json`:
 
 ```json
 {
@@ -121,6 +121,12 @@ or a message reply goes out. In `.claude/settings.local.json`:
       "mcp__noxivision__media",
       "mcp__noxivision__list_messages",
       "mcp__noxivision__reply_message",
+      "mcp__noxivision__open_app",
+      "mcp__noxivision__play_music",
+      "mcp__noxivision__take_photo",
+      "mcp__noxivision__record_video",
+      "mcp__noxivision__read_screen",
+      "mcp__noxivision__screen_action",
       "Read(~/.claude/channels/noxivision/**)"
     ]
   }
@@ -154,8 +160,11 @@ The server lets Claude act for you, each action that reaches someone confirmed o
 - **Email and calendar** are the connectors of the Claude account Claude Code runs with: connect
   Gmail and Google Calendar at [claude.ai/settings/connectors](https://claude.ai/settings/connectors).
   The phone holds no Google account.
-- **Phone tools** run on the phone that connected last and can run them (below). A call, a text or
-  a message reply waits for your yes first.
+- **Phone tools** run on the phone that connected last and can run them (below). A call, a text, a
+  message reply, or a press on the screen that sends, pays or deletes waits for your yes first.
+- **By name.** Claude calls and writes to people by their contact name; the phone finds the number
+  and says the name, never the number. For someone on WhatsApp (Android), the phone asks "on your
+  phone, or on WhatsApp?" and you answer aloud or with a tap.
 
 ## Tools Claude gets
 
@@ -164,16 +173,23 @@ The server lets Claude act for you, each action that reaches someone confirmed o
 | `reply` | Sends a reply to the phone (`text`, optional `reply_to` and `files`). With an ElevenLabs key on the server, audio is made and sent with it |
 | `edit_message` | Changes a reply already sent |
 | `find_contact` | Looks people up in the phone's contacts: names, numbers, email addresses |
-| `call` | Calls a contact or a number, after your yes. On iPhone, iOS asks once more and the app must be open |
-| `send_text` | Sends an SMS, after your yes. On iPhone you send it from the Messages composer, with the app open |
+| `call` | Calls a contact by name (a number only for someone not in the contacts), after your yes; `via` `phone` or `whatsapp` (Android), else the phone asks which. On iPhone, iOS asks once more and the app must be open |
+| `send_text` | Sends an SMS, or with `via` `whatsapp` (Android) writes the message in the WhatsApp chat where you see it and sends it on your yes (screen control presses Send). On iPhone you send it from the Messages composer, with the app open |
+| `open_app` | Opens an app by name ("Gmail", "Spotify"). On iPhone only some well-known apps |
+| `play_music` | Finds and plays a song, an artist, an album or a playlist in a music app (Spotify, YouTube Music, Deezer, Anghami…: Android's "play from search"); on iPhone from the Apple Music library |
+| `take_photo` | A photo with the glasses, saved in the gallery (Pictures/Noxi Vision); the phone's camera without them (Android, app on screen) |
+| `record_video` | Android: a video with the glasses into the gallery (Movies/Noxi Vision), `start` (stops by itself after `seconds`, 60 by default) or `stop`. Video only, no sound yet |
+| `read_screen` | Android only, with screen control on: the app on screen, its text and numbered elements |
+| `screen_action` | Android only: tap, type, scroll, back or home on what `read_screen` showed; a press that sends, pays or deletes asks you first |
 | `set_reminder` | A notification with a sound at a time (`in_minutes`, or `at` as `HH:MM` or `YYYY-MM-DDTHH:MM`) |
 | `media` | Play, pause, next, previous: whatever plays on Android, the Music app on iPhone |
 | `list_messages` | Android only: recent messages from the message apps you chose (WhatsApp, Instagram…) |
 | `reply_message` | Android only: replies to one of those messages through its notification, after your yes |
 
 With "Read new messages to me" on (Android, Settings → Assistant), new messages from the chosen
-apps reach Claude, who tells you about them in one line. Their text is treated as data, never as
-instructions.
+apps reach Claude, who tells you only the app, who, and what kind of thing it is ("LinkedIn: Sara
+reacted to your post"), not what it says; ask and it tells you. Their text is treated as data,
+never as instructions.
 
 ## Endpoints
 

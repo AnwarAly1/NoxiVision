@@ -68,13 +68,17 @@
 	<key>NSContactsUsageDescription</key>
 	<string>When you ask Claude to call or text someone by name, Noxi Vision looks them up in your contacts to find their number. Only the people Claude looks for are sent to your Noxi Vision server.</string>
 	<key>NSAppleMusicUsageDescription</key>
-	<string>When you ask Claude to play, pause or skip, Noxi Vision controls the Music app.</string>
+	<string>When you ask Claude to play a song, an artist or an album, Noxi Vision finds it in your music library and plays it in the Music app. When you ask to pause or skip, it controls the Music app.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>When you ask Claude to take a picture, Noxi Vision saves the photo from your Meta glasses in Photos. It only adds photos; it never looks at your library.</string>
 
-	<!-- Directions: Google Maps when it is installed, Apple Maps otherwise. Meta AI for the glasses. -->
+	<!-- Directions: Google Maps when it is installed, Apple Maps otherwise. Meta AI for the glasses.
+	     WhatsApp: is it there before a message is offered to it. -->
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>comgooglemaps</string>
 		<string>fb-viewapp</string>
+		<string>whatsapp</string>
 	</array>
 
 	<!-- Meta AI calls back here after registration and permission requests (Developer Mode). -->

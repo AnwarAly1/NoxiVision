@@ -23,6 +23,8 @@ final class SettingsStore: ObservableObject {
         static let secure = "noxivision.server.secure"
         static let frameInterval = "noxivision.camera.frameIntervalMs"
         static let jpegQuality = "noxivision.camera.jpegQuality"
+        /** "phone" or "glasses": the source picked last. Missing: the phone. */
+        static let source = "noxivision.camera.source"
         static let language = "noxivision.speech.language"
         static let pause = "noxivision.speech.pauseMs"
         static let wakeWord = "noxivision.speech.wakeWord"
@@ -64,6 +66,14 @@ final class SettingsStore: ObservableObject {
         let clamped = camera.coerced()
         defaults.set(clamped.frameIntervalMs, forKey: Key.frameInterval)
         defaults.set(clamped.jpegQuality, forKey: Key.jpegQuality)
+        settings = Self.load(defaults)
+    }
+
+    /** The source picked, kept for the next start. */
+    func updateSource(_ source: FrameSourceType) {
+        let name = source == .glasses ? "glasses" : "phone"
+        guard defaults.string(forKey: Key.source) != name else { return }
+        defaults.set(name, forKey: Key.source)
         settings = Self.load(defaults)
     }
 
@@ -183,7 +193,16 @@ final class SettingsStore: ObservableObject {
             permissionAsked: defaults.bool(forKey: Key.locationAsked)
         )
         let assistant = AssistantSettings(alwaysAllowed: Set(defaults.stringArray(forKey: Key.alwaysAllowed) ?? []))
-        return AppSettings(server: server, camera: camera, speech: speech, elevenLabs: elevenLabs, location: location, assistant: assistant)
+        let source: FrameSourceType = defaults.string(forKey: Key.source) == "glasses" ? .glasses : .phone
+        return AppSettings(
+            server: server,
+            camera: camera,
+            speech: speech,
+            elevenLabs: elevenLabs,
+            location: location,
+            assistant: assistant,
+            source: source
+        )
     }
 
     private static func loadModes(_ defaults: UserDefaults) -> ModesState {

@@ -139,6 +139,9 @@ class FakeSettingsRepository(initial: AppSettings = AppSettings()) : SettingsRep
     override suspend fun updateAssistant(assistant: AssistantSettings) {
         state.value = state.value.copy(assistant = assistant)
     }
+    override suspend fun updateSource(source: com.noxideus.noxivision.core.model.FrameSourceType) {
+        state.value = state.value.copy(source = source)
+    }
 }
 
 /**

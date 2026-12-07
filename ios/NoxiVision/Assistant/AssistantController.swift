@@ -2,14 +2,23 @@ import Combine
 import Foundation
 import NoxiCore
 
+/** take_photo (Android `CameraCapture`): the session's cameras. */
+@MainActor
+protocol CameraCapture: AnyObject {
+    func takePhoto() async -> ActionOutcome
+}
+
 /**
  * The assistant (Android `AssistantController`, ARCHITECTURE.md §6.8). Over the Channel server
  * (PROTOCOL.md §1.8):
  * - Claude Code's permission prompts (sending an email, creating an invite) wait here for the user's
  *   answer, as a sheet, a notification, and aloud (`SessionController` reads them out and listens).
  *   Tools that only read may be allowed for good ("Always allow").
- * - The phone tools Claude calls run here: contacts, calls, texts, reminders, the Music app. A call
- *   or a text waits for the user's yes first.
+ * - The phone tools Claude calls run here: contacts, calls, texts, reminders, the Music app, apps
+ *   opened by name, photos with the glasses. A call or a message waits for the user's yes first.
+ *   WhatsApp: iOS lets no app start a WhatsApp call or press its Send, so the alternate is never
+ *   offered here; a message asked for on WhatsApp opens its chat, written, for the user to send.
+ *   Videos and the screen are Android's.
  */
 @MainActor
 final class AssistantController: ObservableObject {
@@ -20,7 +29,10 @@ final class AssistantController: ObservableObject {
     private let settings: SettingsStore
     private let permissions: Permissions
     private let phone = PhoneActions()
+    private let apps = AppLauncher()
     private let alerts = ConfirmAlerts()
+    /** The session's cameras, for take_photo. */
+    weak var capture: CameraCapture?
 
     /** Waiting for the user, in order; the first is `pending`. */
     private var queue: [Confirmation] = []
@@ -139,7 +151,15 @@ final class AssistantController: ObservableObject {
         }
     }
 
-    private func phoneConfirmation(_ id: String, kind: ConfirmKind, app: String, action: String, tool: String, fields: [ConfirmField]) -> Confirmation {
+    private func phoneConfirmation(
+        _ id: String,
+        kind: ConfirmKind,
+        app: String,
+        action: String,
+        tool: String,
+        fields: [ConfirmField],
+        alternate: String? = nil
+    ) -> Confirmation {
         Confirmation(
             id: id,
             origin: .phone,
@@ -148,7 +168,8 @@ final class AssistantController: ObservableObject {
             action: action,
             fields: fields,
             tool: tool,
-            expiresAtMs: SessionController.nowMs() + Assistant.confirmTimeoutMs
+            expiresAtMs: SessionController.nowMs() + Assistant.confirmTimeoutMs,
+            alternate: alternate
         )
     }
 
@@ -172,7 +193,9 @@ final class AssistantController: ObservableObject {
             return found.isEmpty
                 ? ActionOutcome(true, "No contact matches \"\(query)\".")
                 : ActionOutcome(true, found.map { $0.line() }.joined(separator: "\n"))
-        case .call(let to):
+        case let .call(to, via):
+            // iOS lets no app start a WhatsApp call: the phone's line only.
+            if via == .whatsApp { return ActionOutcome(false, Self.noWhatsAppCalls) }
             switch await resolve(to) {
             case .failed(let outcome):
                 return outcome
@@ -182,17 +205,28 @@ final class AssistantController: ObservableObject {
                 let answer = await confirm(phoneConfirmation(id, kind: .call, app: "Phone", action: "Call", tool: Assistant.call, fields: fields))
                 return answer == .deny ? declined() : await phone.call(number)
             }
-        case let .sendText(to, message):
+        case let .sendText(to, message, via):
             switch await resolve(to) {
             case .failed(let outcome):
                 return outcome
             case let .number(name, number):
+                if via == .whatsApp { return await whatsAppMessage(id, name: name, number: number, message: message) }
                 var fields = [ConfirmField("To", name ?? number)]
                 if name != nil { fields.append(ConfirmField("Number", number)) }
                 fields.append(ConfirmField("Message", message))
                 let answer = await confirm(phoneConfirmation(id, kind: .text, app: "Text message", action: "Send text", tool: Assistant.sendText, fields: fields))
                 return answer == .deny ? declined() : await phone.sendText(number, message: message)
             }
+        case .openApp(let name):
+            return await apps.open(name)
+        case let .playMusic(query, app):
+            return await apps.playMusic(query, app: app)
+        case .takePhoto:
+            return await capture?.takePhoto() ?? ActionOutcome(false, "No camera can take it now.")
+        case .recordVideo:
+            return ActionOutcome(false, "Recording videos is Android only: on iPhone, take_photo takes photos with the glasses.")
+        case .readScreen, .screenAct:
+            return ActionOutcome(false, "Reading and acting on the screen is Android only: iOS lets no app see or touch other apps.")
         case let .setReminder(text, atMs):
             // A reminder is a notification: without them it would ring unseen and unheard.
             let shown = await ensure(.notifications)
@@ -207,14 +241,34 @@ final class AssistantController: ObservableObject {
         }
     }
 
+    /**
+     * A message on WhatsApp, confirmed here first. iOS lets no app press WhatsApp's Send, so on the
+     * yes WhatsApp opens on the chat with the message written, and the user sends it there (Android
+     * sends it itself, with screen control).
+     */
+    private func whatsAppMessage(_ id: String, name: String?, number: String, message: String) async -> ActionOutcome {
+        if let problem = phone.whatsAppProblem(number) { return problem }
+        let who = name ?? number
+        let fields = [ConfirmField("To", who), ConfirmField("Message", message)]
+        let answer = await confirm(phoneConfirmation(id, kind: .text, app: Assistant.whatsApp, action: "Send message", tool: Assistant.sendText, fields: fields))
+        if answer == .deny { return declined() }
+        return await phone.writeOnWhatsApp(number, message: message, who: who)
+    }
+
     private enum Target {
         case number(name: String?, number: String)
         case failed(ActionOutcome)
     }
 
-    /** A number as it is, or the one contact the name means, with their mobile number. */
+    /**
+     * The one contact the name means, with their mobile number; or a number as it is, named when it
+     * is in the contacts (so it is not read out to the user).
+     */
     private func resolve(_ to: String) async -> Target {
-        if let number = PhoneNumbers.dialable(to) { return .number(name: nil, number: number) }
+        if let number = PhoneNumbers.dialable(to) {
+            let known = permissions.isGranted(.contacts) ? await phone.contactForNumber(number) : nil
+            return .number(name: known?.name, number: number)
+        }
         guard await ensure(.contacts) else { return .failed(needs("contacts")) }
         let found = await phone.findContacts(to)
         let reachable = found.filter { $0.bestPhone != nil }
@@ -226,7 +280,7 @@ final class AssistantController: ObservableObject {
         if reachable.isEmpty { return .failed(ActionOutcome(false, "\(found[0].name) has no phone number.")) }
         return .failed(ActionOutcome(
             false,
-            "Several contacts match \"\(to)\":\n\(reachable.map { $0.line() }.joined(separator: "\n"))\nAsk the user which one, then use the number."
+            "Several contacts match \"\(to)\":\n\(reachable.map { $0.line() }.joined(separator: "\n"))\nAsk the user which one, then use their full name."
         ))
     }
 
@@ -242,4 +296,7 @@ final class AssistantController: ObservableObject {
     }
 
     private func declined() -> ActionOutcome { ActionOutcome(false, "declined: the user said no") }
+
+    private static let noWhatsAppCalls =
+        "WhatsApp calls are Android only: iOS lets no app start one. A call on the phone's own line works (leave out via)."
 }

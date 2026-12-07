@@ -65,6 +65,8 @@ data class AppSettings(
     val elevenLabs: ElevenLabsSettings = ElevenLabsSettings(),
     val location: LocationSettings = LocationSettings(),
     val assistant: AssistantSettings = AssistantSettings(),
+    /** Where pictures come from: the last source picked, kept across starts. */
+    val source: FrameSourceType = FrameSourceType.PHONE,
     /**
      * A stored secret could not be decrypted (for example, the Keystore key was
      * reset). The affected secret reads as empty and must be entered again.
@@ -86,4 +88,6 @@ interface SettingsRepository {
     suspend fun updateLocation(location: LocationSettings)
 
     suspend fun updateAssistant(assistant: AssistantSettings)
+
+    suspend fun updateSource(source: FrameSourceType)
 }

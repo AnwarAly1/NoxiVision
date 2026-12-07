@@ -269,3 +269,12 @@ ARCHITECTURE §6.8 has the design, PROTOCOL §1.8–1.9 the wire.
 | O8 | `media` | Media keys to whatever is playing | The Music app only (`MPMusicPlayerController.systemMusicPlayer`) **Δ** | L |
 | O9 | `list_messages`, `reply_message`, new messages read out | Notification access, the chosen message apps only, reply through the notification's reply action after the yes | — iOS gives no app other apps' notifications **Δ** | M |
 | O10 | Paired phones (`NOXIVISION_DEVICE_KEYS=required`) | EC P-256 in the Android Keystore; 403 → "Not paired" | P-256 in the Secure Enclave (software key in the Keychain without one); 403 → "Not paired" | L |
+| O11 | Calls and texts by name; a number is named from the contacts, never read out (only its last 4 digits when unknown) | `PhoneLookup`; "several match" asks for the full name | `CNContactStore` by phone number, when Contacts is already allowed; same words | M |
+| O12 | Phone or WhatsApp (`via`, `ConfirmAnswer.ALTERNATE`) | Offered for a contact WhatsApp synced; a call opens WhatsApp's call row, a message its chat written, then Send pressed after the yes (with screen control) | No WhatsApp calls (iOS lets no app start one); a message opens the chat written after the yes, the user sends; the alternate is never offered **Δ** | M |
+| O13 | `open_app` | Any launcher app by its label (`AppNames.best`) | A table of 24 known apps by link scheme; only with the app on screen **Δ** | L |
+| O14 | `play_music` | "Play from search" to the named music app, else Spotify, YouTube Music, Deezer, Anghami… first | The user's Music library only, by title, artist or album **Δ** | M |
+| O15 | `take_photo` | The glasses' `stream.capturePhoto()`, held open even in wake mode; else the phone camera; into Pictures/Noxi Vision | Same, through the iOS stream's `capturePhoto(format:)`; into Photos (add-only access) | M |
+| O16 | `record_video` | The glasses' HEVC stream muxed to MP4 in Movies/Noxi Vision; no sound | — Not announced **Δ** | M |
+| O17 | `read_screen`, `screen_action` | Accessibility service, turned on in Settings → Assistant; a press that sends, pays or deletes waits for the yes; no passwords | — iOS lets no app see or touch other apps **Δ** | H |
+| O18 | Notifications summarised | Claude says the app, who and what kind, not the words (channel instructions) | — (no notifications on iOS, O9) | L |
+| O19 | Camera source kept | Saved; the glasses come back at start when Bluetooth is already allowed | Same | L |

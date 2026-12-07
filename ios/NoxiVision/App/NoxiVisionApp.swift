@@ -98,6 +98,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 // A tap on the notification itself opens the app, whose sheet shows the same question.
                 switch action {
                 case ConfirmAlerts.allowAction: self.model.session.assistant.answer(confirmId, .allow)
+                case ConfirmAlerts.alternateAction: self.model.session.assistant.answer(confirmId, .alternate)
                 case ConfirmAlerts.denyAction, UNNotificationDismissActionIdentifier: self.model.session.assistant.answer(confirmId, .deny)
                 default: break
                 }

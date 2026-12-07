@@ -71,6 +71,8 @@ data class StoredServer(
 data class StoredCamera(
     val frameIntervalMs: Long = 1_000,
     val jpegQuality: Int = 85,
+    /** "phone" or "glasses": the source picked last. Missing in older files: the phone. */
+    val source: String = "phone",
 )
 
 /** Phase 4. Missing in older files, which then load the defaults. */

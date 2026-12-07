@@ -8,7 +8,8 @@ import UIKit
  * step. Connection lifecycle and banners; text messages, replies and edits; the camera (phone or
  * glasses) with the latest frame sent with each message; voice (tap or hold to talk, silence ends
  * the utterance, replies read aloud, the hands-free loop, tap-to-interrupt); vision modes; codes
- * read by the camera; the Gateway; "Hey Claude"; where the phone is, and directions.
+ * read by the camera; the Gateway; "Hey Claude"; where the phone is, and directions; the
+ * assistant's photos (Android `CaptureController`).
  *
  * Android's reactive `combine`s are recomputed here by `refresh…()` calls after each change.
  */
@@ -35,6 +36,9 @@ final class SessionController: ObservableObject {
     static let conversationQuietMs: Int64 = 2_000
     static let cameraLingerMs: Int64 = 15_000
     static let firstFrameWaitMs: Int64 = 6_000
+    /** The glasses stream: their first frame takes 3 to 4 s from cold (Android `CaptureController`). */
+    static let glassesWaitMs: Int64 = 20_000
+    static let photoRetryMs: Int64 = 1_000
     static let locationWaitMs = 1_500
     private static let tripsRemembered = 20
     private static let framePollMs: Int64 = 100
@@ -98,6 +102,10 @@ final class SessionController: ObservableObject {
     private var voiceConfirm: String?
     /** An unclear answer was asked again once already. */
     private var confirmAskedAgain = false
+    /** The source saved last time was put back, once, at the start. */
+    private var sourceRestored = false
+    /** Photos waiting for the glasses: their camera runs meanwhile, even in wake mode between conversations. */
+    private var captureHolds = 0
 
     init(settings: SettingsStore, permissions: Permissions, glasses: GlassesManager) {
         self.settings = settings
@@ -129,6 +137,7 @@ final class SessionController: ObservableObject {
             self?.assistant.onEvent(event)
             self?.onServerEvent(event)
         }
+        assistant.capture = self
         assistant.$pending
             .removeDuplicates()
             .sink { [weak self] confirmation in self?.onConfirmation(confirmation) }
@@ -192,6 +201,7 @@ final class SessionController: ObservableObject {
         update { $0.configured = appSettings.server.isComplete }
         if appSettings.speech.wakeWord != wakeMode { setWakeMode(appSettings.speech.wakeWord) }
         if cameraChanged { refreshCamera(force: true) }
+        restoreSource(appSettings.source)
     }
 
     // MARK: - Lifecycle
@@ -339,6 +349,18 @@ final class SessionController: ObservableObject {
             if type == .glasses, !(await self.ensureBluetooth()) { return }
             if self.state.source != type { self.switchSource(type) }
         }
+    }
+
+    /**
+     * The source saved last time, put back once at the start. The glasses only with Bluetooth
+     * already allowed: nothing is asked for before the user does something.
+     */
+    private func restoreSource(_ saved: FrameSourceType) {
+        guard !sourceRestored else { return }
+        sourceRestored = true
+        guard saved == .glasses, state.source != saved, permissions.isGranted(.bluetooth) else { return }
+        NSLog("NoxiVision: frame source: the glasses, as last time")
+        switchSource(saved, save: false)
     }
 
     /** The glasses failed and the user asked to try again (PARITY H11). */
@@ -654,7 +676,7 @@ final class SessionController: ObservableObject {
      * session does, once their mic route settled.
      */
     private func refreshCamera(force: Bool = false) {
-        let running = sessionRunning && (!wakeMode || cameraWanted)
+        let running = sessionRunning && (!wakeMode || cameraWanted || captureHolds > 0)
         let type: FrameSourceType?
         if !running {
             type = nil
@@ -716,11 +738,13 @@ final class SessionController: ObservableObject {
         return false
     }
 
-    private func switchSource(_ type: FrameSourceType) {
+    private func switchSource(_ type: FrameSourceType, save: Bool = true) {
         // The mic changes with the source.
         stopListening()
         autoListenJob?.cancel()
         update { $0.source = type }
+        // Kept for the next start: the glasses stay the source until the user picks the phone.
+        if save { settings.updateSource(type) }
         applyMicRoute()
         refreshCamera()
         // In wake mode the wake word starts each conversation instead.
@@ -756,6 +780,87 @@ final class SessionController: ObservableObject {
     /** Before listening again after a reply: the glasses' Bluetooth mic needs longer to come back. */
     private func listenSettleMs() -> Int64 {
         state.source == .glasses ? Self.glassesListenSettleMs : Self.audioSettleMs
+    }
+
+    // MARK: - The assistant's photos (Android `CaptureController`, ARCHITECTURE.md §6.8)
+
+    /** Registered, connected, and Bluetooth allowed: the glasses can be the source. */
+    private var glassesUsable: Bool {
+        glasses.info.registration == .registered && glasses.info.deviceConnected && permissions.isGranted(.bluetooth)
+    }
+
+    /**
+     * Waits for the glasses' stream, asking the glasses to start again if they had given up; false
+     * when they do not stream in time.
+     */
+    private func glassesStreaming() async -> Bool {
+        if case .error = glassesCamera.status {
+            glassesAttempt += 1
+            refreshCamera()
+        }
+        let deadline = Self.nowMs() + Self.glassesWaitMs
+        while !Task.isCancelled, Self.nowMs() < deadline {
+            if glassesCamera.status == .connected { return true }
+            try? await Task.sleep(nanoseconds: UInt64(Self.framePollMs) * 1_000_000)
+        }
+        return glassesCamera.status == .connected
+    }
+
+    private func glassesPhoto() async -> ActionOutcome {
+        // The glasses become the source, as with the toggle, and run while the photo waits.
+        captureHolds += 1
+        defer {
+            captureHolds -= 1
+            refreshCamera()
+        }
+        if state.source != .glasses {
+            NSLog("NoxiVision: frame source: the glasses, for a capture")
+            switchSource(.glasses)
+        } else {
+            refreshCamera()
+        }
+        guard await glassesStreaming() else {
+            let why: String
+            if case .error(let error) = glassesCamera.status {
+                why = " (" + error.rawValue.lowercased().replacingOccurrences(of: "_", with: " ") + ")"
+            } else {
+                why = ""
+            }
+            return ActionOutcome(false, "The glasses' camera did not start\(why).")
+        }
+        var taken = await glassesCamera.capturePhoto()
+        // The stream may have just started: a second try a moment later.
+        if case .failed(let reason) = taken {
+            NSLog("NoxiVision: glasses photo failed once: \(reason)")
+            try? await Task.sleep(nanoseconds: UInt64(Self.photoRetryMs) * 1_000_000)
+            taken = await glassesCamera.capturePhoto()
+        }
+        switch taken {
+        case .failed(let reason):
+            return ActionOutcome(false, "The glasses did not take the photo (\(reason)).")
+        case .taken(let bytes, _):
+            NSLog("NoxiVision: photo from the glasses taken")
+            return await Self.keep(bytes, from: "the glasses")
+        }
+    }
+
+    /** Why no photo may be kept, or nil when Photos takes them (asked now, with the app on screen). */
+    private static func galleryRefusal() async -> ActionOutcome? {
+        switch await Gallery.access() {
+        case .allowed:
+            return nil
+        case .notAllowed:
+            return ActionOutcome(false, "Noxi Vision may not add photos to the iPhone's Photos: the user can allow it in the Settings app, Noxi Vision, Photos.")
+        case .askInApp:
+            return ActionOutcome(false, "Noxi Vision may not add photos to the iPhone's Photos yet. Ask the user to open the app and ask again: the iPhone will ask them.")
+        }
+    }
+
+    private static func keep(_ photo: Data, from camera: String) async -> ActionOutcome {
+        guard await Gallery.savePhoto(photo) else {
+            return ActionOutcome(false, "The photo was taken with \(camera), but it could not be saved in the iPhone's Photos.")
+        }
+        return ActionOutcome(true, "Photo taken with \(camera) and saved in the iPhone's Photos.")
     }
 
     // MARK: - Codes (PARITY D3, D4)
@@ -1092,7 +1197,7 @@ final class SessionController: ObservableObject {
 
     /** The user's words after a confirmation was read: a clear yes or no answers it; else it is asked once more. */
     private func answerAloud(_ confirmation: Confirmation, heard: String) {
-        guard let answer = VoiceAnswer.parse(heard) else {
+        guard let answer = VoiceAnswer.parse(heard, alternate: confirmation.alternate) else {
             cue(.closed)
             if confirmAskedAgain {
                 // Twice unclear: the sheet and the notification still take a tap until it times out.
@@ -1302,6 +1407,27 @@ final class SessionController: ObservableObject {
 
     static func nowMs() -> Int64 {
         Int64(Date().timeIntervalSince1970 * 1_000)
+    }
+}
+
+extension SessionController: CameraCapture {
+    /**
+     * take_photo: the glasses when they are connected, as Meta's own capture; without them the phone
+     * camera's latest picture, which it has only with the app on screen.
+     */
+    func takePhoto() async -> ActionOutcome {
+        let noCamera = ActionOutcome(
+            false,
+            "No camera can take it: the glasses are not connected, and the phone's camera runs only with Noxi Vision on screen."
+        )
+        let withGlasses = glassesUsable
+        guard withGlasses || phoneCamera.status == .connected else { return noCamera }
+        // Photos is asked first (with the app on screen), so no photo is taken that cannot be kept.
+        if let refusal = await Self.galleryRefusal() { return refusal }
+        if withGlasses { return await glassesPhoto() }
+        guard phoneCamera.status == .connected, let jpeg = phoneCamera.latestJpeg() else { return noCamera }
+        NSLog("NoxiVision: photo from the phone taken")
+        return await Self.keep(jpeg, from: "the phone's camera (the glasses are not connected)")
     }
 }
 

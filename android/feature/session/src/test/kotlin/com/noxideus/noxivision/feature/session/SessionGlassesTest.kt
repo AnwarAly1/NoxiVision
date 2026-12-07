@@ -33,11 +33,17 @@ class SessionGlassesTest {
     private val stt = FakeSpeechToText()
     private val router = FakeAudioRouter()
 
+    private val settings = FakeSettingsRepository(CONFIGURED)
+    private val hold = object : CameraHold {
+        override val glassesWanted = kotlinx.coroutines.flow.MutableStateFlow(false)
+    }
+
     private fun TestScope.controller(connected: Boolean = true): SessionController {
         val controller = SessionController(
-            transport, FakeSettingsRepository(CONFIGURED), FakeModesRepository(), permissions, requester, FakeNetworkMonitor(),
+            transport, settings, FakeModesRepository(), permissions, requester, FakeNetworkMonitor(),
             FakeBackgroundSession(startsService = false), phone, glassesFrames, glasses, FakeCodeReader(), stt, FakeSpeechOutput(), router,
             FakeWakeWordListener(), FakeEarcons(), FakeLocationSource(), FakeNavigator(), FakeClock(now = 1_000), backgroundScope, AssistantPort.None,
+            hold,
         )
         if (connected) transport.connection.value = ConnectionState.Connected
         controller.onUiStarted()
@@ -247,5 +253,37 @@ class SessionGlassesTest {
         controller.retryFrameSource()
         assertThat(glasses.promptsAllowed).isEqualTo(0)
         assertThat(phone.starts).hasSize(1)
+    }
+
+    @Test
+    fun `the source picked is kept, and the glasses come back at the next start`() = runGlassesTest {
+        val controller = controller()
+        controller.selectFrameSource(FrameSourceType.GLASSES)
+        assertThat(settings.state.value.source).isEqualTo(FrameSourceType.GLASSES)
+
+        val next = controller()
+        assertThat(next.frameSource.value).isEqualTo(FrameSourceType.GLASSES)
+        next.selectFrameSource(FrameSourceType.PHONE)
+        assertThat(settings.state.value.source).isEqualTo(FrameSourceType.PHONE)
+    }
+
+    @Test
+    fun `without Nearby devices the saved glasses wait for a tap, and nothing is asked`() = runGlassesTest {
+        settings.state.value = settings.state.value.copy(source = FrameSourceType.GLASSES)
+        permissions.bluetoothGranted = false
+        val controller = controller()
+        assertThat(controller.frameSource.value).isEqualTo(FrameSourceType.PHONE)
+        assertThat(requester.pending.value).isNull()
+    }
+
+    @Test
+    fun `a photo or a video makes the glasses the source`() = runGlassesTest {
+        val controller = controller()
+        assertThat(controller.frameSource.value).isEqualTo(FrameSourceType.PHONE)
+        hold.glassesWanted.value = true
+        assertThat(controller.frameSource.value).isEqualTo(FrameSourceType.GLASSES)
+        assertThat(settings.state.value.source).isEqualTo(FrameSourceType.GLASSES)
+        advanceTimeBy(GLASSES_ROUTE_SETTLE_MS + 1)
+        assertThat(glassesFrames.running).isTrue()
     }
 }

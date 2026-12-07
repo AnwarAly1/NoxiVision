@@ -89,6 +89,78 @@ class AssistantTest {
     }
 
     @Test
+    fun `the other way is named, and the usual way is a yes`() {
+        assertThat(VoiceAnswer.parse("on WhatsApp please", alternate = "WhatsApp")).isEqualTo(ConfirmAnswer.ALTERNATE)
+        assertThat(VoiceAnswer.parse("what's app", alternate = "WhatsApp")).isEqualTo(ConfirmAnswer.ALTERNATE)
+        assertThat(VoiceAnswer.parse("yes call him on WhatsApp", alternate = "WhatsApp")).isEqualTo(ConfirmAnswer.ALTERNATE)
+        assertThat(VoiceAnswer.parse("on my phone", alternate = "WhatsApp")).isEqualTo(ConfirmAnswer.ALLOW)
+        assertThat(VoiceAnswer.parse("yes", alternate = "WhatsApp")).isEqualTo(ConfirmAnswer.ALLOW)
+        assertThat(VoiceAnswer.parse("no", alternate = "WhatsApp")).isEqualTo(ConfirmAnswer.DENY)
+        // Without another way offered, "WhatsApp" or "phone" alone answers nothing.
+        assertThat(VoiceAnswer.parse("whatsapp")).isNull()
+        assertThat(VoiceAnswer.parse("phone")).isNull()
+    }
+
+    @Test
+    fun `calls and messages read the name and the choice, never a whole number`() {
+        val call = Confirmation(
+            id = "a1", origin = Confirmation.Origin.PHONE, kind = ConfirmKind.CALL, app = "Phone", action = "Call",
+            fields = listOf(ConfirmField("To", "Sara Alaoui"), ConfirmField("Number", "+212600000000")),
+            tool = "call", expiresAtMs = 0, alternate = "WhatsApp",
+        )
+        assertThat(Assistant.spokenPrompt(call)).isEqualTo("Shall I call Sara Alaoui, sir? On your phone, or on WhatsApp?")
+        assertThat(Assistant.spokenPrompt(call.copy(app = "WhatsApp", alternate = null))).isEqualTo("Shall I call Sara Alaoui on WhatsApp, sir?")
+        assertThat(Assistant.spokenPrompt(call.copy(fields = listOf(ConfirmField("To", "+212600004567")), alternate = null)))
+            .isEqualTo("Shall I call the number ending in 4 5 6 7, sir?")
+        val message = call.copy(kind = ConfirmKind.TEXT, app = "WhatsApp", alternate = null, fields = listOf(ConfirmField("To", "Sara Alaoui"), ConfirmField("Message", "On my way")))
+        assertThat(Assistant.spokenPrompt(message))
+            .isEqualTo("Your message to Sara Alaoui is written in WhatsApp: \"On my way\". Shall I send it, sir?")
+        val press = call.copy(kind = ConfirmKind.SCREEN, app = "Spotify", alternate = null, fields = listOf(ConfirmField("Button", "Buy")))
+        assertThat(Assistant.spokenPrompt(press)).isEqualTo("Shall I press \"Buy\" in Spotify, sir?")
+    }
+
+    @Test
+    fun `the new phone actions are checked`() {
+        val now = ZonedDateTime.of(2026, 12, 7, 16, 0, 0, 0, ZoneId.of("Africa/Casablanca"))
+        fun parse(name: String, vararg args: Pair<String, String>) = PhoneAction.parse(name, args.toMap(), now)
+        assertThat(parse("call", "to" to "Sara", "via" to "WhatsApp")).isEqualTo(PhoneAction.Parsed.Ok(PhoneAction.Call("Sara", Via.WHATSAPP)))
+        assertThat(parse("send_text", "to" to "Sara", "message" to "Hi", "via" to "sms"))
+            .isEqualTo(PhoneAction.Parsed.Ok(PhoneAction.SendText("Sara", "Hi", Via.PHONE)))
+        assertThat(parse("call", "to" to "Sara", "via" to "pigeon")).isInstanceOf(PhoneAction.Parsed.Invalid::class.java)
+        assertThat(parse("open_app", "name" to "Gmail")).isEqualTo(PhoneAction.Parsed.Ok(PhoneAction.OpenApp("Gmail")))
+        assertThat(parse("play_music", "query" to "Fairuz")).isEqualTo(PhoneAction.Parsed.Ok(PhoneAction.PlayMusic("Fairuz", null)))
+        assertThat(parse("take_photo")).isEqualTo(PhoneAction.Parsed.Ok(PhoneAction.TakePhoto))
+        assertThat(parse("record_video", "command" to "start")).isEqualTo(PhoneAction.Parsed.Ok(PhoneAction.RecordVideo(true, 60)))
+        assertThat(parse("record_video", "command" to "start", "seconds" to "5000")).isInstanceOf(PhoneAction.Parsed.Invalid::class.java)
+        assertThat(parse("record_video", "command" to "stop")).isEqualTo(PhoneAction.Parsed.Ok(PhoneAction.RecordVideo(false, 0)))
+        assertThat(parse("screen_action", "action" to "tap", "element" to "3"))
+            .isEqualTo(PhoneAction.Parsed.Ok(PhoneAction.ScreenAct(ScreenGesture.TAP, 3, null)))
+        assertThat(parse("screen_action", "action" to "type", "element" to "2")).isEqualTo(PhoneAction.Parsed.Invalid("missing 'text'"))
+        assertThat(parse("screen_action", "action" to "home")).isEqualTo(PhoneAction.Parsed.Ok(PhoneAction.ScreenAct(ScreenGesture.HOME, null, null)))
+        assertThat(parse("screen_action", "action" to "tap")).isEqualTo(PhoneAction.Parsed.Invalid("missing 'element'"))
+    }
+
+    @Test
+    fun `app names as people say them`() {
+        val labels = listOf("Gmail", "Google Maps", "Maps", "WhatsApp", "WhatsApp Business", "YouTube Music", "YouTube", "Camera")
+        assertThat(AppNames.best("my Gmail app", labels)).isEqualTo("Gmail")
+        assertThat(AppNames.best("maps", labels)).isEqualTo("Maps")
+        assertThat(AppNames.best("whatsapp", labels)).isEqualTo("WhatsApp")
+        assertThat(AppNames.best("youtube", labels)).isEqualTo("YouTube")
+        assertThat(AppNames.best("the camera", labels)).isEqualTo("Camera")
+        assertThat(AppNames.best("Telegram", labels)).isNull()
+    }
+
+    @Test
+    fun `presses that send, pay or delete are confirmed`() {
+        assertThat(ScreenWords.isConsequential("Send")).isTrue()
+        assertThat(ScreenWords.isConsequential("Buy now")).isTrue()
+        assertThat(ScreenWords.isConsequential("Envoyer")).isTrue()
+        assertThat(ScreenWords.isConsequential("Search")).isFalse()
+        assertThat(ScreenWords.isConsequential("Ali Benali, are you coming?")).isFalse()
+    }
+
+    @Test
     fun `reminder times`() {
         val now = ZonedDateTime.of(2026, 12, 7, 16, 0, 0, 0, ZoneId.of("Africa/Casablanca"))
         fun at(args: Map<String, String>) = (PhoneAction.parse("set_reminder", args + ("text" to "Tea"), now) as PhoneAction.Parsed.Ok).action as PhoneAction.SetReminder

@@ -1,8 +1,9 @@
 import Foundation
 
 // The assistant (ARCHITECTURE.md §6.8): Claude acts for the user (email, calendar, calls, texts,
-// reminders, media), and anything that reaches other people is confirmed on the phone first, by voice
-// or by a tap. Port of Android core/model Assistant.kt; iOS has no access to other apps' messages.
+// reminders, media, apps, music, photos), and anything that reaches other people is confirmed on the
+// phone first, by voice or by a tap. Port of Android core/model Assistant.kt; iOS has no access to
+// other apps' messages, nor to the screen.
 
 /// One line of what a confirmation is about: "To", "sara@example.com".
 public struct ConfirmField: Equatable, Hashable, Sendable {
@@ -22,6 +23,7 @@ public enum ConfirmKind: String, CaseIterable, Hashable, Sendable {
     case reply = "REPLY"
     case email = "EMAIL"
     case calendar = "CALENDAR"
+    case screen = "SCREEN"
     case other = "OTHER"
 }
 
@@ -30,6 +32,8 @@ public enum ConfirmAnswer: String, CaseIterable, Hashable, Sendable {
     /// Allow, and from now on without asking (offered only for tools that read: `Confirmation.offerAlways`).
     case always = "ALWAYS"
     case deny = "DENY"
+    /// Yes, the other way offered (`Confirmation.alternate`): on WhatsApp instead of the phone line.
+    case alternate = "ALTERNATE"
 }
 
 /// Something the user says yes or no to before it runs: Claude Code asking whether a tool may run
@@ -55,6 +59,9 @@ public struct Confirmation: Equatable, Hashable, Sendable {
     public var description: String?
     /// The phone's clock when the confirmation counts as "no".
     public var expiresAtMs: Int64
+    /// Another way to do it, offered beside the usual one: "WhatsApp" for a call or a text to someone
+    /// who has it. Its answer is `ConfirmAnswer.alternate`.
+    public var alternate: String?
 
     public init(
         id: String,
@@ -65,7 +72,8 @@ public struct Confirmation: Equatable, Hashable, Sendable {
         fields: [ConfirmField],
         tool: String,
         description: String? = nil,
-        expiresAtMs: Int64
+        expiresAtMs: Int64,
+        alternate: String? = nil
     ) {
         self.id = id
         self.origin = origin
@@ -76,6 +84,7 @@ public struct Confirmation: Equatable, Hashable, Sendable {
         self.tool = tool
         self.description = description
         self.expiresAtMs = expiresAtMs
+        self.alternate = alternate
     }
 
     /// "Always allow" is offered only for a prompt whose tool reads (searching mail, listing events).
@@ -116,9 +125,19 @@ public enum Assistant {
     public static let sendText = "send_text"
     public static let setReminder = "set_reminder"
     public static let media = "media"
+    public static let openApp = "open_app"
+    public static let playMusic = "play_music"
+    public static let takePhoto = "take_photo"
+    public static let recordVideo = "record_video"
+    public static let readScreen = "read_screen"
+    public static let screenAction = "screen_action"
 
-    /// What the iPhone offers (the `hello` frame). Android also reads and answers other apps' messages.
-    public static let iosActions = [findContact, call, sendText, setReminder, media]
+    /// What the iPhone offers (the `hello` frame). Android also reads and answers other apps'
+    /// messages, records videos and acts on the screen.
+    public static let iosActions = [findContact, call, sendText, setReminder, media, openApp, playMusic, takePhoto]
+
+    /// The label of the other way to call or text someone.
+    public static let whatsApp = "WhatsApp"
 
     /// Verbs of tools that only read, so "Always allow" may skip their prompt. Anything else always asks.
     static let readVerbs: Set<String> = ["get", "list", "search", "read", "find", "fetch", "query", "lookup", "view", "show", "check", "count"]
@@ -204,15 +223,25 @@ public enum Assistant {
 
     /// The confirmation read aloud, in the butler's manner the replies have.
     public static func spokenPrompt(_ c: Confirmation) -> String {
-        let to = c.recipient.map(clipSpoken)
+        let to = c.recipient.map(spokenRecipient)
         let message = c.fields.first { $0.name.lowercased() == "message" }.map { clipSpoken($0.value) }
+        let onWhatsApp = c.app == whatsApp
         switch c.kind {
         case .call:
+            if let alternate = c.alternate { return "Shall I call \(to ?? "them"), sir? On your phone, or on \(alternate)?" }
+            if onWhatsApp { return "Shall I call \(to ?? "them") on WhatsApp, sir?" }
             return "Shall I call \(to ?? "them"), sir?"
         case .text:
+            if onWhatsApp { return "Your message to \(to ?? "them") is written in WhatsApp: \"\(message ?? "")\". Shall I send it, sir?" }
+            if let alternate = c.alternate {
+                return "A message to \(to ?? "them"): \"\(message ?? "")\". Shall I send it as a text, or on \(alternate), sir?"
+            }
             return "A text to \(to ?? "them"): \"\(message ?? "")\". Shall I send it, sir?"
         case .reply:
             return "A reply on \(c.app) to \(to ?? "them"): \"\(message ?? "")\". Shall I send it, sir?"
+        case .screen:
+            let target = c.fields.first { $0.name.lowercased() == "button" }.map { clipSpoken($0.value) }
+            return "Shall I press \"\(target ?? "")\" in \(c.app), sir?"
         default:
             let details = c.fields.prefix(spokenFields).map { "\($0.name): \(clipSpoken($0.value))." }.joined(separator: " ")
             return ["\(c.app) would like to \(c.action.lowercased()).", details, "Shall I allow it, sir?"]
@@ -220,6 +249,16 @@ public enum Assistant {
                 .joined(separator: " ")
         }
     }
+
+    /// A person by name; a number nobody remembers is not read out digit by digit, only its end:
+    /// "the number ending in 4 5 6 7".
+    public static func spokenRecipient(_ to: String) -> String {
+        guard let number = PhoneNumbers.dialable(to) else { return clipSpoken(to) }
+        let end = number.filter { $0.isASCII && $0.isNumber }.suffix(spokenNumberEnd)
+        return "the number ending in " + end.map(String.init).joined(separator: " ")
+    }
+
+    static let spokenNumberEnd = 4
 
     static func clipSpoken(_ value: String) -> String {
         let flat = value.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
@@ -254,7 +293,20 @@ public enum VoiceAnswer {
     ]
     static let yesPhrases = ["go ahead", "do it", "send it", "d'accord", "bien sûr", "of course"]
 
-    public static func parse(_ heard: String) -> ConfirmAnswer? {
+    /// The usual way, when another is offered: "on my phone", "a normal call", "by text".
+    static let usual: Set<String> = [
+        "phone", "line", "normal", "normally", "regular", "cellular", "mobile", "sms", "text", "texto",
+        "téléphone", "telephone", "portable", "teléfono", "telefono", "telefon", "هاتف", "تليفون", "التليفون", "الهاتف",
+    ]
+    static let usualPhrases = ["the usual way", "a normal call", "phone call"]
+
+    /// WhatsApp, as speech recognizers write it.
+    static let whatsAppWords: Set<String> = ["whatsapp", "whatsap", "watsapp", "watsap", "wassap", "whatapp", "واتساب", "واتس", "الواتساب", "الواتس"]
+    static let whatsAppPhrases = ["whats app", "what's app", "what s app", "wats app", "what sap"]
+
+    /// `alternate`: the other way offered (`Confirmation.alternate`). Naming it answers `.alternate`,
+    /// and naming the usual way ("on my phone") is a yes.
+    public static func parse(_ heard: String, alternate: String? = nil) -> ConfirmAnswer? {
         let text = normalize(heard)
         if text.isEmpty { return nil }
         let words = Set(text.split(separator: " ").map(String.init))
@@ -262,9 +314,17 @@ public enum VoiceAnswer {
         func has(_ set: Set<String>, _ phrases: [String]) -> Bool {
             !words.isDisjoint(with: set) || phrases.contains { padded.contains(" \($0) ") }
         }
+        let namesAlternate: Bool
+        if let alternate {
+            namesAlternate = alternate == Assistant.whatsApp ? has(whatsAppWords, whatsAppPhrases) : padded.contains(" \(normalize(alternate)) ")
+        } else {
+            namesAlternate = false
+        }
         if has(no, noPhrases) { return .deny }
+        if namesAlternate { return .alternate }
         if has(always, alwaysPhrases) { return .always }
         if has(yes, yesPhrases) { return .allow }
+        if alternate != nil, has(usual, usualPhrases) { return .allow }
         return nil
     }
 
@@ -287,12 +347,53 @@ public enum MediaCommand: String, CaseIterable, Hashable, Sendable {
     case previous
 }
 
+/// How a call or a message goes: the phone's own line (a call, an SMS) or WhatsApp.
+public enum Via: String, CaseIterable, Hashable, Sendable {
+    case phone
+    case whatsApp = "whatsapp"
+
+    public var wire: String { rawValue }
+
+    /// "phone", "sms" and "text" are the phone's line; nil for anything else.
+    public static func parse(_ text: String) -> Via? {
+        switch Kt.trim(text).lowercased() {
+        case "phone", "sms", "text", "call", "line": return .phone
+        case "whatsapp": return .whatsApp
+        default: return nil
+        }
+    }
+}
+
+/// What `PhoneAction.screenAct` does on the screen.
+public enum ScreenGesture: String, CaseIterable, Hashable, Sendable {
+    case tap
+    case type
+    case scrollDown = "scroll_down"
+    case scrollUp = "scroll_up"
+    case back
+    case home
+
+    public var wire: String { rawValue }
+}
+
 /// What Claude asked the phone to do (PROTOCOL.md §1.8 `action`), with its arguments checked.
 public enum PhoneAction: Equatable, Hashable, Sendable {
     case findContact(query: String)
-    /// `to` is a contact's name or a number.
-    case call(to: String)
-    case sendText(to: String, message: String)
+    /// `to` is a contact's name or a number; `via` nil: the user is asked when both ways work.
+    case call(to: String, via: Via? = nil)
+    case sendText(to: String, message: String, via: Via? = nil)
+    /// An app on the phone, by the name the user said.
+    case openApp(name: String)
+    /// A song, an artist, an album or a playlist, found and played in a music app (`app`: which one, by name).
+    case playMusic(query: String, app: String?)
+    /// A photo with the glasses (the phone's camera without them), saved in the gallery.
+    case takePhoto
+    /// `start` a recording that stops by itself after `seconds`, or stop the one going on (Android only).
+    case recordVideo(start: Bool, seconds: Int)
+    /// Android only.
+    case readScreen
+    /// `element`: a number from the last `readScreen`; `text` for `ScreenGesture.type` (Android only).
+    case screenAct(gesture: ScreenGesture, element: Int?, text: String?)
     /// `atMs`: when, on the phone's clock.
     case setReminder(text: String, atMs: Int64)
     case media(MediaCommand)
@@ -306,21 +407,68 @@ public enum PhoneAction: Equatable, Hashable, Sendable {
     /// The longest reminder ahead: a year.
     static let maxReminderMinutes: Int64 = 366 * 24 * 60
 
+    /// A video stops by itself after this unless asked for another length.
+    public static let defaultVideoSeconds = 60
+
+    /// The longest video: the glasses' battery and the phone's storage.
+    public static let maxVideoSeconds = 600
+
     public static func parse(_ name: String, _ args: [String: String], nowMs: Int64, timeZone: TimeZone) -> Parsed {
         func arg(_ key: String) -> String? {
             guard let value = args[key].map(Kt.trim), !value.isEmpty else { return nil }
             return value
         }
         func missing(_ key: String) -> Parsed { .invalid("missing '\(key)'") }
+        let via = arg("via").flatMap(Via.parse)
+        if arg("via") != nil, via == nil { return .invalid("'via' is \"phone\" or \"whatsapp\"") }
         switch name {
         case Assistant.findContact:
             return arg("query").map { .ok(.findContact(query: $0)) } ?? missing("query")
         case Assistant.call:
-            return arg("to").map { .ok(.call(to: $0)) } ?? missing("to")
+            return arg("to").map { .ok(.call(to: $0, via: via)) } ?? missing("to")
         case Assistant.sendText:
             guard let to = arg("to") else { return missing("to") }
             guard let message = arg("message") else { return missing("message") }
-            return .ok(.sendText(to: to, message: message))
+            return .ok(.sendText(to: to, message: message, via: via))
+        case Assistant.openApp:
+            return arg("name").map { .ok(.openApp(name: $0)) } ?? missing("name")
+        case Assistant.playMusic:
+            return arg("query").map { .ok(.playMusic(query: $0, app: arg("app"))) } ?? missing("query")
+        case Assistant.takePhoto:
+            return .ok(.takePhoto)
+        case Assistant.recordVideo:
+            switch arg("command")?.lowercased() {
+            case "start":
+                var seconds: Double?
+                if let text = arg("seconds") {
+                    guard let value = Double(text) else { return .invalid("'seconds' is not a number") }
+                    seconds = value
+                }
+                if let seconds, seconds < 1 || seconds > Double(maxVideoSeconds) {
+                    return .invalid("'seconds' must be from 1 to \(maxVideoSeconds)")
+                }
+                return .ok(.recordVideo(start: true, seconds: seconds.map(Kt.toInt) ?? defaultVideoSeconds))
+            case "stop":
+                return .ok(.recordVideo(start: false, seconds: 0))
+            default:
+                return .invalid("'command' is \"start\" or \"stop\"")
+            }
+        case Assistant.readScreen:
+            return .ok(.readScreen)
+        case Assistant.screenAction:
+            let wire = arg("action")?.lowercased()
+            guard let gesture = ScreenGesture.allCases.first(where: { $0.wire == wire }) else {
+                return .invalid("'action' is one of \(ScreenGesture.allCases.map(\.wire).joined(separator: ", "))")
+            }
+            var element: Int?
+            if let text = arg("element") {
+                guard let value = Double(text) else { return .invalid("'element' is a number from read_screen") }
+                element = Kt.toInt(value)
+            }
+            let text = args["text"].flatMap { $0.isEmpty ? nil : $0 }
+            if gesture == .tap || gesture == .type, element == nil { return missing("element") }
+            if gesture == .type, text == nil { return missing("text") }
+            return .ok(.screenAct(gesture: gesture, element: element, text: text))
         case Assistant.setReminder:
             guard let text = arg("text") else { return missing("text") }
             switch reminderTime(inMinutes: arg("in_minutes"), at: arg("at"), nowMs: nowMs, timeZone: timeZone) {
@@ -441,20 +589,28 @@ public struct Contact: Equatable, Hashable, Sendable {
     public var name: String
     public var phones: [ContactPhone]
     public var emails: [String]
+    /// The phone's own id for the contact (Android's contact id), to find their WhatsApp.
+    public var id: String?
+    /// WhatsApp knows them: they can be called and written to there. Never on iPhone, where no app
+    /// can tell.
+    public var whatsApp: Bool
 
-    public init(name: String, phones: [ContactPhone], emails: [String]) {
+    public init(name: String, phones: [ContactPhone], emails: [String], id: String? = nil, whatsApp: Bool = false) {
         self.name = name
         self.phones = phones
         self.emails = emails
+        self.id = id
+        self.whatsApp = whatsApp
     }
 
     /// The number to call or text: the mobile one, or the first.
     public var bestPhone: ContactPhone? { phones.first { $0.label == "mobile" } ?? phones.first }
 
-    /// One line for Claude: "Sara Alaoui: mobile +212 600 000000; sara@example.com".
+    /// One line for Claude: "Sara Alaoui: mobile +212 600 000000; sara@example.com (on WhatsApp)".
     public func line() -> String {
         let details = phones.map { "\($0.label) \($0.number)" } + emails
-        return details.isEmpty ? name : name + ": " + details.joined(separator: "; ")
+        let line = details.isEmpty ? name : name + ": " + details.joined(separator: "; ")
+        return whatsApp ? line + " (on WhatsApp)" : line
     }
 }
 

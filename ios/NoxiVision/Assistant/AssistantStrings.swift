@@ -6,21 +6,27 @@ import NoxiCore
 enum AssistantStrings {
     // MARK: Confirmation
 
+    /// The sheet's and the notification's title: "Call Sara Alaoui?", "Send this text?", "Send message?".
     static func title(_ confirmation: Confirmation) -> String {
         switch confirmation.kind {
         case .call: return "Call \(confirmation.recipient ?? "")?"
-        case .text: return "Send this text?"
+        case .text: return confirmation.app == Assistant.whatsApp ? "Send this message?" : "Send this text?"
+        case .screen: return "Press “\(confirmation.fields.first?.value ?? "")”?"
         case .reply: return "Reply on \(confirmation.app)?"
         default: return "\(confirmation.action)?"
         }
     }
 
     static let call = "Call"
+    static let callPhone = "Phone call"
     static let send = "Send"
+    static let sendText = "Send as a text"
+    static let press = "Press"
     static let allow = "Allow"
     static let always = "Always allow"
     static let cancel = "Cancel"
     static let voice = "Say yes or no, or tap."
+    static func voiceAlternate(_ alternate: String) -> String { "Say “phone” or “\(alternate)”, or no, or tap." }
     static let alwaysFooter = "Always allow stops asking for this tool. Settings, Assistant asks again."
     static let reminderTitle = "Reminder"
 
@@ -29,7 +35,7 @@ enum AssistantStrings {
     static let section = "Assistant"
     static let summary = "Calls, texts, reminders"
     static let phone = "On this phone"
-    static let phoneHelp = "Claude can look people up, call, text, set reminders and control the Music app. Before it calls or texts anyone, the iPhone shows and reads you exactly what goes out, and waits for your yes, said aloud or tapped; iOS then asks once more before a call, and you send each text from Messages. Each access is asked the first time it is needed; you can give it here ahead."
+    static let phoneHelp = "Claude can look people up, call, text, set reminders, play music from your library in the Music app, open well-known apps, and take photos with your glasses into Photos. Before it calls or texts anyone, the iPhone shows and reads you exactly what goes out, and waits for your yes, said aloud or tapped; iOS then asks once more before a call, and you send each text from Messages. Each access is asked the first time it is needed; you can give it here ahead."
     static let contacts = "Contacts"
     static let reminders = "Reminders"
     static let remindersOn = "Reminders arrive as notifications"

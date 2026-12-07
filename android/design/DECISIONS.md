@@ -217,3 +217,21 @@ the same UI principles if you added anything. Do not create something out of loo
 - **The same on iOS,** with the iPhone's limits said on the page rather than hidden: iOS asks again
   before a call, the user sends a text from Messages, media is the Music app's, and other apps'
   messages cannot be read.
+
+
+## 2026-12-07 · Phone or WhatsApp, and screen control
+
+**Owner:** "He need to tell me, do you want to call this person on your phone or on WhatsApp …
+there is no human being that would remember every single number."
+
+- **Names, never numbers, aloud.** A number is read only by its last four digits when nobody in
+  the contacts has it.
+- **The other way is a second pill on the same sheet.** For someone on WhatsApp the verb reads
+  "Phone call" (or "Send as a text") as the primary pill, "WhatsApp" is the tinted pill under it,
+  Cancel stays the ghost pill; the footer says "Say “phone” or “WhatsApp”, or no, or tap." The
+  notification gets the same third action. No new component, no new colour.
+- **A press on the screen** (screen control) is confirmed on the same sheet: the phone glyph, the
+  app over "Press “Send”?", the button's label in the card, "Press" as the verb.
+- **Screen control in Settings → Assistant** is its own section, a row like notification access:
+  status in success or label-3, the open-in-new chevron, and the rationale sheet before Android's
+  accessibility settings.

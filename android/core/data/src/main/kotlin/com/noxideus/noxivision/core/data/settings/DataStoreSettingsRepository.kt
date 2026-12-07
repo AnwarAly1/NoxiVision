@@ -8,6 +8,7 @@ import com.noxideus.noxivision.core.model.ConnectionMode
 import com.noxideus.noxivision.core.model.ElevenLabsSettings
 import com.noxideus.noxivision.core.model.ElevenLabsVoices
 import com.noxideus.noxivision.core.model.FrameConfig
+import com.noxideus.noxivision.core.model.FrameSourceType
 import com.noxideus.noxivision.core.model.LocationSettings
 import com.noxideus.noxivision.core.model.ServerSettings
 import com.noxideus.noxivision.core.model.SettingsRepository
@@ -48,8 +49,13 @@ class DataStoreSettingsRepository(
     override suspend fun updateCamera(camera: FrameConfig) {
         val valid = camera.coerced()
         dataStore.updateData { stored ->
-            stored.copy(camera = StoredCamera(frameIntervalMs = valid.frameIntervalMs, jpegQuality = valid.jpegQuality))
+            stored.copy(camera = stored.camera.copy(frameIntervalMs = valid.frameIntervalMs, jpegQuality = valid.jpegQuality))
         }
+    }
+
+    override suspend fun updateSource(source: FrameSourceType) {
+        val wire = if (source == FrameSourceType.GLASSES) SOURCE_GLASSES else SOURCE_PHONE
+        dataStore.updateData { stored -> if (stored.camera.source == wire) stored else stored.copy(camera = stored.camera.copy(source = wire)) }
     }
 
     override suspend fun updateSpeech(speech: SpeechSettings) {
@@ -108,6 +114,7 @@ class DataStoreSettingsRepository(
                 secure = stored.server.secure,
             ),
             camera = FrameConfig(stored.camera.frameIntervalMs, stored.camera.jpegQuality).coerced(),
+            source = if (stored.camera.source == SOURCE_GLASSES) FrameSourceType.GLASSES else FrameSourceType.PHONE,
             speech = SpeechSettings(
                 stored.speech.languageTag,
                 stored.speech.pauseThresholdMs,
@@ -138,5 +145,10 @@ class DataStoreSettingsRepository(
         StoredServer.MODE_CHANNEL -> ConnectionMode.CHANNEL
         StoredServer.MODE_GATEWAY -> ConnectionMode.GATEWAY
         else -> ConnectionMode.AUTO
+    }
+
+    private companion object {
+        const val SOURCE_PHONE = "phone"
+        const val SOURCE_GLASSES = "glasses"
     }
 }

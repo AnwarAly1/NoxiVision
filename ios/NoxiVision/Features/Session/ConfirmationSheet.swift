@@ -59,7 +59,7 @@ private struct ConfirmationHost: ViewModifier {
 /**
  * The rationale sheet's layout (DESIGN.md §9, Android `ConfirmSheet`): the kind's glyph on a tile,
  * who acts and what, then exactly what goes out, field by field, and the answer buttons: the verb,
- * "Always allow" for a tool that only reads, and Cancel.
+ * the other way when one is offered ("WhatsApp"), "Always allow" for a tool that only reads, and Cancel.
  */
 struct ConfirmSheetContent: View {
     let confirmation: Confirmation
@@ -102,9 +102,12 @@ struct ConfirmSheetContent: View {
                     }
                 }
             }
-            if listening { SectionFooter(AssistantStrings.voice) }
+            if listening { SectionFooter(confirmation.alternate.map(AssistantStrings.voiceAlternate) ?? AssistantStrings.voice) }
             VStack(spacing: 8) {
                 PillButton(ConfirmVerb.of(confirmation).title, style: .primary, fullWidth: true) { onAnswer(.allow) }
+                if let alternate = confirmation.alternate {
+                    PillButton(alternate, style: .tinted, fullWidth: true) { onAnswer(.alternate) }
+                }
                 if confirmation.offerAlways {
                     PillButton(AssistantStrings.always, style: .tinted, fullWidth: true) { onAnswer(.always) }
                 }
@@ -125,6 +128,7 @@ struct ConfirmSheetContent: View {
         case .reply: return .reply
         case .email: return .mail
         case .calendar: return .event
+        case .screen: return .smartphone
         case .other: return .assistant
         }
     }

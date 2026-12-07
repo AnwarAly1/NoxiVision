@@ -59,6 +59,27 @@ fun Context.openNotificationAccessSettings() {
 /** The app's message listener (`app/.../assistant/MessageListener`), named here so this module needs no app class. */
 private const val NOTIFICATION_LISTENER = "com.noxideus.noxivision.assistant.MessageListener"
 
+/** The app's screen control (`app/.../assistant/ScreenService`). */
+private const val SCREEN_SERVICE = "com.noxideus.noxivision.assistant.ScreenService"
+
+/**
+ * Opens Android's accessibility settings, where the user turns on Noxi Vision's screen control
+ * (its own page needs a permission only Settings has, so the list opens, the entry highlighted
+ * where Settings supports it).
+ */
+fun Context.openAccessibilitySettings() {
+    val component = android.content.ComponentName(packageName, SCREEN_SERVICE).flattenToString()
+    val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        .putExtra(":settings:fragment_args_key", component)
+        .putExtra(":settings:show_fragment_args", android.os.Bundle().apply { putString(":settings:fragment_args_key", component) })
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        startActivity(intent)
+    } catch (e: ActivityNotFoundException) {
+        openAppSettings()
+    }
+}
+
 /** Opens "Alarms and reminders" for this app (Android 12+), so reminders ring on the minute. */
 fun Context.openExactAlarmSettings() {
     if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return openAppSettings()
