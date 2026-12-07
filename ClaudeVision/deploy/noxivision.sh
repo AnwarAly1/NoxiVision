@@ -8,8 +8,10 @@
 #                                       a service's log: noxivision (the supervisor; default), gate, cloudflared
 #   noxivision.sh attach                the Claude session (sign in there once); leave it with Ctrl-b d
 #   noxivision.sh copy-token            the laptop's channel token to the box, file to file
+#   noxivision.sh create-tunnel [name]  the owner pastes a Cloudflare API token; the tunnel, its route,
+#                                       its DNS record and its token on the box (cloudflare-tunnel.py)
 #   noxivision.sh set-tunnel-token [https://name]
-#                                       the owner pastes Cloudflare's tunnel token; the tunnel starts
+#                                       or: the owner pastes a tunnel token from the dashboard
 #   noxivision.sh ask ["text"]          a text message to Claude on the box, and its reply
 #   noxivision.sh restart | stop | start
 #   noxivision.sh rollback              back to the release before the last push
@@ -188,21 +190,10 @@ cmd_copy_token() {
   ready_on "$BOX" || true
 }
 
-# The tunnel's token, from the owner's keyboard to the box's state/cloudflared/token, over SSH's
-# stdin: never on a command line, a screen or this laptop's disk. Then .env turns the tunnel on.
-cmd_set_tunnel_token() {
-  local url=${1:-https://noxivision.osixlab.com} line tok id a b
-  [[ $url =~ ^https://[a-z0-9.-]+$ ]] || die "usage: noxivision.sh set-tunnel-token [https://public-name]"
-  box "test -f $DIR/.env && test -f $DIR/release/gate/Caddyfile" || die "$BOX does not have the tunnel's release yet: noxivision.sh push"
-  [ -t 0 ] || die "run this in a terminal: it reads the token from the keyboard"
-  printf '%s\n' "Cloudflare shows the tunnel's token in an install command (it starts with eyJ)." \
-    "Paste that command, or the token alone. Nothing shows as you paste; then press Enter."
-  printf 'token: '
-  IFS= read -rs line
-  echo
-  [[ $line =~ (eyJ[A-Za-z0-9+/_=-]{40,}) ]] || die "no tunnel token in what was pasted (it starts with eyJ)"
-  tok=${BASH_REMATCH[1]}
-  line=
+# The tunnel's token to the box's state/cloudflared/token, over SSH's stdin: never on a command
+# line, a screen or this laptop's disk. Then .env turns the tunnel on, and it starts.
+install_tunnel_token() {
+  local tok=$1 url=$2 id a b
   id=$(printf '%s' "$tok" | python -I -B -c 'import base64, binascii, json, sys
 s = sys.stdin.read().strip()
 s += "=" * (-len(s) % 4)
@@ -215,9 +206,8 @@ print(d["t"])' 2>/dev/null) || die "that is not a tunnel token"
   printf '%s' "$tok" | box "set -e; cd $DIR; umask 077; mkdir -p state/cloudflared; chmod 700 state/cloudflared
     cat >state/cloudflared/token.new; mv state/cloudflared/token.new state/cloudflared/token"
   a=$(printf '%s' "$tok" | sha256sum | cut -c1-64)
-  tok=
   b=$(box "sha256sum <$DIR/state/cloudflared/token | cut -c1-64")
-  [ "$a" = "$b" ] || die "the token on the box differs from what was pasted"
+  [ "$a" = "$b" ] || die "the token on the box differs from the one given"
   echo "the box has the token of tunnel $id (compared by hash; not shown)"
   set_env "$BOX" COMPOSE_PROFILES tunnel
   set_env "$BOX" NOXIVISION_URL "$url"
@@ -225,6 +215,38 @@ print(d["t"])' 2>/dev/null) || die "that is not a tunnel token"
   echo ".env: the tunnel is on; the phone uses $url; the channel's port is only on the box's 127.0.0.1"
   compose "up -d --build"
   ready_on "$BOX"
+}
+
+needs_tunnel_release() {
+  box "test -f $DIR/.env && test -f $DIR/release/gate/Caddyfile" || die "$BOX does not have the tunnel's release yet: noxivision.sh push"
+  [ -t 0 ] || die "run this in a terminal: it reads a token from the keyboard"
+}
+
+# The owner pastes the tunnel's token (or Cloudflare's install command holding it).
+cmd_set_tunnel_token() {
+  local url=${1:-https://noxivision.osixlab.com} line tok
+  [[ $url =~ ^https://[a-z0-9.-]+$ ]] || die "usage: noxivision.sh set-tunnel-token [https://public-name]"
+  needs_tunnel_release
+  printf '%s\n' "Cloudflare shows the tunnel's token in an install command (it starts with eyJ)." \
+    "Paste that command, or the token alone. Nothing shows as you paste; then press Enter."
+  printf 'token: '
+  IFS= read -rs line
+  echo
+  [[ $line =~ (eyJ[A-Za-z0-9+/_=-]{40,}) ]] || die "no tunnel token in what was pasted (it starts with eyJ)"
+  tok=${BASH_REMATCH[1]}
+  line=
+  install_tunnel_token "$tok" "$url"
+}
+
+# For an owner whose dashboard cannot create tunnels: cloudflare-tunnel.py makes the tunnel, its
+# route and its DNS record with an API token pasted at a hidden prompt, and hands the tunnel's
+# token straight to install_tunnel_token.
+cmd_create_tunnel() {
+  local name=${1:-noxivision.osixlab.com} tok
+  [[ $name =~ ^[a-z0-9-]+(\.[a-z0-9-]+){2,}$ ]] || die "usage: noxivision.sh create-tunnel [public-name]"
+  needs_tunnel_release
+  tok=$(python -I -B "$(dirname "$0")/cloudflare-tunnel.py" "$name") || die "the tunnel is not set up (the reason is above)"
+  install_tunnel_token "$tok" "https://$name"
 }
 
 # Sends a text message as the phone does (POST /message), then waits up to 90 s for Claude's reply
@@ -314,11 +336,12 @@ case ${1:-} in
   attach) ssh -t "${SSH_OPTS[@]}" "$BOX" "docker exec -it -e TERM=xterm-256color noxivision tmux attach -t noxivision" ;;
   copy-token) cmd_copy_token ;;
   set-tunnel-token) shift; cmd_set_tunnel_token "$@" ;;
+  create-tunnel) shift; cmd_create_tunnel "$@" ;;
   ask) shift; cmd_ask "$@" ;;
   restart) compose "restart" ;;
   stop) compose "stop" ;;
   start) compose "up -d" && ready_on "$BOX" ;;
   rollback) cmd_rollback ;;
   move) shift; cmd_move "$@" ;;
-  *) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

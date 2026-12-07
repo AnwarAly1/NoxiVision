@@ -260,7 +260,17 @@ A, B and C 6 were done on 2026-12-06 (§11).
 
 6. **Agent:** commit, then `noxivision.sh push`. Expected: the gate runs beside the channel
    (`noxivision.sh status`), the channel answers on the box, and there is no tunnel yet.
-7. **Owner, in Cloudflare's dashboard**, where NoxForge's standby tunnel is:
+7. **Owner: the tunnel.** Two ways; both end with the tunnel's token on the box.
+   **With the API token** (the owner's dashboard login cannot create tunnels, §11): NoxForge's
+   standby already has a Cloudflare API token with Tunnel Edit and DNS Edit on `osixlab.com`
+   (`CF_API_TOKEN` in `/etc/noxforge-standby/standby.env` on the standby). On the laptop:
+   `ClaudeVision/deploy/noxivision.sh create-tunnel`, then paste that API token (nothing shows).
+   `cloudflare-tunnel.py` creates the tunnel `noxivision` (or finds it) and sets its route to
+   `http://gate:8080` (404 for anything else). It points `noxivision.osixlab.com` at the tunnel
+   with a proxied CNAME, deleting another record of that name only after a yes. Then it hands the
+   tunnel's token to the box as step 8 does. Neither token is shown. If it asks for the zone and
+   account IDs, they are on the domain's Overview page. That replaces step 8.
+   **Or in Cloudflare's dashboard**, for a login that may create tunnels:
    - Create a tunnel of type Cloudflared, named `noxivision`.
    - Don't run the install command it shows. Copy it: it holds the token.
    - Give the tunnel a public hostname: `noxivision` . `osixlab.com`, no path, service type
@@ -438,3 +448,12 @@ friend's gateway.
   channel itself refuses `/token` from the gate, even with `Host: localhost` (403). The session
   restarted and the warning was answered with nobody attached; `ask` got Claude's reply. NoxForge's
   14 containers stayed up. The tunnel is off until its token is set.
+- 2026-12-06 23:48: `https://noxivision.osixlab.com` gave Cloudflare error 525. The owner had
+  made a proxied A record to the friend's public address, which leads to NoxForge's host Caddy
+  (as NoxForge's own site does), and that Caddy has no certificate for the name. The tunnel needs
+  the name as its route instead.
+- 2026-12-07: the owner's dashboard login cannot create tunnels ("No Access" in Zero Trust). The
+  owner chose to use the API token NoxForge's standby already has (Tunnel Edit, DNS Edit on
+  `osixlab.com`): `noxivision.sh create-tunnel` and `cloudflare-tunnel.py`, tested against a fake
+  Cloudflare API (first run, second run changes nothing, record kept on "no", IDs pasted when the
+  token cannot list zones, wrong token, no token in any message).
