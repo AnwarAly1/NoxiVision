@@ -106,6 +106,8 @@ data class StoredAssistant(
     val announceMessages: Boolean = false,
     val mutedApps: List<String> = emptyList(),
     val alwaysAllowed: List<String> = emptyList(),
+    /** 2026-12-07: what the user asked Claude to remember, oldest first. */
+    val memory: List<String> = emptyList(),
 )
 
 object StoredSettingsSerializer : Serializer<StoredSettings> {

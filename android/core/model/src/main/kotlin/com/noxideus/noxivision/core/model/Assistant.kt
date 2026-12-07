@@ -107,11 +107,13 @@ object Assistant {
     const val RECORD_VIDEO = "record_video"
     const val READ_SCREEN = "read_screen"
     const val SCREEN_ACTION = "screen_action"
+    const val REMEMBER = "remember"
+    const val FORGET = "forget"
 
     /** What Android offers (the `hello` frame); iOS has no messages and no screen. */
     val ANDROID_ACTIONS = listOf(
         FIND_CONTACT, CALL, SEND_TEXT, SET_REMINDER, MEDIA, LIST_MESSAGES, REPLY_MESSAGE,
-        OPEN_APP, PLAY_MUSIC, TAKE_PHOTO, RECORD_VIDEO, READ_SCREEN, SCREEN_ACTION,
+        OPEN_APP, PLAY_MUSIC, TAKE_PHOTO, RECORD_VIDEO, READ_SCREEN, SCREEN_ACTION, REMEMBER, FORGET,
     )
 
     /** The label of the other way to call or text someone. */
@@ -372,6 +374,12 @@ sealed interface PhoneAction {
 
     data class ReplyMessage(val messageId: String, val text: String) : PhoneAction
 
+    /** A note for Claude's [Memory], kept across sessions. */
+    data class Remember(val note: String) : PhoneAction
+
+    /** A note to take out of Claude's [Memory]: its words, or a part of them. */
+    data class Forget(val note: String) : PhoneAction
+
     /** The action, or why it cannot run (the text goes back to Claude). */
     sealed interface Parsed {
         data class Ok(val action: PhoneAction) : Parsed
@@ -417,6 +425,8 @@ sealed interface PhoneAction {
                     else -> Parsed.Invalid("'command' is \"start\" or \"stop\"")
                 }
                 Assistant.READ_SCREEN -> Parsed.Ok(ReadScreen)
+                Assistant.REMEMBER -> arg("note")?.let { Parsed.Ok(Remember(it)) } ?: missing("note")
+                Assistant.FORGET -> arg("note")?.let { Parsed.Ok(Forget(it)) } ?: missing("note")
                 Assistant.SCREEN_ACTION -> {
                     val wire = arg("action")?.lowercase(Locale.ROOT)
                     val gesture = ScreenGesture.entries.firstOrNull { it.wire == wire }
@@ -663,4 +673,6 @@ data class AssistantSettings(
     val mutedApps: Set<String> = emptySet(),
     /** Tools that read, answered "Always allow": their prompts are allowed without asking. */
     val alwaysAllowed: Set<String> = emptySet(),
+    /** What the user asked Claude to remember, oldest first ([Memory]). */
+    val memory: List<String> = emptyList(),
 )

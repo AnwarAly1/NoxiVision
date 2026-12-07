@@ -147,7 +147,7 @@ class SettingsScreenshotTest {
                 exactReminders = false,
                 deviceId = "3f9a1c2e7b5d40aa91c0e2f4d6b8a1c3",
             ),
-            AssistantActions({}, {}, { _, _ -> }, {}),
+            AssistantActions({}, {}, { _, _ -> }, {}, {}),
         )
     }
 

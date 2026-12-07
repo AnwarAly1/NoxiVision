@@ -25,6 +25,7 @@ import com.noxideus.noxivision.core.model.ModesState
 import com.noxideus.noxivision.core.model.VisionMode
 import com.noxideus.noxivision.core.model.NetworkMonitor
 import com.noxideus.noxivision.core.model.Notice
+import com.noxideus.noxivision.core.model.PhoneProfile
 import com.noxideus.noxivision.core.model.PermissionChecker
 import com.noxideus.noxivision.core.model.ServerEndpoint
 import com.noxideus.noxivision.core.model.ServerSettings
@@ -110,6 +111,13 @@ class FakeTransport : SessionTransport {
     override fun sendNotice(notice: Notice): Boolean {
         assistantFrames += "notice ${notice.id}"
         return true
+    }
+
+    /** The last profile set, as `hello` would carry it. */
+    var lastProfile: PhoneProfile? = null
+
+    override fun setProfile(profile: PhoneProfile) {
+        lastProfile = profile
     }
 }
 

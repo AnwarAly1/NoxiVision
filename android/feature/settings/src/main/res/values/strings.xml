@@ -297,6 +297,10 @@
     <string name="settings_assistant_always_none">Nothing yet</string>
     <string name="settings_assistant_always_forget">Ask again for %1$s</string>
     <string name="settings_assistant_always_help">Tools that only read, such as searching your email, can be allowed for good from their confirmation. Anything that sends, creates or changes always asks.</string>
+    <string name="settings_assistant_memory">Memory</string>
+    <string name="settings_assistant_memory_none">Nothing yet</string>
+    <string name="settings_assistant_memory_forget">Forget “%1$s”</string>
+    <string name="settings_assistant_memory_help">What you asked Claude to remember, such as the app you play music in. Claude is given these at the start of every session. Say “remember that…” or “forget that…”, or remove a note here.</string>
     <string name="settings_assistant_accounts">Email and calendar</string>
     <string name="settings_assistant_connectors">Gmail and Google Calendar</string>
     <string name="settings_assistant_connectors_short">Connected on claude.ai, under Settings, Connectors</string>

@@ -4,7 +4,9 @@ import com.google.common.truth.Truth.assertThat
 import com.noxideus.noxivision.core.model.ConfirmField
 import com.noxideus.noxivision.core.model.ConfirmPrompt
 import com.noxideus.noxivision.core.model.FrameSourceType
+import com.noxideus.noxivision.core.model.InstalledApp
 import com.noxideus.noxivision.core.model.Notice
+import com.noxideus.noxivision.core.model.PhoneProfile
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -171,5 +173,18 @@ class ChannelCodecTest {
         assertThat(obj(PhoneFrame.NoticeFrame(Notice("m1", "WhatsApp", "Ali", "hi")))).isEqualTo(
             mapOf("type" to "\"notice\"", "id" to "\"m1\"", "app" to "\"WhatsApp\"", "sender" to "\"Ali\"", "text" to "\"hi\""),
         )
+    }
+
+    @Test
+    fun `hello tells the server the phone, its apps and the user's notes`() {
+        val profile = PhoneProfile(
+            device = "Google Pixel 9, Android 17",
+            apps = listOf(InstalledApp("WA Business", "com.whatsapp.w4b", listOf("WhatsApp Business")), InstalledApp("Spotify", "com.spotify.music", music = true)),
+            memory = listOf("Play music in Spotify"),
+        )
+        val json = Json.parseToJsonElement(ChannelCodec.encode(PhoneFrame.Hello("android", listOf("open_app"), profile))).jsonObject
+        assertThat(json["device"]?.jsonPrimitive?.content).isEqualTo("Google Pixel 9, Android 17")
+        assertThat(json["apps"].toString()).isEqualTo("""[{"name":"WA Business","aka":["WhatsApp Business"]},{"name":"Spotify","music":true}]""")
+        assertThat(json["memory"].toString()).isEqualTo("""["Play music in Spotify"]""")
     }
 }

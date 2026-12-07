@@ -9,7 +9,12 @@ import {
   isNotice,
   isPermissionRequest,
   noticeContent,
+  phoneContext,
+  profileOf,
+  RETELL_MESSAGES,
+  RETELL_MS,
   PHONE_TOOLS,
+  PHONE_TOOL_NAMES,
   words,
 } from './assistant.ts'
 
@@ -126,5 +131,58 @@ describe('notices', () => {
 
   test('incomplete notices are refused', () => {
     expect(isNotice({ type: 'notice', id: 'n1', app: 'X', sender: 'Y' })).toBe(false)
+  })
+})
+
+describe('the phone, told to Claude', () => {
+  const hello = {
+    type: 'hello',
+    platform: 'android',
+    device: 'Google Pixel 9, Android 17',
+    apps: [
+      { name: 'WA Business', aka: ['WhatsApp Business'] },
+      { name: 'YT Music ReVanced', aka: ['YouTube Music'], music: true },
+      { name: '' },
+      'junk',
+    ],
+    memory: ['Play music in YT Music ReVanced', 42],
+  }
+
+  test('the profile keeps names, other names and music apps, and drops the rest', () => {
+    const profile = profileOf(hello)
+    expect(profile.device).toBe('Google Pixel 9, Android 17')
+    expect(profile.apps).toEqual([
+      { name: 'WA Business', aka: ['WhatsApp Business'] },
+      { name: 'YT Music ReVanced', aka: ['YouTube Music'], music: true },
+    ])
+    expect(profile.memory).toEqual(['Play music in YT Music ReVanced'])
+  })
+
+  test('[Phone] and [Memory] go once, then again only when they change or are due', () => {
+    const profile = profileOf(hello)
+    const first = phoneContext(profile, { messages: 0, at: 0 }, 1_000)
+    expect(first.text).toContain("[Phone] The user's phone: Android, Google Pixel 9, Android 17.")
+    expect(first.text).toContain('WA Business (WhatsApp Business); YT Music ReVanced (YouTube Music) [music]')
+    expect(first.text).toContain('[Memory] What the user asked you to remember')
+    expect(first.text).toContain('- Play music in YT Music ReVanced')
+
+    const second = phoneContext(profile, first.told, 2_000)
+    expect(second.text).toBe('')
+
+    const changed = phoneContext({ ...profile, memory: [] }, second.told, 3_000)
+    expect(changed.text.startsWith('[Memory] Nothing yet.')).toBe(true)
+    expect(changed.text).not.toContain('[Phone]')
+
+    const many = phoneContext(profile, { ...first.told, messages: RETELL_MESSAGES }, 4_000)
+    expect(many.text).toContain('[Phone]')
+    expect(many.text).toContain('[Memory]')
+    const late = phoneContext(profile, { ...first.told, at: 1_000 }, 1_000 + RETELL_MS)
+    expect(late.text).toContain('[Phone]')
+  })
+
+  test('remember and forget are phone tools; play_music may wait for the app to play', () => {
+    expect(PHONE_TOOL_NAMES.has('remember')).toBe(true)
+    expect(PHONE_TOOL_NAMES.has('forget')).toBe(true)
+    expect(actionTimeout('play_music')).toBeGreaterThan(actionTimeout('open_app'))
   })
 })

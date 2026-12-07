@@ -11,44 +11,226 @@ import kotlinx.coroutines.flow.StateFlow
 
 // ── Apps ───────────────────────────────────────────────────────────────────────────────────────
 
-/** Apps on the phone, opened by the name the user says. */
-interface AppLauncher {
-    /** Opens the app whose name matches [name] best; the outcome names it, or the close names when none matches. */
-    fun open(name: String, appVisible: Boolean): ActionOutcome
+/** An app on the phone, by the names the user and Claude give it. */
+data class InstalledApp(
+    /** Its name under its icon ("WA Business"). */
+    val label: String,
+    val packageName: String,
+    /** The names people say for it, when they differ from [label] ("WhatsApp Business"). */
+    val aliases: List<String> = emptyList(),
+    /** A music app that takes a search from other apps (play_music). */
+    val music: Boolean = false,
+)
 
-    /**
-     * Asks a music app to find [query] and play it (Android's "play from search", as an assistant
-     * does): [app] by name, else the one the user uses for music.
-     */
-    fun playMusic(query: String, app: String?, appVisible: Boolean): ActionOutcome
+/** The app a name means: one, several equally (the user picks), or none. */
+sealed interface AppMatch {
+    data class One(val app: InstalledApp) : AppMatch
+
+    data class Several(val apps: List<InstalledApp>) : AppMatch
+
+    data object None : AppMatch
 }
 
-/** Matching a spoken app name to the apps' own names. */
+/**
+ * Apps on the phone: the list Claude is given (so it names them as they are), opened by name, and
+ * music asked of a music app.
+ */
+interface AppLauncher {
+    /** The phone's apps, kept up to date as apps are installed and removed. Empty until first read. */
+    val apps: StateFlow<List<InstalledApp>>
+
+    /** The phone's make and model, for Claude ("Google Pixel 9, Android 17"). */
+    val phoneName: String
+
+    /** Opens the app [name] means; when several could be meant, or none, it says which there are. */
+    suspend fun open(name: String, appVisible: Boolean): ActionOutcome
+
+    /**
+     * Finds [query] in a music app and plays it, as an assistant does: [app] by name, else the
+     * usual one. The outcome says what plays, when the phone can tell.
+     */
+    suspend fun playMusic(query: String, app: String?, appVisible: Boolean): ActionOutcome
+}
+
+/**
+ * Matching a name to the phone's apps. Every word said must be in the app's name, so "WhatsApp
+ * Business" is never "WhatsApp" and "YouTube Music" never "YouTube"; an app's other names count
+ * ([KnownApps]), and "YT", "WA", "insta" are said for the full words.
+ */
 object AppNames {
     /** "my gmail app", "Gmail", "g mail" all give "gmail". */
-    fun key(name: String): String = Normalizer.normalize(name, Normalizer.Form.NFKD)
+    fun key(name: String): String = words(name).joinToString("")
+
+    /** The name's words, lowercased, without accents or "my … app", short forms written out. */
+    fun words(name: String): List<String> = Normalizer.normalize(name, Normalizer.Form.NFKD)
         .replace(Regex("\\p{M}+"), "")
         .lowercase(Locale.ROOT)
-        .replace(Regex("\\b(my|the|app|application|appli|l'appli|open)\\b"), " ")
-        .replace(Regex("[^\\p{L}\\p{N}]+"), "")
+        .split(Regex("[^\\p{L}\\p{N}]+"))
+        .filter { it.isNotEmpty() && it !in FILLERS }
+        .map { SHORT_FORMS[it] ?: it }
 
     /**
-     * The best of [labels] for [spoken]: the same name, then one that starts with it, then one that
-     * contains it, the shortest first ("Maps" finds "Maps" before "Maps Go"). Null when none does.
+     * The app [spoken] means among [apps]. An app's own name counts a little more than its other
+     * names, and the fewer words it has beyond those said, the better. Two apps as good: [AppMatch.Several].
      */
-    fun best(spoken: String, labels: Collection<String>): String? {
-        val wanted = key(spoken)
-        if (wanted.isEmpty()) return null
-        val keyed = labels.map { it to key(it) }.filter { it.second.isNotEmpty() }
-        return keyed.filter { it.second == wanted }.minByOrNull { it.first.length }?.first
-            ?: keyed.filter { it.second.startsWith(wanted) }.minByOrNull { it.second.length }?.first
-            ?: keyed.filter { wanted.length >= MIN_CONTAINED && wanted in it.second }.minByOrNull { it.second.length }?.first
-            ?: keyed.filter { it.second.length >= MIN_CONTAINED && it.second in wanted }.maxByOrNull { it.second.length }?.first
+    fun match(spoken: String, apps: Collection<InstalledApp>): AppMatch {
+        apps.firstOrNull { it.packageName.equals(spoken.trim(), ignoreCase = true) }?.let { return AppMatch.One(it) }
+        val said = words(spoken)
+        if (said.isEmpty()) return AppMatch.None
+        val scored = apps.mapNotNull { app ->
+            val score = (listOf(app.label to 0) + app.aliases.map { it to ALIAS_PENALTY })
+                .mapNotNull { (name, penalty) -> score(said, words(name))?.minus(penalty) }
+                .maxOrNull()
+            score?.let { app to it }
+        }
+        val top = scored.maxOfOrNull { it.second } ?: return AppMatch.None
+        val best = scored.filter { it.second == top }.map { it.first }.distinctBy { it.packageName }
+        return if (best.size == 1) AppMatch.One(best[0]) else AppMatch.Several(best.sortedBy { it.label })
     }
 
-    /** "ma" is in too many names to mean one. */
-    private const val MIN_CONTAINED = 3
+    /** How well [name] is what was [said], or null when it is not. */
+    private fun score(said: List<String>, name: List<String>): Int? {
+        if (name.isEmpty()) return null
+        if (said.joinToString("") == name.joinToString("")) return EXACT
+        val unused = name.toMutableList()
+        var fuzzy = 0
+        for (word in said) {
+            val found = unused.firstOrNull { it == word }
+                ?: unused.firstOrNull { word.length >= MIN_PREFIX && it.startsWith(word) }
+                ?: unused.firstOrNull { close(word, it) }?.also { fuzzy++ }
+            if (found != null) unused.remove(found) else return inside(said, name)
+        }
+        return ALL_SAID - EXTRA_WORD * unused.size - FUZZY * fuzzy
+    }
+
+    /** The name is a part of what was said ("Maps" in "Maps directions"): weaker than any match of all. */
+    private fun inside(said: List<String>, name: List<String>): Int? =
+        if (name.all { it in said }) NAME_INSIDE - EXTRA_WORD * (said.size - name.size) else null
+
+    /** A word misheard by a letter or two ("advanced" for "revanced"). */
+    private fun close(a: String, b: String): Boolean {
+        val longest = maxOf(a.length, b.length)
+        if (minOf(a.length, b.length) < MIN_FUZZY) return false
+        return editDistance(a, b) <= if (longest >= LONG_WORD) 2 else 1
+    }
+
+    private fun editDistance(a: String, b: String): Int {
+        var previous = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val current = IntArray(b.length + 1)
+            current[0] = i
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                current[j] = minOf(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
+            }
+            previous = current
+        }
+        return previous[b.length]
+    }
+
+    private val FILLERS = setOf("my", "the", "app", "application", "appli", "open", "l")
+    private val SHORT_FORMS = mapOf(
+        "yt" to "youtube", "wa" to "whatsapp", "fb" to "facebook", "ig" to "instagram", "insta" to "instagram",
+        "msg" to "messages", "msgs" to "messages",
+    )
+    private const val EXACT = 100
+    private const val ALL_SAID = 80
+    private const val NAME_INSIDE = 40
+    private const val EXTRA_WORD = 5
+    private const val FUZZY = 3
+    private const val ALIAS_PENALTY = 2
+    private const val MIN_PREFIX = 3
+    private const val MIN_FUZZY = 5
+    private const val LONG_WORD = 7
 }
+
+/** The names people say for well-known apps whose icon says something else, by package. */
+object KnownApps {
+    private val NAMES = mapOf(
+        "com.whatsapp.w4b" to listOf("WhatsApp Business"),
+        "com.google.android.apps.youtube.music" to listOf("YouTube Music"),
+        "app.revanced.android.apps.youtube.music" to listOf("YouTube Music", "YouTube Music ReVanced"),
+        "com.google.android.youtube" to listOf("YouTube"),
+        "app.revanced.android.youtube" to listOf("YouTube", "YouTube ReVanced"),
+        "com.google.android.gm" to listOf("Gmail"),
+        "com.twitter.android" to listOf("X", "Twitter"),
+        "com.facebook.orca" to listOf("Messenger"),
+        "com.facebook.stella" to listOf("Meta AI", "Meta View"),
+        "com.google.android.apps.maps" to listOf("Google Maps"),
+        "com.android.chrome" to listOf("Chrome"),
+        "com.sec.android.app.sbrowser" to listOf("Samsung Internet"),
+        "com.google.android.apps.photos" to listOf("Google Photos"),
+        "com.samsung.android.messaging" to listOf("Samsung Messages"),
+        "com.google.android.apps.messaging" to listOf("Google Messages"),
+        "com.android.vending" to listOf("Play Store"),
+        "com.sec.android.app.clockpackage" to listOf("Alarm"),
+        "com.google.android.calendar" to listOf("Google Calendar"),
+        "com.samsung.android.calendar" to listOf("Samsung Calendar"),
+        "com.samsung.android.app.notes" to listOf("Samsung Notes"),
+    )
+
+    /** [packageName]'s other names, without those [label] already says. */
+    fun aliases(packageName: String, label: String): List<String> =
+        NAMES[packageName].orEmpty().filter { AppNames.key(it) != AppNames.key(label) }
+}
+
+// ── Memory ─────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * What the user asked Claude to remember (remember, forget): notes kept on the phone, given to
+ * Claude in every session, and listed in Settings → Assistant, where the user can delete them.
+ */
+object Memory {
+    const val MAX_NOTES = 60
+    const val MAX_CHARS = 300
+
+    /** The notes after a change, and what to tell Claude; or why nothing changed. */
+    sealed interface Change {
+        data class Done(val notes: List<String>, val text: String) : Change
+
+        data class Refused(val text: String) : Change
+    }
+
+    fun remember(notes: List<String>, note: String): Change {
+        val clean = note.trim().replace(Regex("\\s+"), " ")
+        return when {
+            clean.isEmpty() -> Change.Refused("Nothing to remember.")
+            clean.length > MAX_CHARS -> Change.Refused("Too long to remember: say it in one sentence (at most $MAX_CHARS characters).")
+            notes.any { it.equals(clean, ignoreCase = true) } -> Change.Done(notes, "Already remembered.\n${list(notes)}")
+            notes.size >= MAX_NOTES -> Change.Refused("Memory is full ($MAX_NOTES notes): forget one first.\n${list(notes)}")
+            else -> (notes + clean).let { Change.Done(it, "Remembered.\n${list(it)}") }
+        }
+    }
+
+    /** Forgets the note [note] is, or the one it is part of; several: none, and Claude asks which. */
+    fun forget(notes: List<String>, note: String): Change {
+        val wanted = note.trim()
+        if (wanted.isEmpty()) return Change.Refused("Which note? Give its words.")
+        val exact = notes.filter { it.equals(wanted, ignoreCase = true) }
+        val found = exact.ifEmpty {
+            val key = AppNames.key(wanted)
+            if (key.length < MIN_PART) emptyList() else notes.filter { AppNames.key(it).contains(key) || key.contains(AppNames.key(it)) }
+        }
+        return when (found.size) {
+            0 -> Change.Refused("No note like that.\n${list(notes)}")
+            1 -> (notes - found[0]).let { Change.Done(it, "Forgotten: \"${found[0]}\".\n${list(it)}") }
+            else -> Change.Refused("Several notes are like that: ${found.joinToString(" / ") { "\"$it\"" }}. Give the words of one.")
+        }
+    }
+
+    /** The notes as Claude sees them after a change. */
+    fun list(notes: List<String>): String =
+        if (notes.isEmpty()) "Memory is empty." else "Memory now:\n" + notes.joinToString("\n") { "- $it" }
+
+    private const val MIN_PART = 4
+}
+
+/** The phone as Claude is told about it, again on each change (PROTOCOL.md §1.8, `hello`). */
+data class PhoneProfile(
+    val device: String,
+    val apps: List<InstalledApp>,
+    val memory: List<String>,
+)
 
 // ── The screen ─────────────────────────────────────────────────────────────────────────────────
 

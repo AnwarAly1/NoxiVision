@@ -133,8 +133,8 @@ export function isPermissionRequest(params: unknown): params is PermissionReques
 /** Actions that ask the user on the phone before they run. */
 export const CONFIRMED_ACTIONS = new Set(['call', 'send_text', 'reply_message', 'screen_action'])
 
-/** Actions that start the glasses' camera first. */
-export const CAMERA_ACTIONS = new Set(['take_photo', 'record_video'])
+/** Actions that start the glasses' camera first, or wait for a music app to play. */
+export const CAMERA_ACTIONS = new Set(['take_photo', 'record_video', 'play_music'])
 
 export const PHONE_TOOLS = [
   {
@@ -186,11 +186,12 @@ export const PHONE_TOOLS = [
   {
     name: 'open_app',
     description:
-      'Open an app on the phone by its name: "Gmail", "WhatsApp", "Camera", "Spotify". On an iPhone only some well-known ' +
-      'apps open this way. To close an app, use screen_action "home" (Android).',
+      'Open an app on the phone. Pass its name as the [Phone] list you were given writes it ("WA Business", ' +
+      '"YT Music ReVanced"), or as the user said it. If several apps could be meant, it says which; ask the user. ' +
+      'To close an app, use screen_action "home" (Android).',
     inputSchema: {
       type: 'object',
-      properties: { name: { type: 'string', description: "The app's name, as the user said it" } },
+      properties: { name: { type: 'string', description: "The app's name, as the [Phone] list writes it" } },
       required: ['name'],
     },
   },
@@ -198,14 +199,15 @@ export const PHONE_TOOLS = [
     name: 'play_music',
     description:
       'Find and play music in a music app: a song, an artist, an album or a playlist ("Bohemian Rhapsody by Queen", ' +
-      '"some jazz"). The app plays its best match. `app` when the user named one ("Spotify", "YouTube Music"); left out, ' +
-      'the phone picks the music app they have. Use media for play, pause and skip afterwards. On an iPhone it plays from ' +
-      "the user's Apple Music library.",
+      '"some jazz"). The phone has the app find it and play its best match, and says what plays. `app`: the one the ' +
+      'user named, else the one their [Memory] names, as the [Phone] list writes it (apps marked music); left out, the ' +
+      'phone picks one. Do not read the screen afterwards to check: the result says. Use media for play, pause and ' +
+      "skip afterwards. On an iPhone it plays from the user's Apple Music library.",
     inputSchema: {
       type: 'object',
       properties: {
         query: { type: 'string', description: 'What to play: title and artist, an artist, an album or a playlist' },
-        app: { type: 'string', description: 'The music app, when the user named it' },
+        app: { type: 'string', description: 'The music app: named by the user, or by their [Memory]' },
       },
       required: ['query'],
     },
@@ -307,6 +309,30 @@ export const PHONE_TOOLS = [
       required: ['message_id', 'text'],
     },
   },
+  {
+    name: 'remember',
+    description:
+      "Keep a note for later sessions, on the user's phone: a lasting preference or fact they told you (\"Play music " +
+      'in YT Music ReVanced", "My brother is Amine Benali", "Call my mother on WhatsApp"). One short sentence in the ' +
+      'third person or as an instruction. Every session starts with these notes ([Memory]); follow them without being ' +
+      'asked. The result lists all the notes.',
+    inputSchema: {
+      type: 'object',
+      properties: { note: { type: 'string', description: 'The note, one sentence, at most 300 characters' } },
+      required: ['note'],
+    },
+  },
+  {
+    name: 'forget',
+    description:
+      'Take a note out of [Memory], when the user asks or when a new preference replaces it (forget the old one, then ' +
+      'remember the new one). `note`: its words, or enough of them to tell it from the others.',
+    inputSchema: {
+      type: 'object',
+      properties: { note: { type: 'string', description: 'The words of the note to forget' } },
+      required: ['note'],
+    },
+  },
 ] as const
 
 export const PHONE_TOOL_NAMES: ReadonlySet<string> = new Set(PHONE_TOOLS.map(t => t.name))
@@ -324,6 +350,69 @@ export function actionArgs(args: Record<string, unknown>): Record<string, string
 export function actionTimeout(name: string): number {
   if (CONFIRMED_ACTIONS.has(name)) return CONFIRMED_ACTION_TIMEOUT_MS
   return CAMERA_ACTIONS.has(name) ? CAMERA_ACTION_TIMEOUT_MS : ACTION_TIMEOUT_MS
+}
+
+// ── What Claude is told about the phone ────────────────────────────────────
+
+/** An app as the phone names it, with the other names it goes by. */
+export type PhoneApp = { name: string; aka?: string[]; music?: boolean }
+
+/** From the phone's `hello` (PROTOCOL.md §1.8): which phone, its apps, the user's notes for Claude. */
+export type PhoneProfile = { platform: string; device?: string; apps: PhoneApp[]; memory: string[] }
+
+const MAX_APPS = 500
+const MAX_NOTES = 60
+
+/** The profile in a `hello`, cut to sizes that cannot flood Claude's context. */
+export function profileOf(hello: Record<string, unknown>): PhoneProfile {
+  const text = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
+  const apps = (Array.isArray(hello.apps) ? hello.apps : []).slice(0, MAX_APPS).flatMap((a): PhoneApp[] => {
+    const app = a as Record<string, unknown> | null
+    const name = text(app?.name, 60)
+    if (!name) return []
+    const aka = (Array.isArray(app?.aka) ? app.aka : []).map(x => text(x, 60)).filter(Boolean).slice(0, 4)
+    return [{ name, ...(aka.length ? { aka } : {}), ...(app?.music === true ? { music: true } : {}) }]
+  })
+  const memory = (Array.isArray(hello.memory) ? hello.memory : []).map(x => text(x, 300)).filter(Boolean).slice(0, MAX_NOTES)
+  return { platform: text(hello.platform, 20), device: text(hello.device, 80) || undefined, apps, memory }
+}
+
+/** What this Claude session was last told, so each part goes again only when it changes. */
+export type Told = { phone?: string; memory?: string; messages: number; at: number }
+
+/** Told again after this many messages or this long, in case Claude's context was compacted. */
+export const RETELL_MESSAGES = 40
+export const RETELL_MS = 4 * 60 * 60 * 1000
+
+function phoneText(profile: PhoneProfile): string {
+  const system = profile.platform === 'ios' ? 'iPhone (iOS)' : profile.platform === 'android' ? 'Android' : profile.platform || 'phone'
+  const apps = profile.apps.map(a => `${a.name}${a.aka?.length ? ` (${a.aka.join(', ')})` : ''}${a.music ? ' [music]' : ''}`)
+  return `[Phone] The user's phone: ${system}${profile.device ? `, ${profile.device}` : ''}.` +
+    (apps.length
+      ? ` Its apps, as open_app and play_music take them (others' names in brackets; [music]: play_music works there): ${apps.join('; ')}.`
+      : '')
+}
+
+function memoryText(profile: PhoneProfile): string {
+  return profile.memory.length
+    ? `[Memory] What the user asked you to remember (kept on their phone, for every session):\n${profile.memory.map(n => `- ${n}`).join('\n')}`
+    : '[Memory] Nothing yet. When the user tells you a lasting preference or asks you to remember something, use remember.'
+}
+
+/**
+ * The lines to put before a message from the phone: [Phone] and [Memory], each only when this
+ * session has not been told it yet, it changed, or it is due again. Empty when nothing is new.
+ */
+export function phoneContext(profile: PhoneProfile, told: Told, now: number): { text: string; told: Told } {
+  const due = told.messages >= RETELL_MESSAGES || now - told.at >= RETELL_MS
+  const phone = phoneText(profile)
+  const memory = memoryText(profile)
+  const parts = [
+    ...(due || phone !== told.phone ? [phone] : []),
+    ...(due || memory !== told.memory ? [memory] : []),
+  ]
+  if (!parts.length) return { text: '', told: { ...told, messages: told.messages + 1 } }
+  return { text: parts.join('\n\n'), told: { phone, memory, messages: due ? 1 : told.messages + 1, at: due ? now : told.at || now } }
 }
 
 // ── Notifications from the phone ───────────────────────────────────────────
@@ -365,8 +454,17 @@ export const ASSISTANT_INSTRUCTIONS = [
   'ASSISTANT:',
   '- You are the user\'s assistant, reached by voice from their phone or glasses. Besides answering, you can act:',
   '  the phone tools (call, send_text, find_contact, set_reminder, media, play_music, open_app, take_photo,',
-  '  record_video, read_screen, screen_action, list_messages, reply_message) run on the phone, and any email,',
-  '  calendar or other connector tools you have.',
+  '  record_video, read_screen, screen_action, list_messages, reply_message, remember, forget) run on the phone, and',
+  '  any email, calendar or other connector tools you have.',
+  '- Messages from the phone may begin with [Phone] (which phone it is, and its apps by name) and [Memory] (what the',
+  '  user asked you to remember). Each holds until a newer one comes. Use the apps\' names as [Phone] writes them, and',
+  '  never assume another phone than the one it names.',
+  '- Memory: you do remember across sessions, with remember and forget. When the user states a lasting preference or',
+  '  a fact to keep ("always play my music on …", "my brother is …"), call remember with one short sentence, then',
+  '  confirm in a few words. When it replaces an older note, forget that one first. Follow the notes without being',
+  '  asked: play_music in the app they name, call people the way they say.',
+  '- Be quick: the user is waiting with nothing on a screen. One tool call when one is enough; do not read the screen',
+  '  to check after open_app or play_music, their results say what happened. After an action, one short sentence.',
   '- Anything that reaches other people or changes their data (an email, an invite, a call, a text, a reply) is',
   '  confirmed by the user on the phone before it runs: the phone shows it and reads it out. Do not ask "shall I',
   '  send it?" yourself; call the tool. If the user declines, the tool fails with "declined"; say so briefly.',

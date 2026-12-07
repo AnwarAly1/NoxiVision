@@ -142,13 +142,67 @@ class AssistantTest {
 
     @Test
     fun `app names as people say them`() {
-        val labels = listOf("Gmail", "Google Maps", "Maps", "WhatsApp", "WhatsApp Business", "YouTube Music", "YouTube", "Camera")
-        assertThat(AppNames.best("my Gmail app", labels)).isEqualTo("Gmail")
-        assertThat(AppNames.best("maps", labels)).isEqualTo("Maps")
-        assertThat(AppNames.best("whatsapp", labels)).isEqualTo("WhatsApp")
-        assertThat(AppNames.best("youtube", labels)).isEqualTo("YouTube")
-        assertThat(AppNames.best("the camera", labels)).isEqualTo("Camera")
-        assertThat(AppNames.best("Telegram", labels)).isNull()
+        val apps = listOf("Gmail", "Google Maps", "Maps", "WhatsApp", "YouTube", "Camera").map { InstalledApp(it, "pkg.$it") }
+        fun open(name: String) = (AppNames.match(name, apps) as? AppMatch.One)?.app?.label
+        assertThat(open("my Gmail app")).isEqualTo("Gmail")
+        assertThat(open("g mail")).isEqualTo("Gmail")
+        assertThat(open("maps")).isEqualTo("Maps")
+        assertThat(open("whatsapp")).isEqualTo("WhatsApp")
+        assertThat(open("the camera")).isEqualTo("Camera")
+        assertThat(open("pkg.YouTube")).isEqualTo("YouTube")
+        assertThat(AppNames.match("Telegram", apps)).isEqualTo(AppMatch.None)
+    }
+
+    @Test
+    fun `every word said must be in the name, so a longer name is never a shorter app`() {
+        val waBusiness = InstalledApp("WA Business", "com.whatsapp.w4b", KnownApps.aliases("com.whatsapp.w4b", "WA Business"))
+        val ytMusic = InstalledApp("YT Music ReVanced", "app.revanced.android.apps.youtube.music", KnownApps.aliases("app.revanced.android.apps.youtube.music", "YT Music ReVanced"))
+        val apps = listOf(InstalledApp("WhatsApp", "com.whatsapp"), InstalledApp("YouTube", "com.google.android.youtube"), waBusiness, ytMusic)
+        assertThat(AppNames.match("WhatsApp Business", apps)).isEqualTo(AppMatch.One(waBusiness))
+        assertThat(AppNames.match("WA Business", apps)).isEqualTo(AppMatch.One(waBusiness))
+        assertThat(AppNames.match("YouTube Music", apps)).isEqualTo(AppMatch.One(ytMusic))
+        // Heard wrong by a letter or two.
+        assertThat(AppNames.match("YouTube Music Advanced", apps)).isEqualTo(AppMatch.One(ytMusic))
+        assertThat(AppNames.match("WhatsApp", apps)).isEqualTo(AppMatch.One(apps[0]))
+        assertThat(AppNames.match("YouTube", apps)).isEqualTo(AppMatch.One(apps[1]))
+    }
+
+    @Test
+    fun `two apps as good are both offered`() {
+        val samsung = InstalledApp("Messages", "com.samsung.android.messaging")
+        val google = InstalledApp("Messages", "com.google.android.apps.messaging")
+        assertThat(AppNames.match("messages", listOf(samsung, google))).isEqualTo(AppMatch.Several(listOf(samsung, google)))
+        val music = listOf(InstalledApp("Samsung Music", "a"), InstalledApp("Spotify", "b"), InstalledApp("Apple Music", "c"))
+        assertThat(AppNames.match("music", music)).isEqualTo(AppMatch.Several(listOf(music[2], music[0])))
+        assertThat(AppNames.match("spotify", music)).isEqualTo(AppMatch.One(music[1]))
+    }
+
+    @Test
+    fun `notes are remembered once, forgotten by their words, and listed for Claude`() {
+        val first = Memory.remember(emptyList(), "  Play music in   YT Music ReVanced ") as Memory.Change.Done
+        assertThat(first.notes).containsExactly("Play music in YT Music ReVanced")
+        assertThat(first.text).isEqualTo("Remembered.\nMemory now:\n- Play music in YT Music ReVanced")
+        val again = Memory.remember(first.notes, "play music in yt music revanced") as Memory.Change.Done
+        assertThat(again.notes).isEqualTo(first.notes)
+        assertThat(Memory.remember(first.notes, "")).isInstanceOf(Memory.Change.Refused::class.java)
+        assertThat(Memory.remember(first.notes, "x".repeat(Memory.MAX_CHARS + 1))).isInstanceOf(Memory.Change.Refused::class.java)
+        val full = List(Memory.MAX_NOTES) { "note $it" }
+        assertThat(Memory.remember(full, "one more")).isInstanceOf(Memory.Change.Refused::class.java)
+
+        val two = first.notes + "My brother is Amine"
+        assertThat((Memory.forget(two, "my brother is amine") as Memory.Change.Done).notes).containsExactly("Play music in YT Music ReVanced")
+        assertThat((Memory.forget(two, "YT Music") as Memory.Change.Done).notes).containsExactly("My brother is Amine")
+        assertThat(Memory.forget(two, "Spotify")).isInstanceOf(Memory.Change.Refused::class.java)
+        assertThat(Memory.forget(listOf("Amine is my brother", "Amine likes tea"), "Amine")).isInstanceOf(Memory.Change.Refused::class.java)
+        assertThat(Memory.list(emptyList())).isEqualTo("Memory is empty.")
+    }
+
+    @Test
+    fun `remember and forget take a note`() {
+        val now = ZonedDateTime.now()
+        assertThat(PhoneAction.parse("remember", mapOf("note" to "Spotify for music"), now)).isEqualTo(PhoneAction.Parsed.Ok(PhoneAction.Remember("Spotify for music")))
+        assertThat(PhoneAction.parse("forget", mapOf("note" to "Spotify"), now)).isEqualTo(PhoneAction.Parsed.Ok(PhoneAction.Forget("Spotify")))
+        assertThat(PhoneAction.parse("remember", emptyMap(), now)).isEqualTo(PhoneAction.Parsed.Invalid("missing 'note'"))
     }
 
     @Test

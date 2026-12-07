@@ -682,12 +682,31 @@ someone confirmed first, "both voice and tap on the phone". It runs over the Cha
   ("on my phone" is a yes). A WhatsApp call opens that data row, as the Contacts app does; a
   WhatsApp message opens the click-to-chat link with the text written, then `ScreenControl`
   presses Send once the user said yes (without screen control the user taps Send).
-- **Apps and music.** `AndroidAppLauncher`: `open_app` matches the launcher's labels
-  (`AppNames.best`: same name, then starts with, then contains); `play_music` sends
-  `MEDIA_PLAY_FROM_SEARCH` with the query to the app named, else the first of Spotify, YouTube
-  Music, Deezer, Anghami… that takes it, which plays its best match. `ActivityStarter` opens
-  another app's screen while Noxi Vision is visible, or with "Appear on top" or screen control on
-  (Android's background-start rules).
+- **Apps and music.** `AndroidAppLauncher` reads the launcher's apps once, in the background, and
+  again when a package is added, removed or changed (a receiver, 1.5 s after the last change): their
+  labels, the names people say for well-known ones (`KnownApps`: "WA Business" is "WhatsApp
+  Business"), and which take a music search. The list goes to Claude in `hello`, so Claude names
+  apps as the phone does, and `open_app` finds one at once (reading the labels took 2.5 s a call).
+  `AppNames.match` wants every word said in the app's name or other names ("YT", "WA", "insta" for
+  the full words; a word heard wrong by a letter or two counts, a little less); the fewer words the
+  name has beyond those, the better, and its own name beats its other names. A name that is only a
+  part of what was said ("WhatsApp" for "WhatsApp Business") counts only when nothing has all the
+  words; two apps as good go back to Claude, who asks. `play_music` sends `MEDIA_PLAY_FROM_SEARCH`
+  to the app named, else the first of Spotify, YouTube Music, Deezer, Anghami… that takes it. With
+  notification access the phone sees the app's media session (`NowPlaying`): what plays goes back to
+  Claude ("Playing "Without Me" by Eminem in YT Music ReVanced"). An app that only opened (YouTube
+  Music does) is noted, and, with screen control on, its own search opens instead (YouTube Music's
+  `music.youtube.com/search` link, Spotify's `spotify:search:`, else `ACTION_SEARCH`) and
+  `AndroidScreenControl.pressTopResult` presses the top result's "Play …" button, or the first entry
+  of its results list, once the words searched show on the screen; a song left paused gets a play.
+  `ActivityStarter` opens another app's screen while Noxi Vision is visible, or with "Appear on top"
+  or screen control on (Android's background-start rules).
+- **Memory.** `remember` and `forget` keep the user's notes for Claude in settings
+  (`AssistantSettings.memory`, at most 60 of 300 characters; `Memory`), listed in Settings, Assistant,
+  Memory, where the user removes them. The notes go in `hello` with the apps; the server puts
+  `[Phone]` and `[Memory]` before the next message whenever this Claude session has not had them, they
+  changed, or 40 messages or 4 hours have passed (PROTOCOL.md §1.8). They live on the phone, so they
+  follow it to another server, and nothing is written on the server.
 - **Photos and videos.** `CaptureController`: with the glasses registered and connected, a capture
   makes them the source (saved, as a tap on the toggle is) and holds their camera on, even in wake
   mode between conversations, until the photo is taken or the video ends. `take_photo` is DAT's

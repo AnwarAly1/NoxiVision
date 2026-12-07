@@ -40,8 +40,12 @@ import {
   isNotice,
   isPermissionRequest,
   noticeContent,
+  phoneContext,
+  profileOf,
   type ConfirmFrame,
   type NoticeFrame,
+  type PhoneProfile,
+  type Told,
 } from './assistant.ts'
 import { DeviceRegistry } from './devices.ts'
 
@@ -120,10 +124,23 @@ type Phone = {
   platform?: string
   actions: Set<string>
   since: number
+  /** What Claude is told about the phone: its apps, the user's notes (from `hello`). */
+  profile?: PhoneProfile
 }
 
 const clients = new Set<ServerWebSocket<Phone>>()
 let seq = 0
+/** What this Claude session has been told about the phone ([Phone], [Memory]). */
+let told: Told = { messages: 0, at: 0 }
+
+/** The phone that said the most recently who it is. */
+function latestPhone(): ServerWebSocket<Phone> | undefined {
+  let best: ServerWebSocket<Phone> | undefined
+  for (const ws of clients) {
+    if (ws.readyState === 1 && ws.data.profile && (!best || ws.data.since > best.data.since)) best = ws
+  }
+  return best
+}
 
 // Activity log (last 50 messages)
 type ActivityEntry = { ts: string; direction: 'in' | 'out'; source: string; text: string; hasImage?: boolean }
@@ -376,21 +393,33 @@ mcp.fallbackNotificationHandler = async notification => {
 await mcp.connect(new StdioServerTransport())
 
 // ── Deliver messages from iOS to Claude ─────────────────────────────────────
+// `source` on the wire is "iphone" (the phone's camera, on any phone) or "rayban" (the glasses);
+// Claude is told "phone" or "glasses", and which phone it is.
 function deliver(
   id: string,
   text: string,
   source: 'iphone' | 'rayban',
-  image?: { path: string; name: string }
+  image?: { path: string; name: string },
+  from?: ServerWebSocket<Phone>,
 ): void {
+  const camera = source === 'rayban' ? 'glasses' : 'phone'
+  const phone = from?.data.profile ? from : latestPhone()
+  let content = text || (image ? `(image from the ${camera === 'glasses' ? 'glasses' : 'phone camera'})` : '(empty)')
+  if (phone?.data.profile) {
+    const context = phoneContext(phone.data.profile, told, Date.now())
+    told = context.told
+    if (context.text) content = `${context.text}\n\n${content}`
+  }
   void mcp.notification({
     method: 'notifications/claude/channel',
     params: {
-      content: text || (image ? `(image from ${source})` : '(empty)'),
+      content,
       meta: {
-        chat_id: source,
+        chat_id: 'phone',
         message_id: id,
         user: 'phone',
-        source,
+        source: camera,
+        ...(phone?.data.platform ? { phone: phone.data.platform } : {}),
         ts: new Date().toISOString(),
         ...(image ? { file_path: image.path } : {}),
       },
@@ -683,9 +712,12 @@ Bun.serve<Phone>({
         // The assistant's frames (PROTOCOL.md §1.8). A frame with no type is a message for Claude.
         switch (msg.type) {
           case 'hello': {
+            // Sent on connect, and again when the phone's apps or the user's notes change.
             ws.data.platform = String(msg.platform ?? '').slice(0, 20)
             ws.data.actions = new Set(Array.isArray(msg.actions) ? msg.actions.filter((a): a is string => typeof a === 'string') : [])
-            log(`📱 ${ws.data.platform || 'phone'} can run: ${[...ws.data.actions].join(', ') || 'nothing'}`)
+            ws.data.profile = profileOf(msg as unknown as Record<string, unknown>)
+            log(`📱 ${ws.data.platform || 'phone'} can run: ${[...ws.data.actions].join(', ') || 'nothing'}; ` +
+              `${ws.data.profile.apps.length} apps, ${ws.data.profile.memory.length} notes`)
             return
           }
           case 'confirm_answer':
@@ -722,7 +754,7 @@ Bun.serve<Phone>({
         }
 
         if (msg.text?.trim() || image) {
-          deliver(id, msg.text?.trim() ?? '', source, image)
+          deliver(id, msg.text?.trim() ?? '', source, image, ws)
         }
       } catch (e) {
         log(`WS parse error: ${e}`)

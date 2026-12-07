@@ -4,6 +4,7 @@ import com.noxideus.noxivision.core.model.ConnectionFailure
 import com.noxideus.noxivision.core.model.ConnectionMode
 import com.noxideus.noxivision.core.model.ConnectionState
 import com.noxideus.noxivision.core.model.Notice
+import com.noxideus.noxivision.core.model.PhoneProfile
 import com.noxideus.noxivision.core.model.ServerEndpoint
 import com.noxideus.noxivision.core.model.ServerType
 import com.noxideus.noxivision.core.model.UnreachableReason
@@ -136,6 +137,9 @@ class RoutingTransport(
         route.value == Route.CHANNEL && channel.sendActionResult(id, ok, text)
 
     override fun sendNotice(notice: Notice): Boolean = route.value == Route.CHANNEL && channel.sendNotice(notice)
+
+    /** Kept by the Channel transport for its next connect, whichever route is in use now. */
+    override fun setProfile(profile: PhoneProfile) = channel.setProfile(profile)
 
     /** Both: a later Gateway session must not pick up a conversation the user reset. */
     override fun resetConversation() {

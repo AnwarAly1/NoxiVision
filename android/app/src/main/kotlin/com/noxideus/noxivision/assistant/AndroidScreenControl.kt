@@ -110,6 +110,59 @@ class AndroidScreenControl @Inject constructor(
         )
     }
 
+    /**
+     * In [packageName]'s results for [query], presses the top result's Play button ("Play Without
+     * Me"), or else the first entry of its results list. The words searched must show first (in the
+     * search box), so nothing on the screen before the results is pressed. The label pressed, or
+     * null when no results came within a few seconds.
+     */
+    suspend fun pressTopResult(packageName: String, query: String): String? = withContext(Dispatchers.Main) {
+        val wanted = squash(query)
+        val until = System.currentTimeMillis() + RESULTS_WAIT_MS
+        delay(RESULTS_SETTLE_MS)
+        while (System.currentTimeMillis() < until) {
+            val service = ScreenService.instance ?: return@withContext null
+            val root = service.rootInActiveWindow
+            if (root != null && root.packageName?.toString() == packageName) {
+                val nodes = ArrayList<AccessibilityNodeInfo>().also { visible(root, it, 0) }
+                val anchor = nodes.indexOfFirst { node -> node.text?.let { squash(it.toString()) }?.let { it.isNotEmpty() && (wanted in it || it in wanted) } == true }
+                if (anchor >= 0) {
+                    val after = nodes.drop(anchor + 1)
+                    val target = after.firstOrNull { isPlayButton(it) } ?: firstResult(after)
+                    if (target != null) {
+                        val label = (target.contentDescription ?: target.text)?.toString()?.trim().orEmpty().take(MAX_LABEL)
+                        if (press(service, target)) return@withContext label
+                    }
+                }
+            }
+            delay(RESULTS_POLL_MS)
+        }
+        null
+    }
+
+    private fun visible(node: AccessibilityNodeInfo, into: MutableList<AccessibilityNodeInfo>, depth: Int) {
+        if (depth > MAX_DEPTH || !node.isVisibleToUser) return
+        into += node
+        for (i in 0 until node.childCount) visible(node.getChild(i) ?: continue, into, depth + 1)
+    }
+
+    /** "Play Without Me", not "Play video" or "Play all". */
+    private fun isPlayButton(node: AccessibilityNodeInfo): Boolean {
+        val label = (node.contentDescription ?: node.text)?.toString()?.trim() ?: return false
+        val match = PLAY.matchEntire(label) ?: return false
+        return match.groupValues[2].lowercase() !in NOT_A_SONG && node.isEnabled
+    }
+
+    /** The first entry of a list named for results. */
+    private fun firstResult(nodes: List<AccessibilityNodeInfo>): AccessibilityNodeInfo? {
+        val list = nodes.firstOrNull { node ->
+            node.isScrollable && listOfNotNull(node.viewIdResourceName, node.contentDescription?.toString()).any { "result" in it.lowercase() }
+        } ?: return null
+        return (0 until list.childCount).asSequence().mapNotNull(list::getChild).firstOrNull { it.isVisibleToUser && it.isClickable }
+    }
+
+    private fun squash(text: String) = text.lowercase().filter(Char::isLetterOrDigit)
+
     /** A click on the element, or the nearest clickable one around it, or a tap on its middle. */
     private suspend fun press(service: AccessibilityService, node: AccessibilityNodeInfo): Boolean {
         var current: AccessibilityNodeInfo? = node
@@ -246,5 +299,12 @@ class AndroidScreenControl @Inject constructor(
         const val SEND_WAIT_MS = 300L
 
         val WHATSAPP_APPS = setOf("com.whatsapp", "com.whatsapp.w4b")
+
+        /** A music app shows its results within a few seconds of its search opening. */
+        const val RESULTS_WAIT_MS = 8_000L
+        const val RESULTS_SETTLE_MS = 800L
+        const val RESULTS_POLL_MS = 400L
+        val PLAY = Regex("(?i)(play|lire|écouter|ecouter|reproducir|abspielen|riproduci|تشغيل)\\s+(.+)")
+        val NOT_A_SONG = setOf("video", "vidéo", "all", "tout", "next", "suivant", "shuffle")
     }
 }

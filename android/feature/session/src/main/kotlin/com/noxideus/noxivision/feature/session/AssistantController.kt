@@ -17,6 +17,7 @@ import com.noxideus.noxivision.core.model.ConfirmPrompt
 import com.noxideus.noxivision.core.model.Confirmation
 import com.noxideus.noxivision.core.model.ConnectionState
 import com.noxideus.noxivision.core.model.Contact
+import com.noxideus.noxivision.core.model.Memory
 import com.noxideus.noxivision.core.model.MessageFeed
 import com.noxideus.noxivision.core.model.PermissionChecker
 import com.noxideus.noxivision.core.model.PermissionRequester
@@ -25,6 +26,7 @@ import com.noxideus.noxivision.core.model.PhoneAction
 import com.noxideus.noxivision.core.model.PhoneActions
 import com.noxideus.noxivision.core.model.PhoneMessage
 import com.noxideus.noxivision.core.model.PhoneNumbers
+import com.noxideus.noxivision.core.model.PhoneProfile
 import com.noxideus.noxivision.core.model.ScreenControl
 import com.noxideus.noxivision.core.model.ScreenGesture
 import com.noxideus.noxivision.core.model.ScreenWords
@@ -41,6 +43,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -121,6 +126,12 @@ class AssistantController @Inject constructor(
             transport.connection.collect { if (it != ConnectionState.Connected) dropAll() }
         }
         scope.launch { messages.incoming.collect(::onMessage) }
+        // What Claude is told about the phone: its apps and the user's notes, again on each change.
+        scope.launch {
+            combine(apps.apps, settings.settings.map { it.assistant.memory }.distinctUntilChanged()) { list, memory ->
+                PhoneProfile(device = apps.phoneName, apps = list, memory = memory)
+            }.collect(transport::setProfile)
+        }
     }
 
     override fun answer(id: String, answer: ConfirmAnswer) {
@@ -314,6 +325,21 @@ class AssistantController @Inject constructor(
             }
         }
         is PhoneAction.ReplyMessage -> replyTo(id, action)
+        is PhoneAction.Remember -> changeMemory { Memory.remember(it, action.note) }
+        is PhoneAction.Forget -> changeMemory { Memory.forget(it, action.note) }
+    }
+
+    /** The user's notes for Claude, kept in settings; the result lists them as they are now. */
+    private suspend fun changeMemory(change: (List<String>) -> Memory.Change): ActionOutcome {
+        val current = settings.current().assistant
+        return when (val result = change(current.memory)) {
+            is Memory.Change.Done -> {
+                if (result.notes != current.memory) settings.updateAssistant(current.copy(memory = result.notes))
+                Log.d(TAG, "memory: ${result.notes.size} notes")
+                ActionOutcome(true, result.text)
+            }
+            is Memory.Change.Refused -> ActionOutcome(false, result.text)
+        }
     }
 
     private suspend fun replyTo(id: String, action: PhoneAction.ReplyMessage): ActionOutcome {

@@ -224,7 +224,7 @@ tapped answer. The channel also gives Claude tools that run **on the phone**.
 
 | `type` | Fields | Meaning |
 | --- | --- | --- |
-| `hello` | `platform` (`"android"`, `"ios"`), `actions: [string]` | Sent once after `status: connected`, only to a server whose `features` has `actions`. The phone tools this phone runs. |
+| `hello` | `platform` (`"android"`, `"ios"`), `actions: [string]`, `device?`, `apps?: [{name, aka?: [string], music?: true}]`, `memory?: [string]` | Sent after `status: connected`, only to a server whose `features` has `actions`, and again whenever the apps or the notes change. The phone tools this phone runs; the phone's make and model; its apps by the names under their icons, with the names people say for them (`aka`) and whether `play_music` can use them; the user's notes for Claude (`remember`). Older servers ignore the extra fields. |
 | `confirm_answer` | `id`, `allow: bool` | The user's answer. The first answer wins; the server tells Claude Code `allow` or `deny`. |
 | `action_result` | `id`, `ok: bool`, `text` | The tool's outcome, given to Claude as the tool result (`ok: false` is an error result). `text` is cut at 4000 characters. A user's no is `ok: false`, text starting `declined`. |
 | `notice` | `id`, `app`, `sender`, `text`, `conversation?` | Android only, with notification access on and the app chosen in Settings: a message that arrived as a notification. Claude gets it as a channel message with `meta.kind = "notification"`. Sent only when `features` has `notices`. |
@@ -236,8 +236,8 @@ tapped answer. The channel also gives Claude tools that run **on the phone**.
 | `find_contact` | `query` | no | yes | yes |
 | `call` | `to` (the contact's name; a number only for someone not in the contacts), `via?` (`phone`, `whatsapp`) | yes; for someone on WhatsApp without `via`, "phone or WhatsApp?" (answer `ALTERNATE`) | places the call, or opens WhatsApp's voice call row for the contact | opens `tel:`; iOS asks again; app on screen; no WhatsApp |
 | `send_text` | `to`, `message`, `via?` (`phone`, `whatsapp`) | yes | sends the SMS; WhatsApp: the chat opens with the message written, then Send is pressed (screen control) on the yes | Messages composer, the user sends; app on screen |
-| `open_app` | `name` | no | the launcher's app whose label matches | well-known apps by their links |
-| `play_music` | `query`, `app?` | no | `MEDIA_PLAY_FROM_SEARCH` to the music app | the Apple Music library |
+| `open_app` | `name` | no | the launcher's app the name means: every word said must be in its name or other names (`AppNames.match`); several as good: Claude is told which | well-known apps by their links |
+| `play_music` | `query`, `app?` | no | `MEDIA_PLAY_FROM_SEARCH` to the music app; if it does not play (seen through its media session, with notification access), its own search opens and the top result is pressed (screen control). The result says what plays | the Apple Music library |
 | `take_photo` | — | no | the glasses' `capturePhoto`, into Pictures/Noxi Vision; the phone camera's frame without them | the glasses' photo, into Photos |
 | `record_video` | `command` (`start`, `stop`), `seconds?` (1–600, 60) | no | the glasses' HEVC stream into an MP4 in Movies/Noxi Vision, no sound | no |
 | `read_screen` | — | no | the accessibility service: app, text, numbered elements | no |
@@ -246,10 +246,21 @@ tapped answer. The channel also gives Claude tools that run **on the phone**.
 | `media` | `command`: `play`, `pause`, `next`, `previous` | no | the active player | the Music app only |
 | `list_messages` | `app?` | no | yes | no |
 | `reply_message` | `message_id`, `text` | yes | notification's reply action | no |
+| `remember` | `note` | no | adds the note to Settings, Assistant, Memory (at most 60, 300 characters each) | same |
+| `forget` | `note` | no | takes out the note these words are, or are part of | same |
 
 A phone tool that asks first waits up to 150 s (120 s for the user, plus slack);
-`take_photo` and `record_video` 60 s (the glasses' camera starts first); the others 20 s. No phone that runs the tool, or a phone that disconnects,
+`take_photo`, `record_video` and `play_music` 60 s (the glasses' camera starts first; a music app is given
+time to play); the others 20 s. No phone that runs the tool, or a phone that disconnects,
 gives Claude an error result at once.
+
+**What Claude is told about the phone:** before a message from the phone, the
+server adds `[Phone]` (Android or iPhone, the model, the apps from `hello`)
+and `[Memory]` (the notes, or "nothing yet"), each only when this Claude
+session has not had it, it changed, or 40 messages or 4 hours have passed
+(Claude's context may have been compacted). The channel message's `meta`
+says `source: "phone"` or `"glasses"` and `phone: "android"` or `"ios"`;
+the wire's `source` stays `iphone`/`rayban`.
 
 **Confirmations on the phone:** a prompt is a sheet when the app is on screen,
 a notification otherwise (its Allow needs the phone unlocked), and is read

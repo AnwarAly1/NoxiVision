@@ -87,6 +87,13 @@ class KokoroPhonemesTest {
     }
 
     @Test
+    fun `a first sentence starts at a colon too, after three words`() {
+        val chunks = reader.chunks("In principle yes, sir: there is a memory folder on the server that carries over.").map { it.joinToString("") }
+        assertThat(chunks).hasSize(2)
+        assertThat(chunks[0]).endsWith(",")
+    }
+
+    @Test
     fun `a sentence too long for the model is cut, at a pause if it has one`() {
         val words = (1..120).joinToString(" ") { if (it % 30 == 0) "table," else "table" }
         val chunks = reader.chunks("Hello. $words.")

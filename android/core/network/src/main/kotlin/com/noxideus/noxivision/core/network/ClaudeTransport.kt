@@ -5,6 +5,7 @@ import com.noxideus.noxivision.core.model.ConfirmPrompt
 import com.noxideus.noxivision.core.model.ConnectionState
 import com.noxideus.noxivision.core.model.FrameSourceType
 import com.noxideus.noxivision.core.model.Notice
+import com.noxideus.noxivision.core.model.PhoneProfile
 import com.noxideus.noxivision.core.model.ServerEndpoint
 import com.noxideus.noxivision.core.model.UnreachableReason
 import com.noxideus.noxivision.core.network.health.ServerKind
@@ -136,6 +137,9 @@ interface ClaudeTransport {
 
     /** Channel: a message that arrived on the phone, for Claude to read out. */
     fun sendNotice(notice: Notice): Boolean = false
+
+    /** Channel: what Claude is told about the phone, sent in `hello` now and on every connect. */
+    fun setProfile(profile: PhoneProfile) = Unit
 }
 
 /**

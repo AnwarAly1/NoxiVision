@@ -235,3 +235,19 @@ there is no human being that would remember every single number."
 - **Screen control in Settings → Assistant** is its own section, a row like notification access:
   status in success or label-3, the open-in-new chevron, and the rationale sheet before Android's
   accessibility settings.
+
+## 2026-12-07 · Claude knows the phone's apps, and remembers
+
+**Owner:** "The first thing the assistant should have is a list of everything installed in my
+phone … I want something that can live with me, follow my preferences, and be helpful as an
+assistant that remembers my choices."
+
+- **The app list goes to Claude, not to the screen.** No new UI for it: the phone sends its apps
+  in `hello` and Claude names them as they are. A wrong guess ("WhatsApp" for "WhatsApp Business")
+  is worse than a question, so two apps as good go back to Claude, who asks.
+- **Memory is a list in Settings → Assistant**, after "Always allowed" and built the same way: a
+  card of rows, each note as the title (it wraps), the close glyph as the trailing button
+  ("Forget “…”" for TalkBack), "Nothing yet" in label 3 when empty, the footer saying how to add
+  one by voice. No add button: notes come from what the user tells Claude.
+- **The notes live on the phone.** They follow the phone to any server, and the user sees and
+  removes every one; the server keeps none.

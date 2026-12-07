@@ -17,6 +17,7 @@ import com.noxideus.noxivision.core.model.ConnectionFailure
 import com.noxideus.noxivision.core.model.ConnectionState
 import com.noxideus.noxivision.core.model.Contact
 import com.noxideus.noxivision.core.model.ContactPhone
+import com.noxideus.noxivision.core.model.InstalledApp
 import com.noxideus.noxivision.core.model.MediaCommand
 import com.noxideus.noxivision.core.model.MessageFeed
 import com.noxideus.noxivision.core.model.MessagingApps
@@ -24,6 +25,7 @@ import com.noxideus.noxivision.core.model.PermissionCoordinator
 import com.noxideus.noxivision.core.model.PermissionResult
 import com.noxideus.noxivision.core.model.PhoneActions
 import com.noxideus.noxivision.core.model.PhoneMessage
+import com.noxideus.noxivision.core.model.PhoneProfile
 import com.noxideus.noxivision.core.model.ScreenControl
 import com.noxideus.noxivision.core.model.ScreenElement
 import com.noxideus.noxivision.core.model.ScreenGesture
@@ -393,6 +395,32 @@ class AssistantControllerTest {
         assertThat(capture.done).containsExactly("photo", "start 30", "stop").inOrder()
     }
 
+    // ── Memory and the phone's profile ─────────────────────────────────────────────────────────
+
+    @Test
+    fun `notes are remembered and forgotten in settings, and Claude sees the list`() = runAssistantTest {
+        controller()
+        transport.events.emit(ServerEvent.ActionRequest("a1", "remember", mapOf("note" to "Play music in YT Music ReVanced")))
+        assertThat(settings.state.value.assistant.memory).containsExactly("Play music in YT Music ReVanced")
+        assertThat(transport.assistantFrames.last()).isEqualTo("result a1 ok: Remembered.\nMemory now:\n- Play music in YT Music ReVanced")
+        transport.events.emit(ServerEvent.ActionRequest("a2", "forget", mapOf("note" to "YT Music ReVanced")))
+        assertThat(settings.state.value.assistant.memory).isEmpty()
+        assertThat(transport.assistantFrames.last()).startsWith("result a2 ok: Forgotten: \"Play music in YT Music ReVanced\".")
+    }
+
+    @Test
+    fun `Claude is told the phone, its apps and the notes, again when they change`() = runAssistantTest {
+        controller()
+        runCurrent()
+        assertThat(transport.lastProfile).isEqualTo(PhoneProfile("Google Pixel 9, Android 17", apps.apps.value, emptyList()))
+        settings.state.value = AppSettings(assistant = AssistantSettings(memory = listOf("Call my brother on WhatsApp")))
+        runCurrent()
+        assertThat(transport.lastProfile?.memory).containsExactly("Call my brother on WhatsApp")
+        apps.apps.value = emptyList()
+        runCurrent()
+        assertThat(transport.lastProfile?.apps).isEmpty()
+    }
+
     // ── Messages from other apps ───────────────────────────────────────────────────────────────
 
     @Test
@@ -514,13 +542,15 @@ class AssistantControllerTest {
     private class FakeApps : AppLauncher {
         val opened = mutableListOf<String>()
         val played = mutableListOf<Pair<String, String?>>()
+        override val apps = MutableStateFlow(listOf(InstalledApp("WA Business", "com.whatsapp.w4b", listOf("WhatsApp Business"))))
+        override val phoneName = "Google Pixel 9, Android 17"
 
-        override fun open(name: String, appVisible: Boolean): ActionOutcome {
+        override suspend fun open(name: String, appVisible: Boolean): ActionOutcome {
             opened += name
             return ActionOutcome(true, "Open.")
         }
 
-        override fun playMusic(query: String, app: String?, appVisible: Boolean): ActionOutcome {
+        override suspend fun playMusic(query: String, app: String?, appVisible: Boolean): ActionOutcome {
             played += query to app
             return ActionOutcome(true, "Playing.")
         }

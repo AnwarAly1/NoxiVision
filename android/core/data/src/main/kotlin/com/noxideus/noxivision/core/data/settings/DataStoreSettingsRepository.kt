@@ -92,6 +92,7 @@ class DataStoreSettingsRepository(
                     announceMessages = assistant.announceMessages,
                     mutedApps = assistant.mutedApps.sorted(),
                     alwaysAllowed = assistant.alwaysAllowed.sorted(),
+                    memory = assistant.memory,
                 ),
             )
         }
@@ -127,6 +128,7 @@ class DataStoreSettingsRepository(
                 announceMessages = stored.assistant.announceMessages,
                 mutedApps = stored.assistant.mutedApps.toSet(),
                 alwaysAllowed = stored.assistant.alwaysAllowed.toSet(),
+                memory = stored.assistant.memory,
             ),
             secretsUnreadable = (blob != null && token == null) ||
                 (gatewayBlob != null && gatewayKey == null) ||

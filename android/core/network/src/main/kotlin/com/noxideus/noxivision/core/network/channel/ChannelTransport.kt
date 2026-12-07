@@ -3,6 +3,7 @@ package com.noxideus.noxivision.core.network.channel
 import com.noxideus.noxivision.core.model.ConnectionFailure
 import com.noxideus.noxivision.core.model.ConnectionState
 import com.noxideus.noxivision.core.model.Notice
+import com.noxideus.noxivision.core.model.PhoneProfile
 import com.noxideus.noxivision.core.model.ServerEndpoint
 import com.noxideus.noxivision.core.model.UnreachableReason
 import com.noxideus.noxivision.core.network.Backoff
@@ -80,6 +81,7 @@ class ChannelTransport(
     private var generation = 0L
     private var failures = 0
     private var timer: Job? = null
+    private var profile: PhoneProfile? = null
 
     override fun connect(endpoint: ServerEndpoint) {
         synchronized(lock) {
@@ -188,6 +190,14 @@ class ChannelTransport(
 
     override fun sendNotice(notice: Notice): Boolean = sendFrame(PhoneFrame.NoticeFrame(notice))
 
+    override fun setProfile(profile: PhoneProfile) {
+        val hello = hello ?: return
+        val changed = synchronized(lock) {
+            (this.profile != profile).also { this.profile = profile }
+        }
+        if (changed) sendFrame(hello.copy(profile = profile))
+    }
+
     /** Over the confirmed connection only; false when there is none. */
     private fun sendFrame(frame: PhoneFrame): Boolean = synchronized(lock) {
         val ws = socket
@@ -291,7 +301,7 @@ class ChannelTransport(
                         failures = 0
                         _connection.value = ConnectionState.Connected
                         log("connected")
-                        hello?.let { webSocket.send(ChannelCodec.encode(it)) }
+                        hello?.let { webSocket.send(ChannelCodec.encode(it.copy(profile = profile))) }
                     }
                     is ServerFrame.Reply -> emitLocked(
                         ServerEvent.Reply(

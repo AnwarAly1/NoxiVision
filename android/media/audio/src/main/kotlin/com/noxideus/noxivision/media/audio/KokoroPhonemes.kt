@@ -262,12 +262,17 @@ internal class KokoroPhonemes(private val lexicon: KokoroLexicon) {
 
     private fun lastSound(phonemes: String): Char = phonemes.lastOrNull { it !in MARKS } ?: ' '
 
-    /** Sentences, a long one cut at its commas (or its spaces) to fit; a long first one cut at its first comma. */
+    /**
+     * Sentences, a long one cut at its commas (or its spaces) to fit; a long first one cut at its first
+     * pause (a comma, a colon or a semicolon), so the voice starts sooner.
+     */
     private fun split(sentence: List<Spoken>, first: Boolean): List<List<Spoken>> {
         val chunks = mutableListOf<List<Spoken>>()
         var rest = sentence
         if (first && rest.count { it.isWord } > QUICK_START_WORDS) {
-            val comma = rest.indices.firstOrNull { i -> rest[i].text == "," && rest.take(i).count { it.isWord } >= 4 && rest.drop(i).count { it.isWord } >= 4 }
+            val comma = rest.indices.firstOrNull { i ->
+                rest[i].text in QUICK_START_PAUSES && rest.take(i).count { it.isWord } >= QUICK_START_MIN_WORDS && rest.drop(i).count { it.isWord } >= 4
+            }
             if (comma != null) {
                 chunks += rest.take(comma + 1)
                 rest = rest.drop(comma + 1)
@@ -339,7 +344,11 @@ internal class KokoroPhonemes(private val lexicon: KokoroLexicon) {
         /** Kokoro reads up to 510 tokens; a chunk stays well inside. */
         const val MAX_TOKENS = 400
 
-        /** A first sentence longer than this starts at its first comma. */
-        const val QUICK_START_WORDS = 12
+        /** A first sentence longer than this (in words) starts at its first pause. */
+        const val QUICK_START_WORDS = 8
+
+        /** The first piece: at least this many words, so it does not sound clipped. */
+        const val QUICK_START_MIN_WORDS = 3
+        val QUICK_START_PAUSES = setOf(",", ":", ";")
     }
 }

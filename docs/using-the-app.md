@@ -129,6 +129,8 @@ Over the channel server, Claude can act for you. Ask in your own words:
 - "Call my brother Amine.", "Text Ali that I'm running late.", "Send Sara on WhatsApp: on my way."
 - "Remind me in 20 minutes to take the bread out.", "Play Fairuz on Spotify.", "Next song."
 - "Open Gmail.", "Take a picture.", "Record a video for 30 seconds.", "Stop the video."
+- "Remember that I play my music in YT Music ReVanced.", "Remember that my brother is Amine.",
+  "Forget about the music app.", "What do you remember about me?"
 - Android: "Any new WhatsApp messages?", "Answer Sara: on my way." With **Read new messages to
   me** on, Claude tells you about new messages from the apps you chose as they arrive, in a few
   words: "LinkedIn: Sara reacted to your post." Ask "what does it say?" for the rest.
@@ -154,14 +156,24 @@ stops it asking. Settings → Assistant lists those and asks again for any you r
   screen. On iPhone, iOS asks once more before a call, and you send each text from Messages; the
   app must be open for both.
 - **Music:** "Play …" finds it in your music app and plays it (Android: Spotify, YouTube Music,
-  Deezer, Anghami and others; iPhone: your Apple Music library). Play, pause and skip control
-  whatever is playing on Android, the Music app on iPhone.
+  Deezer, Anghami and others; iPhone: your Apple Music library). Tell Claude once which app you use
+  ("remember that I play my music in …") and it uses that one from then on. On Android, with
+  **Read new messages to me** allowed (notification access), the phone sees what plays and Claude
+  says the song; an app that only opens instead of playing (YouTube Music) gets its own search and
+  the top result pressed, with screen control on. Play, pause and skip control whatever is playing
+  on Android, the Music app on iPhone.
 - **Photos and videos** are taken with the glasses, as their own capture button does, and saved in
   the gallery: Pictures/Noxi Vision and Movies/Noxi Vision. The glasses become the camera source
   for it. Videos are Android only, and have no sound yet. Without the glasses, a photo comes from
   the phone's camera when the app is on screen.
-- **Apps:** "Open …" opens an app by its name (iPhone: some well-known apps). Android opens apps
-  with the app in the background only with "Appear on top" or screen control allowed.
+- **Apps:** "Open …" opens an app by its name (iPhone: some well-known apps). Claude is given the
+  list of your phone's apps, by the names under their icons and the names people say ("WA Business"
+  is WhatsApp Business), so it opens the right one at once; every word you say must be in the app's
+  name, and if two apps fit, Claude asks which. Android opens apps with the app in the background
+  only with "Appear on top" or screen control allowed.
+- **Memory:** Claude keeps what you ask it to remember (your music app, who your brother is, how to
+  call someone) as notes on your phone, and has them in every session. Settings → Assistant →
+  Memory lists them; remove one there, or say "forget that…".
 - **Screen control** (Android): Settings → Assistant → Screen control turns on Android's
   accessibility service for Noxi Vision. Claude then reads the screen when it needs to, and taps,
   types and scrolls for you; WhatsApp messages are written in the chat where you see them, and sent
@@ -205,6 +217,7 @@ Android Keystore, or in the iOS Keychain.
 - The assistant sends the server only what a request needs: the contacts Claude looks up, never
   the whole list; on Android, messages from the apps you chose, and nothing from other
   notifications; with screen control on, the screen only when Claude asks to read it, never
-  password fields.
+  password fields. It does tell Claude your phone's model and the names of its apps (not what is
+  in them), and your Memory notes, so Claude can open apps and follow your preferences.
 - Nothing is collected by Noxi Vision itself: no analytics, no accounts. Meta's glasses SDK has
   its analytics turned off.

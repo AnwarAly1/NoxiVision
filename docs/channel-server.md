@@ -127,6 +127,8 @@ a message reply or a press on the screen that sends, pays or deletes. In `.claud
       "mcp__noxivision__record_video",
       "mcp__noxivision__read_screen",
       "mcp__noxivision__screen_action",
+      "mcp__noxivision__remember",
+      "mcp__noxivision__forget",
       "Read(~/.claude/channels/noxivision/**)"
     ]
   }
@@ -175,8 +177,8 @@ The server lets Claude act for you, each action that reaches someone confirmed o
 | `find_contact` | Looks people up in the phone's contacts: names, numbers, email addresses |
 | `call` | Calls a contact by name (a number only for someone not in the contacts), after your yes; `via` `phone` or `whatsapp` (Android), else the phone asks which. On iPhone, iOS asks once more and the app must be open |
 | `send_text` | Sends an SMS, or with `via` `whatsapp` (Android) writes the message in the WhatsApp chat where you see it and sends it on your yes (screen control presses Send). On iPhone you send it from the Messages composer, with the app open |
-| `open_app` | Opens an app by name ("Gmail", "Spotify"). On iPhone only some well-known apps |
-| `play_music` | Finds and plays a song, an artist, an album or a playlist in a music app (Spotify, YouTube Music, Deezer, Anghami…: Android's "play from search"); on iPhone from the Apple Music library |
+| `open_app` | Opens an app by name, as the phone's app list writes it ("WA Business"), or as you said it ("WhatsApp Business"). Every word you said must be in the app's name, so a longer name never opens a shorter app; if two apps fit, Claude asks which. On iPhone only some well-known apps |
+| `play_music` | Finds and plays a song, an artist, an album or a playlist in a music app (Spotify, YouTube Music, Deezer, Anghami…: Android's "play from search"). On Android, if the app only opens, its own search opens and the top result is pressed (screen control), and the result says what plays (notification access); on iPhone from the Apple Music library |
 | `take_photo` | A photo with the glasses, saved in the gallery (Pictures/Noxi Vision); the phone's camera without them (Android, app on screen) |
 | `record_video` | Android: a video with the glasses into the gallery (Movies/Noxi Vision), `start` (stops by itself after `seconds`, 60 by default) or `stop`. Video only, no sound yet |
 | `read_screen` | Android only, with screen control on: the app on screen, its text and numbered elements |
@@ -185,6 +187,13 @@ The server lets Claude act for you, each action that reaches someone confirmed o
 | `media` | Play, pause, next, previous: whatever plays on Android, the Music app on iPhone |
 | `list_messages` | Android only: recent messages from the message apps you chose (WhatsApp, Instagram…) |
 | `reply_message` | Android only: replies to one of those messages through its notification, after your yes |
+| `remember` | Keeps a note for every later session, on your phone: a preference or a fact you told Claude ("Play music in YT Music ReVanced") |
+| `forget` | Takes a note out, when you ask or when a new one replaces it |
+
+Claude knows which phone you have and its apps: each message from the phone can begin with
+`[Phone]` (Android or iPhone, the model, the apps by name, music apps marked) and `[Memory]` (your
+notes), sent again only when they change, or every 40 messages or 4 hours. Your notes are kept on
+the phone (Settings → Assistant → Memory, where you can delete them), not on the server.
 
 With "Read new messages to me" on (Android, Settings → Assistant), new messages from the chosen
 apps reach Claude, who tells you only the app, who, and what kind of thing it is ("LinkedIn: Sara

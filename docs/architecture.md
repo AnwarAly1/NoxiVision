@@ -56,9 +56,12 @@ Between steps 6 and 7, Claude may act:
   out and listens; your yes or no (`confirm_answer`) goes back to Claude Code, which runs the tool
   or not.
 - **A phone tool** (`call`, `send_text`, `find_contact`, `set_reminder`, `media`, `play_music`,
-  `open_app`, `take_photo`, and on Android `record_video`, `read_screen`, `screen_action`,
-  `list_messages`, `reply_message`): the channel sends it to the phone (`action`), which asks you
-  first when it reaches someone, runs it, and sends the result back (`action_result`).
+  `open_app`, `take_photo`, `remember`, `forget`, and on Android `record_video`, `read_screen`,
+  `screen_action`, `list_messages`, `reply_message`): the channel sends it to the phone (`action`),
+  which asks you first when it reaches someone, runs it, and sends the result back (`action_result`).
+- **What Claude knows about the phone**: the phone's `hello` names it, lists its apps and carries
+  your notes for Claude (`remember`); the channel puts them before your next message as `[Phone]`
+  and `[Memory]` whenever they are new to the session or changed.
 - **On Android**, new messages from the apps you chose go to Claude as they arrive (`notice`).
 
 On the hosted box, each request must also be signed by a paired phone. Details:

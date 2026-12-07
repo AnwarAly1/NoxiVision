@@ -121,6 +121,8 @@ class AssistantViewModel @Inject constructor(
     /** The tool asks again from now on. */
     fun forget(tool: String) = save { it.copy(alwaysAllowed = it.alwaysAllowed - tool) }
 
+    fun forgetNote(note: String) = save { it.copy(memory = it.memory - note) }
+
     private fun save(change: (AssistantSettings) -> AssistantSettings) {
         viewModelScope.launch {
             val next = change(repository.current().assistant)
@@ -156,6 +158,7 @@ internal fun AssistantContent(viewModel: AssistantViewModel) {
             onAnnounceChange = viewModel::setAnnounce,
             onAppChange = viewModel::setAppAnnounced,
             onForget = viewModel::forget,
+            onForgetNote = viewModel::forgetNote,
         ),
     )
 }
@@ -165,6 +168,7 @@ internal class AssistantActions(
     val onAnnounceChange: (Boolean) -> Unit,
     val onAppChange: (packageName: String, on: Boolean) -> Unit,
     val onForget: (tool: String) -> Unit,
+    val onForgetNote: (note: String) -> Unit,
 )
 
 @Composable
@@ -306,6 +310,24 @@ internal fun AssistantPage(state: AssistantUiState, actions: AssistantActions) {
                     subtitle = app,
                     trailing = {
                         RowIconButton(NoxiIcons.Close, stringResource(R.string.settings_assistant_always_forget, action), onClick = { actions.onForget(tool) })
+                    },
+                )
+            }
+        }
+    }
+
+    Section(title = stringResource(R.string.settings_assistant_memory), footer = stringResource(R.string.settings_assistant_memory_help)) {
+        NoxiCard {
+            val notes = state.settings.memory
+            if (notes.isEmpty()) {
+                ListRow(title = stringResource(R.string.settings_assistant_memory_none), titleColor = Graphite.Label3)
+            }
+            notes.forEachIndexed { index, note ->
+                if (index > 0) RowDivider()
+                ListRow(
+                    title = note,
+                    trailing = {
+                        RowIconButton(NoxiIcons.Close, stringResource(R.string.settings_assistant_memory_forget, note), onClick = { actions.onForgetNote(note) })
                     },
                 )
             }

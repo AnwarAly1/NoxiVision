@@ -4,6 +4,7 @@ import com.noxideus.noxivision.core.model.ConfirmField
 import com.noxideus.noxivision.core.model.ConfirmPrompt
 import com.noxideus.noxivision.core.model.FrameSourceType
 import com.noxideus.noxivision.core.model.Notice
+import com.noxideus.noxivision.core.model.PhoneProfile
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -54,8 +55,11 @@ data class OutgoingFrame(
 
 /** The phone's other frames to the server (PROTOCOL.md §1.8). */
 sealed interface PhoneFrame {
-    /** Sent once connected: which phone tools this phone runs. */
-    data class Hello(val platform: String, val actions: List<String>) : PhoneFrame
+    /**
+     * Sent once connected, and again when [profile] changes: which phone tools this phone runs, and
+     * what Claude is told about it (its apps, the user's notes for Claude).
+     */
+    data class Hello(val platform: String, val actions: List<String>, val profile: PhoneProfile? = null) : PhoneFrame
 
     data class ConfirmAnswer(val id: String, val allow: Boolean) : PhoneFrame
 
@@ -105,7 +109,18 @@ object ChannelCodec {
     private data class ActionDto(val id: String, val name: String, val args: Map<String, String> = emptyMap())
 
     @Serializable
-    private data class HelloDto(val type: String = "hello", val platform: String, val actions: List<String>)
+    private data class HelloDto(
+        val type: String = "hello",
+        val platform: String,
+        val actions: List<String>,
+        val device: String? = null,
+        val apps: List<AppDto>? = null,
+        val memory: List<String>? = null,
+    )
+
+    /** An app for Claude: its name, the other names it goes by, whether play_music can use it. */
+    @Serializable
+    private data class AppDto(val name: String, val aka: List<String>? = null, val music: Boolean? = null)
 
     @Serializable
     private data class ConfirmAnswerDto(val type: String = "confirm_answer", val id: String, val allow: Boolean)
@@ -176,7 +191,18 @@ object ChannelCodec {
     }
 
     fun encode(frame: PhoneFrame): String = when (frame) {
-        is PhoneFrame.Hello -> json.encodeToString(HelloDto.serializer(), HelloDto(platform = frame.platform, actions = frame.actions))
+        is PhoneFrame.Hello -> json.encodeToString(
+            HelloDto.serializer(),
+            HelloDto(
+                platform = frame.platform,
+                actions = frame.actions,
+                device = frame.profile?.device,
+                apps = frame.profile?.apps?.map { app ->
+                    AppDto(name = app.label, aka = app.aliases.takeIf { it.isNotEmpty() }, music = true.takeIf { app.music })
+                },
+                memory = frame.profile?.memory,
+            ),
+        )
         is PhoneFrame.ConfirmAnswer -> json.encodeToString(ConfirmAnswerDto.serializer(), ConfirmAnswerDto(id = frame.id, allow = frame.allow))
         is PhoneFrame.ActionResult -> json.encodeToString(ActionResultDto.serializer(), ActionResultDto(id = frame.id, ok = frame.ok, text = frame.text))
         is PhoneFrame.NoticeFrame -> frame.notice.let {
