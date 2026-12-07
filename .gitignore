@@ -1,17 +1,16 @@
-# Dependencies
+# Dependencies (the Gateway uses npm install; the channel server keeps bun.lock)
 node_modules/
-server/node_modules/
 package-lock.json
 
 # Build output
 server/dist/
-ios/build/
-ios/DerivedData/
 
-# Environment (contains API key!)
+# Secrets and per-machine settings (never commit these)
 .env
-server/.env
 *.env.local
+deploy/local.env
+deploy/HOSTING.local.md
+ios/Config/Local.xcconfig
 
 # macOS
 .DS_Store
@@ -22,14 +21,12 @@ server/.env
 .Spotlight-V100
 .Trashes
 
-# Xcode
-# The Xcode project is generated from NoxiVision/ios/project.yml (xcodegen generate)
-NoxiVision/ios/NoxiVision.xcodeproj/
-NoxiVision/ios/build/
-ios/NoxiVision.xcodeproj/project.xcworkspace/
-ios/NoxiVision.xcodeproj/xcuserdata/
-ios/NoxiVision.xcodeproj/xcshareddata/
+# Xcode: the project is generated from ios/project.yml (xcodegen generate)
+ios/NoxiVision.xcodeproj/
+ios/build/
+ios/DerivedData/
 DerivedData/
+xcuserdata/
 *.xcuserstate
 *.xcscmblueprint
 *.xccheckout
@@ -41,6 +38,7 @@ DerivedData/
 
 # Swift Package Manager
 .build/
+.swiftpm/
 
 # Logs
 *.log
