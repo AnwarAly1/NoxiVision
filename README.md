@@ -31,6 +31,7 @@ this receipt to my accountant", "Take me to the nearest pharmacy".
 
 ## Contents
 
+- [What's new](#whats-new)
 - [Features](#features)
 - [How it works](#how-it-works)
 - [Quick start](#quick-start)
@@ -40,7 +41,27 @@ this receipt to my accountant", "Take me to the nearest pharmacy".
 - [Repository layout](#repository-layout)
 - [Documentation](#documentation)
 - [Development](#development)
+- [Versions](#versions)
 - [Credits and license](#credits-and-license)
+
+## What's new
+
+December 2026: Noxi Vision becomes an assistant that does things for you, not only one that answers.
+
+- **The assistant:** email and calendar, calls and texts by name, reminders, your WhatsApp and
+  Instagram messages read out and answered. Nothing goes out before you say yes.
+- **Photos and videos with the glasses**, saved in the phone's gallery.
+- **Apps and music by name:** "open Spotify", "play some jazz".
+- **Screen control** (Android): Claude writes the WhatsApp message you dictate and sends it once you
+  confirm. A Quick Settings tile turns it off for a banking app, and back on after.
+- **Memory:** "remember that I like my coffee black". Claude keeps it for every conversation.
+- **Start without touching the phone:** "Hey Meta, start Noxi Vision" from the glasses, or "Hi
+  Bixby, open Noxi Vision". The app listens at once and closes itself when you're done.
+- **Quiet after handing over:** once music plays or another app opens, Claude stops talking and
+  the microphone stays closed.
+- **Clear glasses errors:** each update error says which update and where, and **Update in Meta
+  AI** opens the right page.
+- **Use it anywhere:** an always-on box behind a Cloudflare Tunnel, phones paired with a key.
 
 ## Features
 
@@ -51,15 +72,24 @@ this receipt to my accountant", "Take me to the nearest pharmacy".
 - The latest frame goes with each message, at the interval and JPEG quality you choose.
 - Reads QR codes and barcodes (QR, EAN, UPC, Code 128/39, PDF417, Aztec, Data Matrix): copy them,
   send them, or let QR Scanner mode send each one to Claude.
+- **Photos and videos with the glasses:** "take a picture of this", "film this for 30 seconds".
+  They go into the phone's gallery (Pictures and Movies, Noxi Vision). Videos have no sound yet.
+- **Glasses errors that say what to do:** not found, folded, too hot, battery low, or an update.
+  For an update, **Update in Meta AI** opens the right page: the glasses' software, or Noxi
+  Vision's part on the glasses (App connections).
 
 ### Talk
 
 - Tap to talk, or hold to talk as long as you like. Interrupt Claude by tapping while it speaks.
 - Hands-free conversation: after each reply the microphone opens again.
 - **"Hey Meta, start Noxi Vision"**: the glasses call the app. Nothing on the phone listens until
-  then, and the camera runs only during a conversation.
+  then, and the camera runs only during a conversation. It needs a Wearables Developer Center
+  project ([Meta glasses](docs/glasses.md)), and Meta AI doesn't offer it in every country.
 - **Opening the app listens** (Android): by its icon, or "Hi Bixby, open Noxi Vision" or "Hey
   Google, open Noxi Vision". When you're done it closes itself, so nothing runs until the next time.
+  Touch the screen and it stays open.
+- **Quiet after handing over** (Android): once Claude starts music, opens an app, places a call or
+  opens WhatsApp, it doesn't talk over it or listen again. Its last words show on the screen.
 - **"Hey Claude"**: start talking without touching the phone or wearing the glasses. Off by
   default: the phone's microphone listens all the time, which costs battery.
 - Speech recognition on the phone, in English, French or Arabic.
@@ -81,6 +111,16 @@ this receipt to my accountant", "Take me to the nearest pharmacy".
   connectors; calls, texts, contacts, reminders and music on the phone; on Android, your WhatsApp,
   Instagram and other messages read out and answered. Nothing reaches anyone before you say yes,
   aloud or with a tap: the phone shows and reads exactly what would go out.
+- **Calls by name:** "call Sara" finds the contact and asks "phone or WhatsApp?". Numbers are never
+  read aloud.
+- **Apps and music:** Claude knows the apps on your phone and opens them by name. "Play some jazz"
+  searches your music app and plays it.
+- **Screen control** (Android, off until you turn it on): Claude reads the screen and acts in other
+  apps. A WhatsApp message is checked with you first, then typed where you can see it and sent. A
+  Quick Settings tile, or "turn off screen control", turns it off for apps that refuse it, such as
+  a bank's, and back on after.
+- **Memory:** tell Claude to remember a preference, your usual music app or how you like your
+  answers, and every later conversation starts with it. "Forget that" removes it.
 
 ### Connect
 
@@ -141,9 +181,11 @@ There are no store releases: build the app for your phone.
 | Build and install | `cd android && ./gradlew installDebug` | `cd ios && xcodegen generate`, then Run in Xcode |
 | Guide | [docs/android.md](docs/android.md) | [docs/ios.md](docs/ios.md) |
 
-Both apps have the same screens, settings and behavior. The iOS app was rebuilt to match the
-Android one; it is built and its logic tested by CI, but it has not yet been run on an iPhone (see
-[iOS](docs/ios.md)).
+Both apps have the same screens and settings. The iOS app was rebuilt to match the Android one;
+it is built and its logic tested by CI, but it has not yet been run on an iPhone (see
+[iOS](docs/ios.md)). Some newer features are Android-only for now: glasses videos, screen control,
+WhatsApp calls, listening when opened, staying quiet after handing over, and the separate update
+errors. [PARITY.md](android/docs/PARITY.md) lists every difference.
 
 For the glasses, turn on Developer Mode in the Meta AI app and connect them from Settings →
 Glasses: [Meta glasses](docs/glasses.md).
@@ -168,8 +210,9 @@ Both listen on port **18790**, so run one at a time. To reach Claude from anywhe
 | Server | Address, port, HTTPS, channel token, server type (Auto / Channel / Gateway), Gateway key |
 | Modes | Active mode, built-in modes shown, your own modes |
 | Camera | Phone or glasses, frame interval, JPEG quality |
-| Glasses | Connect via Meta AI, status, setup help |
-| Voice | Language, pause before sending, "Hey Claude", phone voice, ElevenLabs key and voice |
+| Glasses | Connect via Meta AI, status, **Update in Meta AI** when an update is needed, setup help |
+| Voice | Language, pause before sending, "Hey Meta", "Listen when opened", "Hey Claude", phone voice, ElevenLabs key and voice |
+| Assistant | Contacts, calls, texts, reminders, screen control, notification access, messages read out, what is always allowed |
 | Location | Share location, directions |
 | Background | Battery and notifications (Android) |
 
@@ -232,6 +275,17 @@ cd server && npm install && npm run build
 
 CI runs all of these on every push ([.github/workflows/ci.yml](.github/workflows/ci.yml)). See
 [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+
+## Versions
+
+| | |
+| --- | --- |
+| Android app | 0.1.0 (Android 10 or later) |
+| iOS app | 1.0.0 (iOS 17 or later) |
+| Channel server · Gateway | 1.0.0 · 1.0.0 |
+| Meta Wearables Device Access Toolkit | 1.1.0 on both apps |
+| Claude Code | 2.1.323 or later, for confirmations on the phone |
+| Toolchain | Kotlin 2.4.21, Android Gradle Plugin 9.5.3, JDK 21 · Xcode 26, Swift 6.2 · Bun · Node.js 20+ |
 
 ## Credits and license
 
